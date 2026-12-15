@@ -206,6 +206,19 @@ async def evaluate_rule(session: AsyncSession, rule: AlertRule) -> dict:
         rows = (await session.execute(select(Country).where(
             Country.id.in_(rule.country_ids)))).scalars().all()
         country_names = {c.id: (c.name_ar or c.name_en) for c in rows}
+    # Watermark advancement guard: once a candidate query hits the LIMIT,
+    # later records in the window were NOT evaluated. Advancing the
+    # watermark to _now() (old behavior) permanently skipped them — on the
+    # live DB (351 articles/72h > 200 cap) the newest articles never
+    # matched any rule. When truncated, advance only to the newest
+    # candidate actually processed; the next run continues from there.
+    processed_max = None
+    truncated = False
+
+    def _note_processed(created_at) -> None:
+        nonlocal processed_max, truncated
+        if created_at is not None and (processed_max is None or created_at > processed_max):
+            processed_max = created_at
 
     # --- articles ---
     already = exists().where(AlertMatch.rule_id == rule.id,
@@ -214,8 +227,10 @@ async def evaluate_rule(session: AsyncSession, rule: AlertRule) -> dict:
     stmt = (select(NewsArticle).where(NewsArticle.created_at >= watermark, ~already)
             .order_by(NewsArticle.created_at).limit(MAX_CANDIDATES_PER_RULE))
     articles = (await session.execute(stmt)).scalars().all()
+    truncated = truncated or len(articles) >= MAX_CANDIDATES_PER_RULE
     for article in articles:
         stats["articles"] += 1
+        _note_processed(article.created_at)
         entity_names = list((await session.execute(
             select(Entity.value).join(NewsEntity, NewsEntity.entity_id == Entity.id)
             .where(NewsEntity.news_article_id == article.id))).scalars().all())
@@ -235,8 +250,11 @@ async def evaluate_rule(session: AsyncSession, rule: AlertRule) -> dict:
                                AlertMatch.record_id == SocialPost.id)
     stmt = (select(SocialPost).where(SocialPost.created_at >= watermark, ~already_s)
             .order_by(SocialPost.created_at).limit(MAX_CANDIDATES_PER_RULE))
-    for post in (await session.execute(stmt)).scalars().all():
+    posts = (await session.execute(stmt)).scalars().all()
+    truncated = truncated or len(posts) >= MAX_CANDIDATES_PER_RULE
+    for post in posts:
         stats["social_posts"] += 1
+        _note_processed(post.created_at)
         reasons = match_social_post(rule, post, [], country_names.get(post.country_id))
         if reasons:
             title = (post.post_text or post.account_name or "social post")[:200]
@@ -249,8 +267,11 @@ async def evaluate_rule(session: AsyncSession, rule: AlertRule) -> dict:
                                AlertMatch.record_id == Event.id)
     stmt = (select(Event).where(Event.created_at >= watermark, ~already_e)
             .order_by(Event.created_at).limit(MAX_CANDIDATES_PER_RULE))
-    for event in (await session.execute(stmt)).scalars().all():
+    events = (await session.execute(stmt)).scalars().all()
+    truncated = truncated or len(events) >= MAX_CANDIDATES_PER_RULE
+    for event in events:
         stats["events"] += 1
+        _note_processed(event.created_at)
         city_name = None
         if event.location_id:
             loc = await session.get(Location, event.location_id)
@@ -264,7 +285,12 @@ async def evaluate_rule(session: AsyncSession, rule: AlertRule) -> dict:
                     "record_id": event.id, "rule_id": rule.id,
                 })
 
-    rule.last_evaluated_at = _now()
+    if truncated and processed_max is not None:
+        # Guarantee forward progress even if every processed row shares the
+        # watermark timestamp exactly.
+        rule.last_evaluated_at = processed_max if processed_max > watermark else watermark + timedelta(microseconds=1)
+    else:
+        rule.last_evaluated_at = _now()
     await session.commit()
     return stats
 

@@ -304,6 +304,16 @@ async def _persist_satellite_item(session, satellite_data: dict, source: NewsSou
     )
     session.add(satellite)
     return True
+
+
+async def _persist_social(session, item: dict, default_country_id: int | None = None) -> tuple[bool, int]:
+    """Persist one social_post item (dedup by URL) + its media assets.
+
+    This body was orphaned after _persist_satellite_item's `return True`
+    (unreachable code referencing `item`), leaving four call sites with a
+    NameError/ImportError — persist_social_items, collect_with_connector,
+    and json_ingest. Restored as its own function.
+    """
     exists = (await session.execute(select(SocialPost.id).where(
         SocialPost.url == item["url"]))).scalar_one_or_none()
     if exists:

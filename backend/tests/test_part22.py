@@ -419,12 +419,13 @@ def test_migration_head_is_p22():
     for f in versions.glob("*.py"):
         text = f.read_text()
         m = re.search(r'^revision: str = "([^"]+)"', text, re.M)
-        d = re.search(r'^down_revision[^=]*= "([^"]+)"', text, re.M)
+        # down_revision may be a single id or a tuple (merge migrations)
+        d = re.search(r'^down_revision[^=]*= (.+)$', text, re.M)
         if m:
             heads.add(m.group(1))
         if d:
-            downs.add(d.group(1))
-    assert heads - downs == {"p27alert001"}, heads - downs
+            downs.update(re.findall(r'"([^"]+)"', d.group(1)))
+    assert heads - downs == {"p42merge001"}, heads - downs
 
 
 def test_temporal_window_parser():

@@ -324,10 +324,20 @@ def test_alert_rules_auth_isolation_and_dedup():
         assert all(x["id"] != rule_id for x in client.get("/api/v1/alerts/rules", headers=_auth(uid2)).json())
         assert client.delete(f"/api/v1/alerts/rules/{rule_id}", headers=_auth(uid2)).status_code == 404
 
-        async def evaluate_twice():
+        async def evaluate_until_matched():
+            # evaluate_rule drains candidates oldest-first in batches of
+            # MAX_CANDIDATES_PER_RULE with its watermark advancing to the
+            # last processed row (alerts.py). On a shared DB with more
+            # than one batch in the lookback window the new article is
+            # reached after several evaluations — loop until matched,
+            # then verify the next run creates no duplicate.
             async with AsyncSessionLocal() as session:
-                rule = await session.get(AlertRule, rule_id)
-                s1 = await evaluate_rule(session, rule)
+                s1 = {"matches": 0}
+                for _ in range(10):
+                    rule = await session.get(AlertRule, rule_id)
+                    s1 = await evaluate_rule(session, rule)
+                    if s1["matches"] >= 1:
+                        break
                 rule = await session.get(AlertRule, rule_id)
                 s2 = await evaluate_rule(session, rule)
                 matches = (await session.execute(select(AlertMatch).where(
@@ -335,7 +345,7 @@ def test_alert_rules_auth_isolation_and_dedup():
                 notifs = (await session.execute(select(Notification).where(
                     Notification.user_id == uid1, Notification.type == "alert"))).scalars().all()
                 return s1, s2, [(m.record_type, m.record_id) for m in matches], len(notifs)
-        s1, s2, matches, ncount = asyncio.run(evaluate_twice())
+        s1, s2, matches, ncount = asyncio.run(evaluate_until_matched())
         assert s1["matches"] >= 1
         assert ("article", article_id) in matches
         assert s2["matches"] == 0  # watermark + unique constraint: no duplicates

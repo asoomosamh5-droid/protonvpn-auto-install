@@ -208,7 +208,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   // the bare auth pages themselves.
   useEffect(() => {
     if (!mounted || bare) return;
-    if (!authed) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    // Re-check storage synchronously: `authed` state lags one commit behind
+    // pathname (setAuthed runs in the effect above), so right after login
+    // this guard would bounce the just-authenticated navigation back to
+    // /login?next=... even though a token already exists.
+    if (!authed && !getToken()) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [mounted, authed, bare, pathname, router]);
 
   const me = useQuery({

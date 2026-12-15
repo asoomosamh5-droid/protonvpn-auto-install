@@ -76,6 +76,12 @@ _TIME_STOPWORDS = {
     "أبرز", "ابرز", "أحدث", "احدث", "الآن", "الان",
     "last", "past", "hour", "hours", "news", "today", "top", "latest", "the",
 }
+# tokenize() normalizes (ة→ه, hamza folding...), so «ساعة» arrives as
+# «ساعه» and would miss the raw set above — leaving a bogus "meaningful"
+# keyword that filters window-only queries («آخر ساعة») to zero results.
+_TIME_STOPWORDS_NORM = _TIME_STOPWORDS | {
+    normalize_entity_name(w) for w in _TIME_STOPWORDS if normalize_entity_name(w)
+}
 
 _THREAT_SUPERLATIVES_AR = ("أعلى", "اعلى", "الأعلى", "أخطر", "اخطر", "الأخطر", "أقوى", "اقوى", "الأقوى")
 
@@ -147,7 +153,7 @@ async def retrieve_evidence(session: AsyncSession, message: str, limit: int = 8)
     elif cutoff is not None:
         # Temporal window + meaningful keywords (time words excluded):
         # recent records matching the topic inside the window.
-        meaningful = [t for t in tokens if t not in _TIME_STOPWORDS]
+        meaningful = [t for t in tokens if t not in _TIME_STOPWORDS_NORM]
         art_conds = []
         if meaningful:
             text_conds = []

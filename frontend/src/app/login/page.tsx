@@ -28,7 +28,11 @@ function LoginForm() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (getToken()) router.replace("/dashboard");
+    // Already-authenticated visitors (e.g. bounced back here by the shell
+    // guard right after login) must still honor ?next= instead of being
+    // forced to /dashboard.
+    if (getToken()) router.replace(safeNext(searchParams.get("next")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   const loginMut = useMutation({
