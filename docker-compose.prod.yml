@@ -1,0 +1,104 @@
+# NEWSINTEL PRO — production overrides (Part 20).
+# Usage (from workspace root, AFTER operator approval and after filling
+# .env.production with real secrets):
+#   docker compose -p newsintel --env-file .env.production \
+#     -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Data tier (db/redis) has NO host ports and lives on an internal network.
+# Backend/frontend host ports bind to loopback only; public traffic enters
+# through the bundled Nginx (edge network) — or replace nginx with your
+# own TLS terminator and remove its port mappings.
+name: newsintel
+
+services:
+  db:
+    container_name: newsintel_db
+    ports: !override []
+    volumes: !override
+      - postgres_data:/var/lib/postgresql/data
+    networks: !override
+      - data
+
+  redis:
+    container_name: newsintel_redis
+    ports: !override []
+    # Authentication is mandatory in production (REDIS_PASSWORD from
+    # .env.production; Compose fails fast if it is unset).
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required in production}", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes: !override
+      - redis_data:/data
+    networks: !override
+      - data
+
+  backend:
+    container_name: newsintel_backend
+    env_file: !override
+      - .env.production
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    ports: !override
+      - "127.0.0.1:8000:8000"
+    networks: !override
+      - edge
+      - data
+
+  frontend:
+    container_name: newsintel_frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Empty = same-origin (browser uses relative /api/v1 via Nginx
+        # rewrites). Set a public API origin here only for split-origin.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+    ports: !override
+      - "127.0.0.1:3000:3000"
+    networks: !override
+      - edge
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: newsintel_nginx
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8443:443"
+    volumes:
+      - ./infrastructure/nginx.production.conf:/etc/nginx/conf.d/default.conf:ro
+      # Operator-provided TLS material (fullchain.pem + privkey.pem).
+      # The nginx service will NOT start until real certificates are
+      # placed here — HTTPS is not active before that point.
+      - ./certs:/etc/nginx/tls:ro
+    depends_on:
+      - frontend
+      - backend
+    networks: !override
+      - edge
+
+volumes:
+  # Explicit names match the existing development volumes
+  # (newsintel_postgres_data / newsintel_redis_data), so the eventual
+  # production switch REUSES the existing data — take a verified backup
+  # first (docs/BACKUP.md) before the first production start.
+  postgres_data:
+    name: newsintel_postgres_data
+  redis_data:
+    name: newsintel_redis_data
+
+networks:
+  edge:
+    name: newsintel_edge
+    driver: bridge
+  data:
+    name: newsintel_data
+    driver: bridge
+    internal: true

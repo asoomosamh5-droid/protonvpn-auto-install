@@ -1,0 +1,1411 @@
+[
+  {
+    "page": "root",
+    "url": "http://127.0.0.1:8080/",
+    "final_url": "http://127.0.0.1:8080/login?next=%2F",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [
+      {
+        "type": "error",
+        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "location": "{'url': 'http://127.0.0.1:8080/favicon.ico', 'lineNumber': 0, 'columnNumber': 0}"
+      }
+    ],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 647,
+      "domContentLoaded": 26,
+      "loadComplete": 89,
+      "fcp": 52,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "root/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "login",
+    "url": "http://127.0.0.1:8080/login",
+    "final_url": "http://127.0.0.1:8080/login",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 589,
+      "domContentLoaded": 15,
+      "loadComplete": 52,
+      "fcp": 84,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "login/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "register",
+    "url": "http://127.0.0.1:8080/register",
+    "final_url": "http://127.0.0.1:8080/register",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 593,
+      "domContentLoaded": 17,
+      "loadComplete": 66,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "register/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "forgot",
+    "url": "http://127.0.0.1:8080/forgot",
+    "final_url": "http://127.0.0.1:8080/forgot",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 588,
+      "domContentLoaded": 19,
+      "loadComplete": 62,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "forgot/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "change-password",
+    "url": "http://127.0.0.1:8080/change-password",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fchange-password",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 610,
+      "domContentLoaded": 16,
+      "loadComplete": 60,
+      "fcp": 40,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "change-password/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "dashboard",
+    "url": "http://127.0.0.1:8080/dashboard",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fdashboard",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 618,
+      "domContentLoaded": 14,
+      "loadComplete": 75,
+      "fcp": 36,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "dashboard/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "news",
+    "url": "http://127.0.0.1:8080/news",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fnews",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 600,
+      "domContentLoaded": 14,
+      "loadComplete": 56,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "news/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "news-bookmarks",
+    "url": "http://127.0.0.1:8080/news?bookmarks=1",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fnews",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 15,
+      "loadComplete": 53,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "news-bookmarks/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "sources",
+    "url": "http://127.0.0.1:8080/sources",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fsources",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 618,
+      "domContentLoaded": 21,
+      "loadComplete": 62,
+      "fcp": 40,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "sources/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "map",
+    "url": "http://127.0.0.1:8080/map",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fmap",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 608,
+      "domContentLoaded": 16,
+      "loadComplete": 57,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "map/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "alerts",
+    "url": "http://127.0.0.1:8080/alerts",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Falerts",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 614,
+      "domContentLoaded": 23,
+      "loadComplete": 60,
+      "fcp": 40,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "alerts/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "ai",
+    "url": "http://127.0.0.1:8080/ai",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fai",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 598,
+      "domContentLoaded": 15,
+      "loadComplete": 58,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "ai/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "reports",
+    "url": "http://127.0.0.1:8080/reports",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Freports",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 603,
+      "domContentLoaded": 14,
+      "loadComplete": 56,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "reports/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "system-health",
+    "url": "http://127.0.0.1:8080/system-health",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fsystem-health",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 614,
+      "domContentLoaded": 26,
+      "loadComplete": 63,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "system-health/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "timeline",
+    "url": "http://127.0.0.1:8080/timeline",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Ftimeline",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 604,
+      "domContentLoaded": 17,
+      "loadComplete": 56,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "timeline/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "entities",
+    "url": "http://127.0.0.1:8080/entities",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fentities",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 614,
+      "domContentLoaded": 15,
+      "loadComplete": 62,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "entities/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "world",
+    "url": "http://127.0.0.1:8080/world",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fworld",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 17,
+      "loadComplete": 58,
+      "fcp": 36,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "world/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "yemen",
+    "url": "http://127.0.0.1:8080/yemen",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fyemen",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 18,
+      "loadComplete": 57,
+      "fcp": 36,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "yemen/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "middle-east",
+    "url": "http://127.0.0.1:8080/middle-east",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fmiddle-east",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 16,
+      "loadComplete": 55,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "middle-east/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "media",
+    "url": "http://127.0.0.1:8080/media",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fmedia",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 15,
+      "loadComplete": 57,
+      "fcp": 56,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "media/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "social",
+    "url": "http://127.0.0.1:8080/social",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fsocial",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 595,
+      "domContentLoaded": 18,
+      "loadComplete": 53,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "social/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "notifications",
+    "url": "http://127.0.0.1:8080/notifications",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fnotifications",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 14,
+      "loadComplete": 53,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "notifications/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "threats",
+    "url": "http://127.0.0.1:8080/threats",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fthreats",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 16,
+      "loadComplete": 57,
+      "fcp": 36,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "threats/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "breaking",
+    "url": "http://127.0.0.1:8080/breaking",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fbreaking",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 606,
+      "domContentLoaded": 14,
+      "loadComplete": 56,
+      "fcp": 28,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "breaking/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "admin-users",
+    "url": "http://127.0.0.1:8080/admin/users",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fadmin%2Fusers",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 601,
+      "domContentLoaded": 13,
+      "loadComplete": 51,
+      "fcp": 28,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "admin-users/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "admin-audit",
+    "url": "http://127.0.0.1:8080/admin/audit",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fadmin%2Faudit",
+    "viewport": "desktop",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 611,
+      "domContentLoaded": 17,
+      "loadComplete": 59,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "admin-audit/desktop.png",
+    "lang": "ar"
+  },
+  {
+    "page": "root",
+    "url": "http://127.0.0.1:8080/",
+    "final_url": "http://127.0.0.1:8080/login?next=%2F",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 597,
+      "domContentLoaded": 24,
+      "loadComplete": 24,
+      "fcp": 52,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "root/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "login",
+    "url": "http://127.0.0.1:8080/login",
+    "final_url": "http://127.0.0.1:8080/login",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 636,
+      "domContentLoaded": 11,
+      "loadComplete": 30,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "login/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "register",
+    "url": "http://127.0.0.1:8080/register",
+    "final_url": "http://127.0.0.1:8080/register",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 600,
+      "domContentLoaded": 12,
+      "loadComplete": 34,
+      "fcp": 28,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "register/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "forgot",
+    "url": "http://127.0.0.1:8080/forgot",
+    "final_url": "http://127.0.0.1:8080/forgot",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 601,
+      "domContentLoaded": 12,
+      "loadComplete": 33,
+      "fcp": 28,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "forgot/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "change-password",
+    "url": "http://127.0.0.1:8080/change-password",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fchange-password",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 615,
+      "domContentLoaded": 23,
+      "loadComplete": 23,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "change-password/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "dashboard",
+    "url": "http://127.0.0.1:8080/dashboard",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fdashboard",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 637,
+      "domContentLoaded": 27,
+      "loadComplete": 28,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "dashboard/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "news",
+    "url": "http://127.0.0.1:8080/news",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fnews",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 610,
+      "domContentLoaded": 27,
+      "loadComplete": 28,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "news/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "news-bookmarks",
+    "url": "http://127.0.0.1:8080/news?bookmarks=1",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fnews",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 608,
+      "domContentLoaded": 11,
+      "loadComplete": 33,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "news-bookmarks/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "sources",
+    "url": "http://127.0.0.1:8080/sources",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fsources",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 618,
+      "domContentLoaded": 26,
+      "loadComplete": 26,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "sources/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "map",
+    "url": "http://127.0.0.1:8080/map",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fmap",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 596,
+      "domContentLoaded": 24,
+      "loadComplete": 24,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "map/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "alerts",
+    "url": "http://127.0.0.1:8080/alerts",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Falerts",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 598,
+      "domContentLoaded": 24,
+      "loadComplete": 24,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "alerts/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "ai",
+    "url": "http://127.0.0.1:8080/ai",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fai",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 598,
+      "domContentLoaded": 23,
+      "loadComplete": 23,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "ai/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "reports",
+    "url": "http://127.0.0.1:8080/reports",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Freports",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 23,
+      "loadComplete": 23,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "reports/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "system-health",
+    "url": "http://127.0.0.1:8080/system-health",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fsystem-health",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 597,
+      "domContentLoaded": 25,
+      "loadComplete": 25,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "system-health/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "timeline",
+    "url": "http://127.0.0.1:8080/timeline",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Ftimeline",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 600,
+      "domContentLoaded": 23,
+      "loadComplete": 23,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "timeline/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "entities",
+    "url": "http://127.0.0.1:8080/entities",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fentities",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 611,
+      "domContentLoaded": 23,
+      "loadComplete": 23,
+      "fcp": 52,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "entities/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "world",
+    "url": "http://127.0.0.1:8080/world",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fworld",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 598,
+      "domContentLoaded": 27,
+      "loadComplete": 27,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "world/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "yemen",
+    "url": "http://127.0.0.1:8080/yemen",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fyemen",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 609,
+      "domContentLoaded": 25,
+      "loadComplete": 25,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "yemen/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "middle-east",
+    "url": "http://127.0.0.1:8080/middle-east",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fmiddle-east",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 598,
+      "domContentLoaded": 22,
+      "loadComplete": 22,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "middle-east/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "media",
+    "url": "http://127.0.0.1:8080/media",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fmedia",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 601,
+      "domContentLoaded": 27,
+      "loadComplete": 27,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "media/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "social",
+    "url": "http://127.0.0.1:8080/social",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fsocial",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 603,
+      "domContentLoaded": 23,
+      "loadComplete": 23,
+      "fcp": 44,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "social/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "notifications",
+    "url": "http://127.0.0.1:8080/notifications",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fnotifications",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 602,
+      "domContentLoaded": 25,
+      "loadComplete": 25,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "notifications/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "threats",
+    "url": "http://127.0.0.1:8080/threats",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fthreats",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 612,
+      "domContentLoaded": 26,
+      "loadComplete": 26,
+      "fcp": 52,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "threats/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "breaking",
+    "url": "http://127.0.0.1:8080/breaking",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fbreaking",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 601,
+      "domContentLoaded": 26,
+      "loadComplete": 26,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "breaking/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "admin-users",
+    "url": "http://127.0.0.1:8080/admin/users",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fadmin%2Fusers",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 605,
+      "domContentLoaded": 25,
+      "loadComplete": 25,
+      "fcp": 48,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "admin-users/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "admin-audit",
+    "url": "http://127.0.0.1:8080/admin/audit",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fadmin%2Faudit",
+    "viewport": "desktop-en",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 596,
+      "domContentLoaded": 24,
+      "loadComplete": 24,
+      "fcp": 52,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "admin-audit/desktop-en.png",
+    "lang": "en"
+  },
+  {
+    "page": "login",
+    "url": "http://127.0.0.1:8080/login",
+    "final_url": "http://127.0.0.1:8080/login",
+    "viewport": "mobile",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 590,
+      "domContentLoaded": 15,
+      "loadComplete": 50,
+      "fcp": 84,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "login/mobile.png",
+    "lang": "ar"
+  },
+  {
+    "page": "register",
+    "url": "http://127.0.0.1:8080/register",
+    "final_url": "http://127.0.0.1:8080/register",
+    "viewport": "mobile",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 596,
+      "domContentLoaded": 16,
+      "loadComplete": 59,
+      "fcp": 40,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "register/mobile.png",
+    "lang": "ar"
+  },
+  {
+    "page": "dashboard",
+    "url": "http://127.0.0.1:8080/dashboard",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fdashboard",
+    "viewport": "mobile",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 620,
+      "domContentLoaded": 16,
+      "loadComplete": 73,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "dashboard/mobile.png",
+    "lang": "ar"
+  },
+  {
+    "page": "news",
+    "url": "http://127.0.0.1:8080/news",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fnews",
+    "viewport": "mobile",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 600,
+      "domContentLoaded": 16,
+      "loadComplete": 58,
+      "fcp": 36,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "news/mobile.png",
+    "lang": "ar"
+  },
+  {
+    "page": "sources",
+    "url": "http://127.0.0.1:8080/sources",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fsources",
+    "viewport": "mobile",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 605,
+      "domContentLoaded": 13,
+      "loadComplete": 56,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "sources/mobile.png",
+    "lang": "ar"
+  },
+  {
+    "page": "map",
+    "url": "http://127.0.0.1:8080/map",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fmap",
+    "viewport": "mobile",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 13,
+      "loadComplete": 52,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "map/mobile.png",
+    "lang": "ar"
+  },
+  {
+    "page": "alerts",
+    "url": "http://127.0.0.1:8080/alerts",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Falerts",
+    "viewport": "mobile",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 598,
+      "domContentLoaded": 14,
+      "loadComplete": 53,
+      "fcp": 32,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "alerts/mobile.png",
+    "lang": "ar"
+  },
+  {
+    "page": "ai",
+    "url": "http://127.0.0.1:8080/ai",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Fai",
+    "viewport": "mobile",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 599,
+      "domContentLoaded": 19,
+      "loadComplete": 56,
+      "fcp": 36,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "ai/mobile.png",
+    "lang": "ar"
+  },
+  {
+    "page": "reports",
+    "url": "http://127.0.0.1:8080/reports",
+    "final_url": "http://127.0.0.1:8080/login?next=%2Freports",
+    "viewport": "mobile",
+    "status": "ok",
+    "console_errors": [],
+    "page_errors": [],
+    "network_errors": [],
+    "metrics": {
+      "navigation_time_ms": 600,
+      "domContentLoaded": 15,
+      "loadComplete": 55,
+      "fcp": 36,
+      "overflow": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "hasHorizontalOverflow": false
+      }
+    },
+    "screenshot": "reports/mobile.png",
+    "lang": "ar"
+  }
+]

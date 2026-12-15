@@ -1,0 +1,203 @@
+# Render Blueprint - ABBAD INTEL (newsintel)
+# الهيكل وفق مرجع Blueprint الحالي: Postgres في قسم databases المنفصل،
+# وخطط الخدمات بالقيم الحالية الصالحة (free / 0.5c-512mb / 256mb ...).
+# ملاحظة قاعدة البيانات: خطة free تُحذف نهائياً بعد 30 يوماً؛ لذلك الخطة
+# هنا مدفوعة صغرى دائمة (0.1c-256mb). إن غيّرتها إلى free للتجربة فقط،
+# خذ نسخة احتياطية (scripts/pg-backup.sh) قبل انتهاء المهلة.
+
+services:
+  # ---------------------------------------------------------------- Redis (Key Value, managed)
+  - type: keyvalue
+    name: newsintel-redis
+    region: oregon
+    plan: 256mb
+    maxmemoryPolicy: allkeys-lru
+    persistenceMode: journal-snapshot
+    ipAllowList: []
+
+  # ---------------------------------------------------------------- Backend (Docker)
+  - type: web
+    name: newsintel-backend
+    runtime: docker
+    region: oregon
+    plan: 0.5c-512mb
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health
+    preDeployCommand: alembic upgrade head
+    # يُنشئ المشرف الأول مرة واحدة عند أول نشر ناجح (idempotent).
+    initialDeployHook: python bootstrap_admin.py
+    envVars:
+      # General
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      # Security (generate secret on first deploy)
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: REFRESH_TOKEN_EXPIRE_MINUTES
+        value: "10080"
+      - key: HSTS_ENABLED
+        value: "true"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      # PostgreSQL (from managed DB)
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: newsintel-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: newsintel-db
+          property: port
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: newsintel-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: newsintel-db
+          property: password
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: newsintel-db
+          property: database
+      # Redis (from managed Key Value)
+      - key: REDIS_HOST
+        fromService:
+          name: newsintel-redis
+          type: keyvalue
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          name: newsintel-redis
+          type: keyvalue
+          property: port
+      # Redis password: Render Key Value internal connections are passwordless
+      # by default. Set via Dashboard if internal auth is enabled.
+      - key: REDIS_PASSWORD
+        value: ""
+      # Public frontend origin (CORS / redirects).
+      # القيمة العامة onrender.com، ليست hostport الداخلي.
+      # عند تغيير اسم الخدمة أو إضافة نطاق مخصص حدّث القيمتين معاً.
+      - key: FRONTEND_URL
+        value: https://newsintel-frontend.onrender.com
+      - key: BACKEND_CORS_ORIGINS
+        value: '["https://newsintel-frontend.onrender.com"]'
+      # Bootstrap admin (تُطلب عند أول إنشاء Blueprint، لا تُحفظ هنا)
+      - key: INITIAL_ADMIN_USERNAME
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
+      # Rate limiting
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_LOGIN_PER_MINUTE
+        value: "10"
+      - key: RATE_LIMIT_REGISTER_PER_HOUR
+        value: "20"
+      - key: RATE_LIMIT_EXPENSIVE_PER_MINUTE
+        value: "30"
+      - key: RATE_LIMIT_DEFAULT_PER_MINUTE
+        value: "600"
+      # Scheduler (disabled by default; enable via env var if desired)
+      - key: ENABLE_SCHEDULER
+        value: "false"
+      - key: COLLECT_INTERVAL_SECONDS
+        value: "900"
+      # External provider keys (leave empty / sync: false for secrets)
+      - key: NEWSAPI_KEY
+        sync: false
+      - key: X_BEARER_TOKEN
+        sync: false
+      - key: REDDIT_CLIENT_ID
+        sync: false
+      - key: REDDIT_CLIENT_SECRET
+        sync: false
+      - key: REDDIT_USER_AGENT
+        value: newsintel-pro/0.1.0
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: META_ACCESS_TOKEN
+        sync: false
+      - key: TIKTOK_ACCESS_TOKEN
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: OLLAMA_ENABLED
+        value: "false"
+      - key: OLLAMA_BASE_URL
+        value: http://localhost:11434
+      - key: OLLAMA_MODEL
+        value: qwen2.5:7b
+      - key: AI_PROVIDER
+        value: auto
+      - key: AI_TIMEOUT_SECONDS
+        value: "120"
+      - key: AI_MAX_TOKENS
+        value: "2000"
+      - key: AI_JOB_BATCH_SIZE
+        value: "5"
+      - key: AI_WORKER_CONCURRENCY
+        value: "1"
+      - key: AI_MAX_ATTEMPTS
+        value: "3"
+      # Hardening
+      - key: MAX_REQUEST_BODY_BYTES
+        value: "1048576"
+      - key: MAX_FEED_RESPONSE_BYTES
+        value: "5242880"
+      - key: ALLOW_PRIVATE_FEED_URLS
+        value: "false"
+
+  # ---------------------------------------------------------------- Frontend (Docker)
+  - type: web
+    name: newsintel-frontend
+    runtime: docker
+    region: oregon
+    plan: 0.5c-512mb
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    healthCheckPath: /
+    envVars:
+      # Browser-facing API base (build-time NEXT_PUBLIC_*).
+      # المتصفح يتصل بالباكند مباشرة؛ وuse-live يحوّلها تلقائياً إلى
+      # wss://newsintel-backend.onrender.com/ws/news (لا حاجة لبروكسي WS).
+      - key: NEXT_PUBLIC_API_URL
+        value: https://newsintel-backend.onrender.com
+      # Server-side fallback for Next.js rewrites /api/* -> backend.
+      # fromService hostport يعطي host:port بلا مخطط؛ next.config.js يضيف http://.
+      - key: NEXT_PUBLIC_API_URL_INTERNAL
+        fromService:
+          name: newsintel-backend
+          type: web
+          property: hostport
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      # Feature flags
+      - key: ENABLE_SCHEDULER
+        value: "false"
+
+# ---------------------------------------------------------------- PostgreSQL (managed)
+databases:
+  - name: newsintel-db
+    region: oregon
+    # مدفوعة صغرى دائمة. free (0.1 CPU/256MB/1GB) تُحذف بعد 30 يوماً.
+    plan: 0.1c-256mb
+    postgresMajorVersion: "16"
+    databaseName: newsintel
+    user: newsintel
+    ipAllowList: []

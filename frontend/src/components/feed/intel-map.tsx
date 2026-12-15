@@ -1,0 +1,1052 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X } from "lucide-react";
+import Link from "next/link";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { api, type MapPoint, type CameraItem, type CameraSourceItem, type SatelliteSceneItem, type SatelliteSearchQuery, type SatelliteProviderItem } from "@/lib/api";
+import { bbToCenter, bbToPolygon, acqColor } from "@/lib/satellite-geo";
+import { useI18n } from "@/lib/i18n";
+import { formatDate, formatNumber } from "@/lib/format";
+
+const inputCls =
+  "h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+const labelCls = "text-xs font-medium text-muted-foreground";
+const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+const LIGHT_TILE_URL = process.env.NEXT_PUBLIC_MAP_LIGHT_TILE_URL || "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+const SATELLITE_TILE_URL = process.env.NEXT_PUBLIC_MAP_SATELLITE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const SATELLITE_LABELS_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+type BasemapKind = "satellite" | "dark" | "light";
+const KIND_COLORS: Record<string, string> = { news: "#a3e635", event: "#f59e0b", social_post: "#a78bfa" };
+
+function kindBadge(kind: string, t: ReturnType<typeof useI18n>["t"]) {
+  if (kind === "event") return <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40" variant="outline">{t("ai_events")}</Badge>;
+  if (kind === "social_post") return <Badge className="bg-violet-500/20 text-violet-300 border-violet-500/40" variant="outline">{t("nav_social")}</Badge>;
+  if (kind === "camera") return <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/40" variant="outline">{t("cam_cameras")}</Badge>;
+  if (kind === "satellite") return <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/40" variant="outline"><Satellite className="me-1 h-3.5 w-3.5" />{t("sat_scene")}</Badge>;
+  return <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/40" variant="outline">{t("nav_news")}</Badge>;
+}
+
+export function IntelMap() {
+  const { t, lang } = useI18n();
+  const [view, setView] = useState<"map" | "list">("map");
+  const [basemap, setBasemap] = useState<BasemapKind>("satellite");
+  const [showNews, setShowNews] = useState(true);
+  const [showEvents, setShowEvents] = useState(true);
+  const [showSocial, setShowSocial] = useState(true);
+  const [countryId, setCountryId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [sourceId, setSourceId] = useState("");
+  const [eventStatus, setEventStatus] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [selected, setSelected] = useState<MapPoint | null>(null);
+  const [verifiedOnly, setVerifiedOnly] = useState(true);
+  const [threatLevel, setThreatLevel] = useState("");
+  const [clusterPoints, setClusterPoints] = useState<MapPoint[] | null>(null);
+  const [connectorD, setConnectorD] = useState<string | null>(null);
+  const [showCameras, setShowCameras] = useState(true);
+  const [camVerif, setCamVerif] = useState<"all" | "verified" | "unverified">("all");
+  const [camContentType, setCamContentType] = useState<"all" | "LIVE_STREAM" | "SNAPSHOT" | "METADATA_ONLY">("all");
+  const [showSatellites, setShowSatellites] = useState(false);
+  const [satVerif, setSatVerif] = useState<"all" | "verified" | "unverified" | "failed">("all");
+  const [satAcquisitionType, setSatAcquisitionType] = useState<"all" | "live" | "near_real_time" | "recent" | "archive" | "metadata_only" | "unknown">("all");
+  const [satAvailability, setSatAvailability] = useState<"all" | "available" | "offline" | "unavailable" | "unknown">("all");
+  const [satVerification, setSatVerification] = useState<"all" | "verified" | "unverified" | "failed">("all");
+  const [satProvider, setSatProvider] = useState<string | null>(null);
+  const [satSatellite, setSatSatellite] = useState<string | null>(null);
+  const [satSensor, setSatSensor] = useState<string | null>(null);
+  const [satCollection, setSatCollection] = useState<string | null>(null);
+  const [satMaxCloudCover, setSatMaxCloudCover] = useState<number | null>(null);
+  const [satMinSpatialRes, setSatMinSpatialRes] = useState<number | null>(null);
+  const [satMaxSpatialRes, setSatMaxSpatialRes] = useState<number | null>(null);
+  const [debouncedBounds, setDebouncedBounds] = useState<{ west: number; south: number; east: number; north: number } | null>(null);
+  const [satSelected, setSatSelected] = useState<SatelliteSceneItem | null>(null);
+  const [satPage, setSatPage] = useState(1);
+  const [satPages, setSatPages] = useState(1);
+  const [satTimeline, setSatTimeline] = useState<SatelliteSceneItem[] | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const [unlocatedPage, setUnlocatedPage] = useState(1);
+
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const popupRef = useRef<maplibregl.Popup | null>(null);
+  // Latest points/popup-builder for the once-registered map click handlers.
+  // Handlers registered inside the per-data-change source recreation below
+  // accumulated across generations: stale closures then won async races
+  // (wrong cluster leaves, bogus expansion-zoom easeTo) — verified in-browser.
+  const pointsRef = useRef<MapPoint[]>([]);
+  const popupBuilderRef = useRef<((p: MapPoint) => HTMLDivElement) | null>(null);
+
+  const query = {
+    date_from: dateFrom || undefined,
+    date_to: dateTo || undefined,
+    country_id: countryId ? Number(countryId) : undefined,
+    category_id: categoryId ? Number(categoryId) : undefined,
+    source_id: sourceId ? Number(sourceId) : undefined,
+    event_status: eventStatus || undefined,
+    verified_only: verifiedOnly ? "true" : undefined,
+    threat_level: threatLevel || undefined,
+  };
+
+  const overview = useQuery({ queryKey: ["map-overview", query], queryFn: () => api.getMapOverview(query), retry: false });
+  const meta = useQuery({ queryKey: ["meta"], queryFn: api.getMeta, retry: false });
+  const newsQ = useQuery({
+    queryKey: ["map-news", query, showNews],
+    queryFn: () => api.getMapPoints("news", query),
+    enabled: showNews, retry: false,
+  });
+  const eventsQ = useQuery({
+    queryKey: ["map-events", query, showEvents],
+    queryFn: () => api.getMapPoints("events", query),
+    enabled: showEvents, retry: false,
+  });
+  const socialQ = useQuery({
+    queryKey: ["map-social", query, showSocial],
+    queryFn: () => api.getMapPoints("social", query),
+    enabled: showSocial, retry: false,
+  });
+  const unlocated = useQuery({
+    queryKey: ["map-unlocated", unlocatedPage],
+    queryFn: () => api.getMapUnlocated("all", unlocatedPage, 20),
+    retry: false,
+  });
+
+  const camerasQ = useQuery({
+    queryKey: ["cameras", { active_only: true }],
+    queryFn: () => api.getCameras({ page: 1, size: 100, enabled_only: true }),
+    retry: false,
+  });
+  const cameraSourcesQ = useQuery({
+    queryKey: ["cameras-sources"],
+    queryFn: () => api.getCameraSources({ active_only: true }),
+    retry: false,
+  });
+
+  const satProvidersQ = useQuery({
+    queryKey: ["satellites-providers"],
+    queryFn: api.getSatelliteProviders,
+    retry: false,
+  });
+
+  // Satellite search query
+  const satQuery: SatelliteSearchQuery = {
+    bbox: debouncedBounds && showSatellites ? debouncedBounds : undefined,
+    datetime_from: dateFrom || undefined,
+    datetime_to: dateTo || undefined,
+    provider_id: satProvider || undefined,
+    satellite: satSatellite || undefined,
+    sensor: satSensor || undefined,
+    collection: satCollection || undefined,
+    max_cloud_cover: satMaxCloudCover ?? undefined,
+    min_spatial_resolution: satMinSpatialRes ?? undefined,
+    max_spatial_resolution: satMaxSpatialRes ?? undefined,
+    acquisition_type: satAcquisitionType !== "all" ? satAcquisitionType : undefined,
+    availability_status: satAvailability !== "all" ? satAvailability : undefined,
+    verification_status: satVerification !== "all" ? satVerification : undefined,
+    page: satPage,
+    size: 200,
+  };
+
+  const satQ = useQuery({
+    queryKey: ["satellites-search", satQuery, showSatellites],
+    queryFn: () => api.searchSatellites(satQuery),
+    enabled: showSatellites,
+    retry: false,
+  });
+
+  // Keep selected scene in sync when results refresh
+  useEffect(() => {
+    if (satQ.data) {
+      setSatPages(Math.max(1, Math.ceil(satQ.data.total / 200)));
+      const withTime = satQ.data.items.filter((s) => s.acquisition_time);
+      if (withTime.length > 0) {
+        const sorted = [...withTime].sort((a, b) =>
+          new Date(b.acquisition_time!).getTime() - new Date(a.acquisition_time!).getTime()
+        );
+        setSatTimeline(sorted);
+      } else {
+        setSatTimeline(null);
+      }
+    }
+  }, [satQ.data]);
+
+  // Camera data derivation
+  function camValid(c: CameraItem): boolean {
+    if (c.latitude === null || c.longitude === null) return false;
+    if (!Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) return false;
+    if (c.latitude < -90 || c.latitude > 90 || c.longitude < -180 || c.longitude > 180) return false;
+    if (camVerif === "verified" && c.verification_status !== "verified") return false;
+    if (camVerif === "unverified" && c.verification_status === "verified") return false;
+    if (camContentType !== "all" && c.content_type !== camContentType) return false;
+    return true;
+  }
+  const camList: CameraItem[] = camerasQ.data?.items ?? [];
+  const camSources: CameraSourceItem[] = cameraSourcesQ.data ?? [];
+  const sourceNameById = new Map(camSources.map((s) => [s.id, s.name]));
+  const camPoints: MapPoint[] = camList.filter(camValid).map((c) => ({
+    id: c.id,
+    kind: "camera",
+    title: c.name,
+    url: c.source_url ?? c.metadata_url,
+    time: c.last_seen_at,
+    latitude: c.latitude as number,
+    longitude: c.longitude as number,
+    precision: c.location_name ? "site" : "provider",
+    coordinate_source: "camera-provider",
+    verification_status: c.verification_status ?? "unverified",
+    approx: false,
+    city: c.location_name,
+    place_name: c.location_name,
+    description: c.description ?? undefined,
+    content_type: c.content_type,
+    camera_type: c.camera_type,
+    status: c.status,
+    provider_camera_id: c.provider_camera_id,
+    source_id: c.source_id,
+    source_name: sourceNameById.get(c.source_id) ?? undefined,
+  } as MapPoint));
+
+  // Points for standard layers (news/events/social/cameras)
+  const points: MapPoint[] = [
+    ...(showNews ? newsQ.data?.points ?? [] : []),
+    ...(showEvents ? eventsQ.data?.points ?? [] : []),
+    ...(showSocial ? socialQ.data?.points ?? [] : []),
+    ...(showCameras ? camPoints : []),
+  ];
+
+  // Anchored popup window shown at the clicked point itself (DOM built with
+  // textContent only — DB titles can never inject markup).
+  const buildPointPopup = (p: MapPoint): HTMLDivElement => {
+    const threatColors: Record<string, string> = {
+      CRITICAL: "#d64545", HIGH: "#e07b39", MEDIUM: "#d9a441", LOW: "#9aa578",
+    };
+    const wrap = document.createElement("div");
+    wrap.className = "space-y-1.5 p-3 text-start";
+    wrap.dir = "auto";
+    const head = document.createElement("div");
+    head.className = "flex flex-wrap items-center gap-1.5 pe-6";
+    const kind = document.createElement("span");
+    kind.style.cssText = "font-size:10px;font-weight:800;padding:1px 7px;border-radius:3px;border:1px solid hsl(var(--primary) / 0.5);color:hsl(var(--primary))";
+    kind.textContent = p.kind === "event" ? t("ai_events") : p.kind === "social_post" ? t("nav_social") : p.kind === "camera" ? t("cam_cameras") : t("nav_news");
+    head.appendChild(kind);
+    const tl = typeof p.threat_level === "string" ? p.threat_level : "";
+    if (tl) {
+      const badge = document.createElement("span");
+      badge.style.cssText = `font-size:10px;font-weight:800;padding:1px 7px;border-radius:3px;color:#14100a;background:${threatColors[tl] ?? "#9aa578"}`;
+      badge.textContent = `${tl}${typeof p.threat_score === "number" ? ` · ${p.threat_score}` : ""}`;
+      head.appendChild(badge);
+    }
+    if (p.kind !== "camera") {
+      const prec = document.createElement("span");
+      prec.style.cssText = "font-size:10px;padding:1px 7px;border-radius:3px;border:1px solid hsl(var(--border));color:hsl(var(--muted-foreground))";
+      prec.textContent = p.approx ? t("map_approx") : t("map_verifiedCity");
+      head.appendChild(prec);
+    }
+    wrap.appendChild(head);
+    const h = document.createElement("h4");
+    h.style.cssText = "font-size:13px;font-weight:700;line-height:1.4";
+    h.textContent = p.title;
+    wrap.appendChild(h);
+    const meta = document.createElement("p");
+    meta.className = "text-[11px]";
+    meta.style.color = "hsl(var(--muted-foreground))";
+    meta.textContent = [p.source_name ?? "", p.time ? formatDate(p.time, lang) : ""].filter(Boolean).join(" · ");
+    wrap.appendChild(meta);
+    const coords = document.createElement("p");
+    coords.className = "font-mono text-[10px] tabular-nums";
+    coords.style.color = "hsl(var(--primary))";
+    coords.textContent = `${p.latitude.toFixed(4)}°, ${p.longitude.toFixed(4)}°`;
+    wrap.appendChild(coords);
+    const note = document.createElement("p");
+    note.className = "text-[10px] leading-snug";
+    note.style.color = "hsl(var(--muted-foreground))";
+    note.textContent = p.kind === "camera"
+      ? `${t("map_provenance")}: ${p.coordinate_source}`
+      : p.approx ? t("map_countryNote") : t("map_cityNote");
+    wrap.appendChild(note);
+    const links = document.createElement("div");
+    links.className = "flex flex-wrap gap-3 pt-1";
+    if (p.kind === "news") {
+      const a = document.createElement("a");
+      a.href = `/news/${p.id}`;
+      a.className = "text-[12px] font-bold hover:underline";
+      a.style.color = "hsl(var(--primary))";
+      a.textContent = t("map_openArticle");
+      links.appendChild(a);
+    }
+    if (p.url) {
+      const a = document.createElement("a");
+      a.href = p.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.className = "text-[12px] hover:underline";
+      a.style.color = "hsl(var(--primary))";
+      a.textContent = t("originalLink");
+      links.appendChild(a);
+    }
+    if (links.childNodes.length) wrap.appendChild(links);
+    return wrap;
+  };
+  pointsRef.current = points;
+  popupBuilderRef.current = buildPointPopup;
+
+  // Satellite points for list view (bbox center only)
+  const satPoints: MapPoint[] = showSatellites ? (satQ.data?.items ?? []).map((s) => {
+    const center = bbToCenter(s.bounding_box);
+    if (!center) return null;
+    const item: MapPoint = {
+      id: s.id,
+      kind: "satellite",
+      title: `${s.satellite_name ?? "SAT"} ${s.provider_scene_id ?? ""}`,
+      url: s.source_url ?? s.metadata_url,
+      time: s.acquisition_time,
+      latitude: center.lat,
+      longitude: center.lng,
+      precision: "satellite-scene",
+      coordinate_source: "satellite-provider",
+      verification_status: s.verification_status ?? "unverified",
+      approx: true,
+      provider_id: s.provider_id,
+      provider_scene_id: s.provider_scene_id,
+      sensor_name: s.sensor_name,
+      collection_id: s.collection_id,
+      acquisition_type: s.acquisition_type,
+      availability_status: s.availability_status,
+      cloud_cover_percentage: s.cloud_cover_percentage,
+      spatial_resolution_meters: s.spatial_resolution_meters,
+    };
+    return item;
+  }).filter(Boolean) as MapPoint[] : [];
+
+  // Deep-link ?article=<id> from news cards
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const aid = Number(new URLSearchParams(window.location.search).get("article"));
+    if (!Number.isFinite(aid) || aid <= 0) return;
+    const found = points.find((pt) => pt.kind === "news" && pt.id === aid);
+    if (found) {
+      setView("map");
+      setSelected(found);
+      mapRef.current?.flyTo({ center: [found.longitude, found.latitude], zoom: 6, essential: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [points.map((pt) => pt.id).join(",")]);
+
+  // Curved SVG connector: projected map point -> selected card edge
+  useEffect(() => {
+    const update = () => {
+      const wrap = wrapRef.current, mapEl = mapContainerRef.current, card = cardRef.current;
+      const map = mapRef.current;
+      if (!wrap || !mapEl || !card || !map || !selected || view !== "map") { setConnectorD(null); return; }
+      const pt = map.project([selected.longitude, selected.latitude]);
+      const wr = wrap.getBoundingClientRect(), mr = mapEl.getBoundingClientRect(), cr = card.getBoundingClientRect();
+      const x1 = mr.left - wr.left + pt.x, y1 = mr.top - wr.top + pt.y;
+      const cardRightOfMap = cr.left >= mr.right - 4;
+      const x2 = cardRightOfMap ? cr.left - wr.left : cr.right - wr.left;
+      const y2 = cr.top - wr.top + cr.height / 2;
+      const mx = (x1 + x2) / 2;
+      setConnectorD(`M ${x1} ${y1} Q ${mx} ${y1 - 48} ${x2} ${y2}`);
+    };
+    update();
+    const map = mapRef.current;
+    if (map) { map.on("move", update); map.on("zoom", update); }
+    window.addEventListener("resize", update);
+    const raf = requestAnimationFrame(update);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (map) { map.off("move", update); map.off("zoom", update); }
+      window.removeEventListener("resize", update);
+    };
+  }, [selected, view]);
+
+  // Init map once
+  useEffect(() => {
+    if (!mapContainerRef.current || mapRef.current) return;
+    const map = new maplibregl.Map({
+      container: mapContainerRef.current,
+      style: {
+        version: 8,
+        glyphs: "https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",
+        sources: {
+          satellite: {
+            type: "raster",
+            tiles: [SATELLITE_TILE_URL],
+            tileSize: 256,
+            attribution: "Esri World Imagery",
+          },
+          "sat-labels": {
+            type: "raster",
+            tiles: [SATELLITE_LABELS_URL],
+            tileSize: 256,
+            attribution: "Esri — World Boundaries and Places",
+          },
+          osm: {
+            type: "raster",
+            tiles: [TILE_URL],
+            tileSize: 256,
+            attribution: "© OpenStreetMap contributors",
+          },
+          light: {
+            type: "raster",
+            tiles: [LIGHT_TILE_URL],
+            tileSize: 256,
+            attribution: "© OpenStreetMap contributors",
+          },
+        },
+        layers: [
+          { id: "basemap-satellite", type: "raster", source: "satellite", layout: { visibility: "visible" } },
+          { id: "basemap-sat-labels", type: "raster", source: "sat-labels", layout: { visibility: "visible" } },
+          { id: "basemap-dark", type: "raster", source: "osm", layout: { visibility: "none" } },
+          { id: "basemap-light", type: "raster", source: "light", layout: { visibility: "none" } },
+        ],
+      },
+      center: [35, 32],
+      zoom: 3,
+    });
+    map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+    // Click handlers registered ONCE here (not in the source-sync effect):
+    // delegated listeners survive layer/source recreation under the same
+    // layer ids, and refs keep them reading current data.
+    map.on("click", "clusters", (e) => {
+      const features = map.queryRenderedFeatures(e.point, { layers: ["clusters"] });
+      const clusterId = features[0]?.properties?.cluster_id;
+      const source = map.getSource("points") as maplibregl.GeoJSONSource | undefined;
+      if (clusterId === undefined || !source?.getClusterExpansionZoom || !source?.getClusterLeaves) return;
+      const center = (features[0].geometry as GeoJSON.Point).coordinates as [number, number];
+      source.getClusterLeaves(Number(clusterId), 100, 0).then((leaves) => {
+        const ids = new Set(leaves.map((lf) => {
+          const pr = lf.properties as { id?: number; kind?: string } | undefined;
+          return pr?.id !== undefined ? `${pr.kind}:${pr.id}` : "";
+        }));
+        setClusterPoints(pointsRef.current.filter((pt) => ids.has(`${pt.kind}:${pt.id}`)));
+      }).catch(() => undefined);
+      source.getClusterExpansionZoom(Number(clusterId)).then((zoom) => {
+        if (typeof zoom === "number" && Number.isFinite(zoom)) map.easeTo({ center, zoom: Math.min(zoom, 16) });
+      }).catch(() => undefined);
+    });
+    map.on("click", ["points-news", "points-event", "points-social", "points-camera"], (e) => {
+      const f = e.features?.[0];
+      if (!f) return;
+      const props = f.properties as { id: number; kind: string };
+      const found = pointsRef.current.find((p) => p.id === Number(props.id) && p.kind === props.kind);
+      if (!found) return;
+      setSelected(found);
+      setSatSelected(null);
+    });
+    mapRef.current = map;
+    (window as unknown as { __intelMap?: maplibregl.Map }).__intelMap = map;
+    let boundsTimeout: ReturnType<typeof setTimeout> | null = null;
+    const captureBounds = () => {
+      const b = map.getBounds();
+      if (boundsTimeout) clearTimeout(boundsTimeout);
+      boundsTimeout = setTimeout(() => {
+        setDebouncedBounds({
+          west: Math.max(-180, b.getWest()),
+          south: Math.max(-90, b.getSouth()),
+          east: Math.min(180, b.getEast()),
+          north: Math.min(90, b.getNorth()),
+        });
+      }, 600);
+    };
+    map.on("load", captureBounds);
+    map.on("moveend", captureBounds);
+    map.on("zoomend", captureBounds);
+    return () => { map.remove(); mapRef.current = null; };
+  }, []);
+
+  // Basemap layer visibility (satellite | dark | light)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      const vis = (id: string, v: "visible" | "none") => {
+        if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", v);
+      };
+      vis("basemap-satellite", basemap === "satellite" ? "visible" : "none");
+      vis("basemap-sat-labels", basemap === "satellite" ? "visible" : "none");
+      vis("basemap-dark", basemap === "dark" ? "visible" : "none");
+      vis("basemap-light", basemap === "light" ? "visible" : "none");
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("load", apply);
+  }, [basemap]);
+
+  // Open the anchored popup for ANY selection path (map click, cluster
+  // panel, list, ?article= deep link) — not only direct map clicks. Needed
+  // because many points share identical city-centre coordinates and can
+  // never be clicked individually on the map (they stay one cluster).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!selected || view !== "map") {
+      popupRef.current?.remove();
+      popupRef.current = null;
+      return;
+    }
+    const open = () => {
+      popupRef.current?.remove();
+      const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: false, maxWidth: "340px", offset: 16 })
+        .setLngLat([selected.longitude, selected.latitude])
+        .setDOMContent(buildPointPopup(selected))
+        .addTo(map);
+      popupRef.current = popup;
+      popup.on("close", () => {
+        if (popupRef.current === popup) popupRef.current = null;
+      });
+    };
+    if (map.isStyleLoaded()) open();
+    else map.once("load", open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, view]);
+
+  // Sync GeoJSON points with clustering
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+    const geojson: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: points.map((p) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
+        properties: {
+          id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
+          threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
+          threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
+          is_breaking: p.is_breaking ? "1" : "0",
+          verification_status: p.verification_status ?? "",
+        },
+      })),
+    };
+    const apply = () => {
+      // Recreate source + layers on every data change instead of setData:
+      // a clustered source first created with empty data, then fed via
+      // setData, can stay permanently tile-less in its worker (verified
+      // in-browser: a fresh clustered source with identical data renders).
+      for (const id of ["points-camera", "points-social", "points-event", "points-news", "cluster-count", "clusters"]) {
+        if (map.getLayer(id)) map.removeLayer(id);
+      }
+      if (map.getSource("points")) map.removeSource("points");
+      {
+        map.addSource("points", { type: "geojson", data: geojson, cluster: true, clusterMaxZoom: 10, clusterRadius: 45 });
+        map.addLayer({
+          id: "clusters", type: "circle", source: "points", filter: ["has", "point_count"],
+          paint: { "circle-color": "#171a14", "circle-radius": ["step", ["get", "point_count"], 16, 10, 21, 30, 27], "circle-stroke-color": "#9aa578", "circle-stroke-width": 1.6 },
+        });
+        // NOTE: no symbol/text layer for cluster counts — in this MapLibre
+        // build a text layer stalls the whole source's tile loading
+        // (verified in-browser). Counts are shown in the cluster panel.
+        map.addLayer({
+          id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
+          paint: {
+            "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#d64545", "HIGH", "#e07b39", "MEDIUM", "#d9a441", "LOW", "#9aa578", "#9aa578"],
+            "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 10, 7.5],
+            "circle-stroke-color": "#0c0e0c", "circle-stroke-width": 1.6,
+          },
+        });
+        map.addLayer({
+          id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
+          paint: { "circle-color": KIND_COLORS.event, "circle-radius": 7, "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2 },
+        });
+        map.addLayer({
+          id: "points-social", type: "circle", source: "points", filter: ["==", ["get", "kind"], "social_post"],
+          paint: { "circle-color": KIND_COLORS.social_post, "circle-radius": 6, "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2 },
+        });
+        // Camera layer: color encodes verification status (Emerald verified / Amber unverified)
+        map.addLayer({
+          id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
+          paint: {
+            "circle-radius": 7,
+            "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#10b981", "#f59e0b"],
+            "circle-stroke-color": "#0b1220",
+            "circle-stroke-width": 1.2,
+          },
+        });
+        // Click handlers are registered once at map init (see above) —
+        // registering them here on every recreation accumulated stale
+        // delegated listeners whose old closures won async races.
+      }
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("load", apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [points.map((p) => `${p.kind}:${p.id}`).join(","), view]);
+
+  // Sync satellite GeoJSON layer (polygon bounding boxes)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+    const items = satQ.data?.items ?? [];
+    const features: GeoJSON.Feature[] = [];
+    const seen = new Set<number>();
+    for (const scene of items) {
+      if (!scene.bounding_box || seen.has(scene.id)) continue;
+      seen.add(scene.id);
+      const poly = bbToPolygon(scene.bounding_box);
+      if (!poly) continue;
+      features.push({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [poly] },
+        properties: {
+          id: scene.id,
+          provider_id: scene.provider_id ?? "",
+          provider_scene_id: scene.provider_scene_id ?? "",
+          satellite_name: scene.satellite_name ?? "",
+          sensor_name: scene.satellite_name ?? "",
+          collection_id: scene.collection_id ?? "",
+          acquisition_type: scene.acquisition_type ?? "unknown",
+          availability_status: scene.availability_status ?? "unknown",
+          verification_status: scene.verification_status ?? "unknown",
+          acquisition_time: scene.acquisition_time ?? "",
+          cloud_cover_percentage: scene.cloud_cover_percentage ?? -1,
+          title: `${scene.satellite_name ?? "SAT"} ${scene.provider_scene_id ?? scene.id}`,
+        },
+      });
+    }
+    const geojson: GeoJSON.FeatureCollection = { type: "FeatureCollection", features };
+    const apply = () => {
+      if (map.getSource("satellites")) {
+        (map.getSource("satellites") as maplibregl.GeoJSONSource).setData(geojson);
+        const vis = showSatellites ? "visible" : "none";
+        if (map.getLayer("satellites-fill")) map.setLayoutProperty("satellites-fill", "visibility", vis);
+        if (map.getLayer("satellites-line")) map.setLayoutProperty("satellites-line", "visibility", vis);
+      } else {
+        map.addSource("satellites", { type: "geojson", data: geojson });
+        map.addLayer({
+          id: "satellites-fill", type: "fill", source: "satellites",
+          paint: {
+            "fill-color": ["match", ["get", "acquisition_type"],
+              "live", "#ef4444",
+              "near_real_time", "#38bdf8",
+              "recent", "#22c55e",
+              "archive", "#64748b",
+              "metadata_only", "#94a3b8",
+              "#64748b"],
+            "fill-opacity": 0.22,
+          },
+        });
+        map.addLayer({
+          id: "satellites-line", type: "line", source: "satellites",
+          paint: {
+            "line-color": ["match", ["get", "acquisition_type"],
+              "live", "#ef4444",
+              "near_real_time", "#38bdf8",
+              "recent", "#22c55e",
+              "archive", "#64748b",
+              "metadata_only", "#94a3b8",
+              "#64748b"],
+            "line-width": 2,
+            "line-opacity": 0.9,
+          },
+        });
+        map.on("click", ["satellites-fill", "satellites-line"], (e: any) => {
+          const f = e.features?.[0];
+          if (!f) return;
+          const fid = Number(f.properties?.id);
+          const found = items.find((s: SatelliteSceneItem) => s.id === fid);
+          if (found) {
+            setSatSelected(found);
+            setSelected(null);
+          }
+        });
+        map.on("mouseenter", "satellites-fill", () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", "satellites-fill", () => { map.getCanvas().style.cursor = ""; });
+      }
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("load", apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [satQ.data, showSatellites]);
+
+  const counts = overview.data?.counts;
+  const loading = newsQ.isLoading || eventsQ.isLoading || socialQ.isLoading;
+  const mapToggleVariant: "default" | "outline" = view === "map" ? "default" : "outline";
+  const listToggleVariant: "default" | "outline" = view === "list" ? "default" : "outline";
+
+  return (
+    <div className="h-[calc(100dvh-168px)] min-h-[480px] flex flex-col gap-2 overflow-hidden">
+      {counts && (
+        <div className="flex flex-wrap gap-1 text-[10px]">
+          <Badge variant="outline">{t("map_geolocated")}: {formatNumber(counts.articles_geolocated + counts.events_geolocated + counts.social_geolocated, lang)}</Badge>
+          <Badge variant="secondary">{t("map_unlocatedCount")}: {formatNumber(counts.articles_unlocated + counts.events_unlocated + counts.social_unlocated, lang)}</Badge>
+          <Badge variant="outline">{t("ai_events")}: {formatNumber(counts.events_geolocated, lang)}/{formatNumber(counts.events_total, lang)}</Badge>
+          {(counts.articles_verified !== undefined || counts.events_verified !== undefined) && (
+            <Badge variant="outline" className="border-emerald-500 text-emerald-400">{t("map_verifiedOnly")}: {formatNumber((counts.articles_verified ?? 0) + (counts.events_verified ?? 0), lang)}</Badge>
+          )}
+        </div>
+      )}
+
+      {loading && view === "map" ? <LoadingState rows={3} /> : overview.isError ? <ErrorState onRetry={() => overview.refetch()} /> : null}
+
+      {view === "map" ? (
+        <div ref={wrapRef} className="relative flex-1 min-h-0">
+          {connectorD && (
+            <svg className="pointer-events-none absolute inset-0 z-10 h-full w-full" aria-hidden="true">
+              <path d={connectorD} fill="none" stroke="#c8a96b" strokeWidth="2" strokeDasharray="6 4" opacity="0.9" />
+            </svg>
+          )}
+          {/* Inline positioning: maplibre.css sets .maplibregl-map{position:relative},
+              which overrides Tailwind's `absolute` — the container then collapses
+              to 2px height, the canvas overflows, and real mouse clicks never
+              reach it (verified via elementsFromPoint in-browser). */}
+          <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className="rounded-sm border border-primary/25 overflow-hidden bg-muted" aria-label={t("map_title")} />
+
+          {/* Filter overlay bottom-inline-start */}
+          <div className="absolute bottom-3 start-3 z-20 flex flex-col gap-1.5 bg-background/70 backdrop-blur-md border border-primary/25 rounded-sm p-2">
+            <div className="flex items-center gap-1 text-[10px]">
+              <span className="hud-label me-1">{t("map_basemap")}:</span>
+              <Button size="sm" variant={basemap === "satellite" ? "default" : "outline"} onClick={() => setBasemap("satellite")} className="h-6 px-1.5 gap-1">
+                <Satellite className="h-3 w-3" />{t("map_baseSatellite")}
+              </Button>
+              <Button size="sm" variant={basemap === "dark" ? "default" : "outline"} onClick={() => setBasemap("dark")} className="h-6 px-1.5">{t("map_baseDark")}</Button>
+              <Button size="sm" variant={basemap === "light" ? "default" : "outline"} onClick={() => setBasemap("light")} className="h-6 px-1.5">{t("map_baseLight")}</Button>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px]">
+              <span className="text-muted-foreground">{t("nav_news")}:</span>
+              <input type="checkbox" checked={showNews} onChange={(e) => setShowNews(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("nav_news")} />
+              <span className="text-muted-foreground">{t("ai_events")}:</span>
+              <input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("ai_events")} />
+              <span className="text-muted-foreground">{t("cam_layer")}:</span>
+              <input type="checkbox" checked={showCameras} onChange={(e) => setShowCameras(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("cam_layer")} />
+              <span className="text-muted-foreground">{t("sat_layer")}:</span>
+              <input type="checkbox" checked={showSatellites} onChange={(e) => setShowSatellites(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("toggle_sat_layer")} />
+            </div>
+            <div className="flex flex-wrap items-center gap-1 text-[10px]">
+              <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={countryId} onChange={(e) => setCountryId(e.target.value)}>
+                <option value="">{t("country")}: {t("all")}</option>
+                {meta.data?.countries.map((c) => <option key={c.id} value={c.id}>{lang === "ar" && c.name_ar ? c.name_ar : c.name_en}</option>)}
+              </select>
+              <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                <option value="">{t("category")}: {t("all")}</option>
+                {meta.data?.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+                <option value="">{t("source")}: {t("all")}</option>
+                {(overview.data?.sources ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={eventStatus} onChange={(e) => setEventStatus(e.target.value)}>
+                <option value="">{t("ai_events")}: {t("all")}</option>
+                {["detected", "ongoing", "resolved", "closed"].map((s) => <option key={s}>{s}</option>)}
+              </select>
+              <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={camVerif} onChange={(e) => setCamVerif(e.target.value as "all" | "verified" | "unverified")} aria-label={t("cam_verifFilter")}>
+                <option value="all">{t("cam_verifAll")}</option>
+                <option value="verified">{t("cam_verifVerified")}</option>
+                <option value="unverified">{t("cam_verifUnverified")}</option>
+              </select>
+              <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={camContentType} onChange={(e) => setCamContentType(e.target.value as "all" | "LIVE_STREAM" | "SNAPSHOT" | "METADATA_ONLY")} aria-label={t("cam_typeFilter")}>
+                <option value="all">{t("cam_typeAll")}</option>
+                <option value="LIVE_STREAM">{t("cam_liveStream")}</option>
+                <option value="SNAPSHOT">{t("cam_snapshot")}</option>
+                <option value="METADATA_ONLY">{t("cam_metadataOnly")}</option>
+              </select>
+              <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={threatLevel} onChange={(e) => setThreatLevel(e.target.value)} aria-label={t("threat_score")}>
+                <option value="">{t("threat_score")}: {t("all")}</option>
+                {["CRITICAL", "HIGH", "MEDIUM", "LOW"].map((lv) => <option key={lv} value={lv}>{lv}</option>)}
+              </select>
+              <label className="flex items-center gap-1 text-[10px]"><input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" />{t("map_verifiedOnly")}</label>
+              <input className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label={t("dateFrom")} />
+              <input className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label={t("dateTo")} />
+              <span className="ms-auto flex gap-1">
+                <Button size="sm" variant={mapToggleVariant} onClick={() => setView("map")} className="h-6 px-1.5"><MapIcon className="h-3 w-3" /></Button>
+                <Button size="sm" variant={listToggleVariant} onClick={() => setView("list")} className="h-6 px-1.5"><List className="h-3 w-3" /></Button>
+              </span>
+            </div>
+            {showSatellites && (
+              <div className="flex flex-wrap gap-1 items-center text-[10px]">
+                <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satVerif} onChange={(e) => setSatVerif(e.target.value as "all" | "verified" | "unverified" | "failed")} aria-label={t("sat_verifFilter")}>
+                  <option value="all">{t("sat_verifAll")}</option>
+                  <option value="verified">{t("sat_verifVerified")}</option>
+                  <option value="unverified">{t("sat_verifUnverified")}</option>
+                  <option value="failed">{t("sat_verifFailed")}</option>
+                </select>
+                <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satAcquisitionType} onChange={(e) => setSatAcquisitionType(e.target.value as "all" | "live" | "near_real_time" | "recent" | "archive" | "metadata_only" | "unknown")} aria-label={t("sat_acqTypeFilter")}>
+                  <option value="all">{t("sat_acqAll")}</option>
+                  <option value="live">{t("sat_acqLive")}</option>
+                  <option value="near_real_time">{t("sat_acqNrt")}</option>
+                  <option value="recent">{t("sat_acqRecent")}</option>
+                  <option value="archive">{t("sat_acqArchive")}</option>
+                  <option value="metadata_only">{t("sat_acqMetaOnly")}</option>
+                  <option value="unknown">{t("sat_acqUnknown")}</option>
+                </select>
+                <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satAvailability} onChange={(e) => setSatAvailability(e.target.value as "all" | "available" | "offline" | "unavailable" | "unknown")} aria-label={t("sat_availFilter")}>
+                  <option value="all">{t("sat_availAll")}</option>
+                  <option value="available">{t("sat_availAvailable")}</option>
+                  <option value="offline">{t("sat_availOffline")}</option>
+                  <option value="unavailable">{t("sat_availUnavailable")}</option>
+                  <option value="unknown">{t("sat_availUnknown")}</option>
+                </select>
+                <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satVerification} onChange={(e) => setSatVerification(e.target.value as "all" | "verified" | "unverified" | "failed")} aria-label={t("sat_verifierFilter")}>
+                  <option value="all">{t("sat_verifAll")}</option>
+                  <option value="verified">{t("sat_verifVerified")}</option>
+                  <option value="unverified">{t("sat_verifUnverified")}</option>
+                  <option value="failed">{t("sat_verifFailed")}</option>
+                </select>
+                {satProvidersQ.data && (
+                  <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satProvider ?? ""} onChange={(e) => setSatProvider(e.target.value || null)} aria-label={t("sat_provider")}>
+                    <option value="">{t("sat_provider")}</option>
+                    {satProvidersQ.data.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+                  </select>
+                )}
+                <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satSatellite ?? ""} onChange={(e) => setSatSatellite(e.target.value || null)} aria-label={t("sat_satellite")}>
+                  <option value="">{t("sat_satellite")}</option>
+                  {satQ.data?.items.map((s) => s.satellite_name).filter((n): n is string => !!n).filter((n, i, a) => a.indexOf(n) === i).map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+                <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satSensor ?? ""} onChange={(e) => setSatSensor(e.target.value || null)} aria-label={t("sat_sensor")}>
+                  <option value="">{t("sat_sensor")}</option>
+                  {satQ.data?.items.map((s) => s.sensor_name).filter((n): n is string => !!n).filter((n, i, a) => a.indexOf(n) === i).map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+                <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satCollection ?? ""} onChange={(e) => setSatCollection(e.target.value || null)} aria-label={t("sat_collection")}>
+                  <option value="">{t("sat_collection")}</option>
+                  {satQ.data?.items.map((s) => s.collection_id).filter((n): n is string => !!n).filter((n, i, a) => a.indexOf(n) === i).map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+                <span className="flex items-center gap-0.5">{t("sat_cloudCover")}: <input className="h-6 w-12 rounded-md border border-input bg-background px-1 text-[10px]" type="number" min="0" max="100" step="1" value={satMaxCloudCover ?? ""} onChange={(e) => setSatMaxCloudCover(e.target.value ? Number(e.target.value) : null)} /></span>
+              </div>
+            )}
+            <p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · Esri World Imagery · © OpenStreetMap contributors</p>
+          </div>
+
+          {/* Selected detail floating panel */}
+          <div className="absolute top-3 end-3 z-20 w-[320px] max-w-[calc(100%-24px)] max-h-[calc(100%-90px)] overflow-y-auto">
+            {selected ? (
+              <Card ref={cardRef} className="mil-panel p-3.5 space-y-2">
+                <p className="hud-label flex items-center gap-2">
+                  <span className="text-primary">///</span> {t("map_selectedTarget")}
+                  <button type="button" className="ms-auto inline-flex h-6 w-6 items-center justify-center rounded-sm hover:bg-accent text-muted-foreground hover:text-foreground" onClick={() => setSelected(null)} aria-label="×">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {kindBadge(selected.kind, t)}
+                  {selected.kind === "camera" ? (
+                    <>
+                      <Badge className={selected.verification_status === "verified" ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" : "bg-amber-500/20 text-amber-300 border-amber-500/40"} variant="outline">
+                        {selected.verification_status === "verified" ? t("cam_verified") : t("cam_unverified")}
+                      </Badge>
+                      <span className="flex items-center gap-1 text-emerald-300" title={selected.content_type === "LIVE_STREAM" ? t("cam_liveStream") : selected.content_type === "SNAPSHOT" ? t("cam_snapshot") : t("cam_metadataOnly")}>
+                        {selected.content_type === "LIVE_STREAM" ? <Video className="h-3.5 w-3.5" /> : selected.content_type === "SNAPSHOT" ? <Image className="h-3.5 w-3.5" /> : <Info className="h-3.5 w-3.5" />}
+                      </span>
+                      <Badge variant="secondary">{selected.content_type === "LIVE_STREAM" ? t("cam_liveStream") : selected.content_type === "SNAPSHOT" ? t("cam_snapshot") : t("cam_metadataOnly")}</Badge>
+                    </>
+                  ) : (
+                    <Badge variant={selected.approx ? "secondary" : "default"}>{selected.approx ? t("map_approx") : t("map_verifiedCity")}</Badge>
+                  )}
+                  {typeof selected.threat_level === "string" && selected.threat_level && (
+                    <Badge variant="destructive">{t("threat_score")}: {selected.threat_level}{typeof selected.threat_score === "number" ? ` · ${selected.threat_score}` : ""}</Badge>
+                  )}
+                </div>
+                <h3 className="font-semibold text-sm" dir="auto">{selected.title}</h3>
+                {selected.kind === "camera" ? (
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground">
+                      {t("cam_cameraType")}: <span dir="ltr">{String(selected.camera_type ?? "—")}</span> · {t("cam_providerId")}: <span dir="ltr">{String(selected.provider_camera_id ?? selected.id)}</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("cam_status")}: <span dir="ltr">{String(selected.status ?? "—")}</span> · {t("map_provenance")}: <span dir="ltr">{selected.coordinate_source}</span>
+                    </p>
+                    {selected.source_name && (
+                      <p className="text-xs text-muted-foreground">
+                        {t("cam_source")}: <span dir="auto">{selected.source_name}</span>
+                      </p>
+                    )}
+                    {(selected.city || selected.place_name) && (
+                      <p className="text-xs text-muted-foreground">
+                        <span dir="auto">{selected.place_name ?? selected.city}</span>
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-muted-foreground">
+                      {t("map_provenance")}: <span dir="ltr">{selected.coordinate_source}</span> · {t("map_precision")}: <span dir="ltr">{selected.precision}</span>
+                    </p>
+                    <p className="font-mono text-[11px] tabular-nums text-primary/90" dir="ltr">
+                      {t("map_coords")}: {selected.latitude.toFixed(4)}° , {selected.longitude.toFixed(4)}°
+                    </p>
+                    <p className="text-[10px] leading-snug text-muted-foreground">
+                      {selected.approx ? t("map_countryNote") : t("map_cityNote")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {selected.city ? `${t("alert_cities")}: ` : ""}<span dir="auto">{selected.place_name ?? selected.city ?? ""}</span>
+                    </p>
+                  </>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {selected.time ? formatDate(selected.time, lang) : ""}{selected.time_type ? ` (${t("map_timeType")}: ${selected.time_type})` : ""}
+                </p>
+                {typeof selected.description === "string" && selected.description && <p className="text-sm" dir="auto">{selected.description}</p>}
+                {typeof selected.ai_summary === "string" && selected.ai_summary && (
+                  <p className="text-sm text-muted-foreground" dir="auto"><Badge variant="outline">AI</Badge> {selected.ai_summary}</p>
+                )}
+                {selected.kind === "camera" && (
+                  <div className="space-y-1">
+                    {selected.content_type === "LIVE_STREAM" && selected.url ? (
+                      <div className="space-y-2">
+                        <p className="text-xs text-amber-300">{t("cam_liveNote")}</p>
+                        <a href={selected.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline text-sm">
+                          <Play className="h-3.5 w-3.5" /> {t("cam_openLive")} <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    ) : selected.content_type === "LIVE_STREAM" ? (
+                      <p className="text-xs text-muted-foreground">{t("cam_noLiveUrl")}</p>
+                    ) : null}
+                    {selected.content_type === "SNAPSHOT" && selected.url ? (
+                      <div className="space-y-1">
+                        <p className="text-xs text-muted-foreground">{t("cam_snapshotNote")}</p>
+                        <a href={selected.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline text-sm">
+                          <Image className="h-3.5 w-3.5" /> {t("cam_viewSnapshot")} <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    ) : selected.content_type === "SNAPSHOT" ? (
+                      <p className="text-xs text-muted-foreground">{t("cam_noSnapshotUrl")}</p>
+                    ) : null}
+                    {selected.content_type === "METADATA_ONLY" && (
+                      <p className="flex items-center gap-1 text-xs text-muted-foreground"><Info className="h-3.5 w-3.5" /> {t("cam_metadataOnlyNote")}</p>
+                    )}
+                  </div>
+                )}
+                {selected.kind !== "camera" && selected.url && (
+                  <a href={selected.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline text-sm">
+                    {t("originalLink")} <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+                {selected.kind === "news" && (
+                  <Link href={`/news/${selected.id}`} className="block text-sm text-primary hover:underline">{t("map_openArticle")}</Link>
+                )}
+                {selected.kind === "event" && (
+                  <a href="/timeline" className="block text-sm text-primary hover:underline">{t("nav_timeline")}</a>
+                )}
+              </Card>
+            ) : satSelected ? (
+              <Card ref={cardRef} className="mil-panel p-3.5 space-y-2">
+                <p className="hud-label flex items-center gap-2">
+                  <span className="text-primary">///</span> {t("map_selectedTarget")}
+                  <button type="button" className="ms-auto inline-flex h-6 w-6 items-center justify-center rounded-sm hover:bg-accent text-muted-foreground hover:text-foreground" onClick={() => setSatSelected(null)} aria-label="×">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/40" variant="outline">
+                    <Satellite className="me-1 h-3.5 w-3.5" /> {t("sat_scene")}
+                  </Badge>
+                  <Badge className={satSelected.verification_status === "verified" ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" : satSelected.verification_status === "unverified" ? "bg-amber-500/20 text-amber-300 border-amber-500/40" : "bg-red-500/20 text-red-300 border-red-500/40"} variant="outline">
+                    {satSelected.verification_status === "verified" ? t("cam_verified") : satSelected.verification_status === "unverified" ? t("cam_unverified") : t("sat_verifFailed")}
+                  </Badge>
+                  <Badge variant="secondary">{satSelected.acquisition_type === "live" ? t("sat_acqLive") : satSelected.acquisition_type === "near_real_time" ? t("sat_acqNrt") : satSelected.acquisition_type === "recent" ? t("sat_acqRecent") : satSelected.acquisition_type === "archive" ? t("sat_acqArchive") : satSelected.acquisition_type === "metadata_only" ? t("sat_acqMetaOnly") : t("sat_acqUnknown")}</Badge>
+                  <Badge variant="secondary">{satSelected.availability_status === "available" ? t("sat_availAvailable") : satSelected.availability_status === "offline" ? t("sat_availOffline") : satSelected.availability_status === "unavailable" ? t("sat_availUnavailable") : t("sat_availUnknown")}</Badge>
+                </div>
+                <h3 className="font-semibold text-sm" dir="auto">{satSelected.satellite_name ?? "SAT"} {satSelected.provider_scene_id ?? ""}</h3>
+                <div className="space-y-1 text-xs text-muted-foreground">
+                  <p>{t("sat_providerId")}: <span dir="ltr">{satSelected.provider_id ?? "—"}</span></p>
+                  <p>{t("sat_sceneId")}: <span dir="ltr">{satSelected.provider_scene_id ?? "—"}</span></p>
+                  <p>{t("sat_productId")}: <span dir="ltr">{satSelected.product_id ?? "—"}</span> · {t("sat_collectionId")}: <span dir="ltr">{satSelected.collection_id ?? "—"}</span></p>
+                  <p>{t("sat_sensor")}: <span dir="ltr">{satSelected.sensor_name ?? "—"}</span></p>
+                  <p>{t("sat_spatialRes")}: {satSelected.spatial_resolution_meters ? `${satSelected.spatial_resolution_meters} m` : "—"} · {t("sat_cloudCover")}: {satSelected.cloud_cover_percentage !== null && satSelected.cloud_cover_percentage >= 0 ? `${satSelected.cloud_cover_percentage}%` : "—"}</p>
+                  <p>{t("sat_crs")}: <span dir="ltr">{satSelected.coordinate_reference_system ?? "EPSG:4326"}</span></p>
+                </div>
+                <div className="space-y-1 text-xs text-muted-foreground border-t pt-2">
+                  <p><span className="font-medium">{t("sat_acqTime")}:</span> {satSelected.acquisition_time ? formatDate(satSelected.acquisition_time, lang) : "—"}</p>
+                  <p><span className="font-medium">{t("sat_pubTime")}:</span> {satSelected.published_time ? formatDate(satSelected.published_time, lang) : "—"}</p>
+                  <p><span className="font-medium">{t("sat_fetchedTime")}:</span> {satSelected.fetched_at ? formatDate(satSelected.fetched_at, lang) : "—"}</p>
+                  <p><span className="font-medium">{t("sat_procTime")}:</span> {satSelected.processing_time !== null && satSelected.processing_time !== undefined ? `${satSelected.processing_time} s` : "—"}</p>
+                </div>
+                {satSelected.bounding_box && (
+                  <p className="text-xs text-muted-foreground border-t pt-2 break-all">
+                    {t("sat_bbox")}: <span dir="ltr">{JSON.stringify(satSelected.bounding_box)}</span>
+                  </p>
+                )}
+                {satSelected.source_url && (
+                  <a href={satSelected.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline text-sm">
+                    <ExternalLink className="h-3.5 w-3.5" /> {t("sat_sourceUrl")}
+                  </a>
+                )}
+                {satSelected.metadata_url && (
+                  <a href={satSelected.metadata_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline text-sm">
+                    <ExternalLink className="h-3.5 w-3.5" /> {t("sat_metadataUrl")}
+                  </a>
+                )}
+                {satSelected.acquisition_evidence && (
+                  <p className="text-xs text-emerald-300 flex items-center gap-1 border-t pt-2">
+                    <Info className="h-3.5 w-3.5" /> {t("sat_evidence")}: <span dir="ltr">{satSelected.acquisition_evidence}</span>
+                  </p>
+                )}
+                {satSelected.acquisition_type === "metadata_only" && (
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground border-t pt-2"><Info className="h-3.5 w-3.5" /> {t("sat_metadataOnlyNote")}</p>
+                )}
+                {satSelected.acquisition_type === "live" && !satSelected.acquisition_evidence && (
+                  <p className="text-xs text-red-300 flex items-center gap-1 border-t pt-2">
+                    <Info className="h-3.5 w-3.5" /> {t("sat_liveNoEvidence")}
+                  </p>
+                )}
+              </Card>
+            ) : (
+              <Card className="p-3 bg-background/70 backdrop-blur-md border-border/60">
+                <EmptyState message={t("map_selectPoint")} />
+              </Card>
+            )}
+
+            {clusterPoints && clusterPoints.length > 0 && (
+              <Card className="p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto">
+                <h3 className="text-sm font-semibold">{t("map_clusterItems")} ({formatNumber(clusterPoints.length, lang)})</h3>
+                {clusterPoints.map((pt) => (
+                  <button key={`${pt.kind}-${pt.id}`} type="button" className="block w-full text-start text-sm hover:text-primary" onClick={() => setSelected(pt)}>
+                    <span dir="auto">{pt.title}</span>
+                  </button>
+                ))}
+              </Card>
+            )}
+            <Card className="p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto">
+              <h3 className="text-sm font-semibold flex items-center gap-2">{t("map_unlocated")}</h3>
+              {unlocated.isLoading ? <p className="text-sm text-muted-foreground">{t("loading")}</p>
+                : (unlocated.data?.items ?? []).map((it) => (
+                  <div key={`${it.kind}-${it.id}`} className="text-sm border-b pb-1.5">
+                    <span dir="auto">{it.title}</span>
+                    <p className="text-xs text-muted-foreground">{it.reason}</p>
+                  </div>
+                ))}
+              {unlocated.data && unlocated.data.total > 20 && (
+                <Pagination page={unlocatedPage} total={unlocated.data.total} size={20} onChange={setUnlocatedPage} />
+              )}
+            </Card>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {loading ? <LoadingState rows={3} /> : points.length === 0 && satPoints.length === 0 ? <EmptyState message={t("map_noPoints")} /> : [...points, ...satPoints].map((p) => (
+            <Card key={`${p.kind}-${p.id}`} className="p-3.5 flex flex-wrap items-center gap-2 cursor-pointer hover:border-primary/40" onClick={() => {
+              if (p.kind === "satellite") {
+                setSatSelected((satQ.data?.items ?? []).find(s => s.id === p.id) ?? null);
+                setSelected(null);
+              } else {
+                setSelected(p);
+              }
+              setView("map");
+            }}>
+              {kindBadge(p.kind, t)}
+              {p.kind === "camera" ? (
+                <Badge className={p.verification_status === "verified" ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" : "bg-amber-500/20 text-amber-300 border-amber-500/40"} variant="outline">
+                  {p.verification_status === "verified" ? t("cam_verified") : t("cam_unverified")}
+                </Badge>
+              ) : p.kind === "satellite" ? (
+                <Badge className={p.verification_status === "verified" ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" : p.verification_status === "failed" ? "bg-red-500/20 text-red-300 border-red-500/40" : "bg-amber-500/20 text-amber-300 border-amber-500/40"} variant="outline">
+                  {p.acquisition_type === "live" ? t("sat_acqLive") : p.acquisition_type === "near_real_time" ? t("sat_acqNrt") : p.acquisition_type === "recent" ? t("sat_acqRecent") : p.acquisition_type === "archive" ? t("sat_acqArchive") : p.acquisition_type === "metadata_only" ? t("sat_acqMetaOnly") : t("sat_acqUnknown")}
+                </Badge>
+              ) : (
+                <Badge variant={p.approx ? "secondary" : "default"}>{p.approx ? t("map_approx") : t("map_verifiedCity")}</Badge>
+              )}
+              <span className="font-medium" dir="auto">{p.title}</span>
+              <span className="ms-auto text-xs text-muted-foreground">{p.time ? formatDate(p.time, lang) : ""} · <span dir="ltr">{p.latitude.toFixed(3)}, {p.longitude.toFixed(3)}</span></span>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

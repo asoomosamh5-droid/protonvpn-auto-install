@@ -1,0 +1,406 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { LayoutGrid, Rows3, X } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { NewsCard, type NewsCardLayout } from "@/components/feed/news-card";
+import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { api, type NewsQuery } from "@/lib/api";
+import { useI18n, type DictKey } from "@/lib/i18n";
+import { useDebounced } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+const PAGE_SIZE = 10;
+const inputCls =
+  "h-9 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+const labelCls = "text-xs font-medium text-muted-foreground";
+
+type SortKey = NewsQuery["sort"];
+
+const VERIFICATION_OPTIONS: { value: string; key: DictKey }[] = [
+  { value: "verified", key: "verif_verified" },
+  { value: "unverified", key: "verif_unverified" },
+  { value: "disputed", key: "verif_disputed" },
+];
+const THREAT_OPTIONS: { value: string; key: DictKey }[] = [
+  { value: "CRITICAL", key: "threat_critical" },
+  { value: "HIGH", key: "threat_high" },
+  { value: "MEDIUM", key: "threat_medium" },
+  { value: "LOW", key: "threat_low" },
+  { value: "INFORMATIONAL", key: "threat_informational" },
+];
+const REGION_OPTIONS: { value: string; key: DictKey }[] = [
+  { value: "yemen", key: "region_yemen" },
+  { value: "arabian_peninsula", key: "region_arabian_peninsula" },
+  { value: "middle_east", key: "region_middle_east" },
+  { value: "arab_world", key: "region_arab_world" },
+  { value: "regional", key: "region_regional" },
+  { value: "international", key: "region_international" },
+];
+
+export function NewsFeed({
+  presetBreaking = false,
+  preset,
+}: {
+  presetBreaking?: boolean;
+  preset?: NewsQuery;
+}) {
+  const { t, lang, categoryLabel } = useI18n();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const get = (k: string) => searchParams.get(k) || "";
+
+  const [page, setPage] = useState(() => Math.max(1, parseInt(get("page") || "1", 10) || 1));
+  const [search, setSearch] = useState(() => get("q"));
+  const [countryId, setCountryId] = useState(() => get("country_id"));
+  const [categoryId, setCategoryId] = useState(() => get("category_id"));
+  const [sourceId, setSourceId] = useState(() => get("source_id"));
+  const [language, setLanguage] = useState(() => get("language"));
+  const [dateFrom, setDateFrom] = useState(() => get("date_from").slice(0, 10));
+  const [dateTo, setDateTo] = useState(() => get("date_to").slice(0, 10));
+  const [sort, setSort] = useState<SortKey>(
+    () => ((get("sort") as SortKey) || preset?.sort || "date_desc"),
+  );
+  const [breakingOnly, setBreakingOnly] = useState(() => presetBreaking || get("is_breaking") === "1");
+  const [verification, setVerification] = useState(() => get("verification_status"));
+  const [threatLevel, setThreatLevel] = useState(() => get("threat_level"));
+  const [regionClass, setRegionClass] = useState(() => preset?.region_class || get("region_class"));
+  const [minThreat, setMinThreat] = useState(() => get("min_threat_score"));
+  const [hasGeo, setHasGeo] = useState(() => get("has_geo") === "1");
+  const [bookmarksOnly, setBookmarksOnly] = useState(() => get("bookmarks") === "1");
+  const [view, setView] = useState<NewsCardLayout>("list");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("abbad-news-view");
+      const fromUrl = get("view");
+      if (fromUrl === "grid" || fromUrl === "list") setView(fromUrl);
+      else if (saved === "grid" || saved === "list") setView(saved);
+    } catch { /* default list */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const debouncedSearch = useDebounced(search, 400);
+
+  const meta = useQuery({ queryKey: ["meta"], queryFn: api.getMeta });
+
+  // Persist filters in the URL (Part 22 §13: survives navigation/refresh).
+  const firstSync = useRef(true);
+  useEffect(() => {
+    try { window.localStorage.setItem("abbad-news-view", view); } catch { /* noop */ }
+    const params = new URLSearchParams();
+    if (page > 1) params.set("page", String(page));
+    if (debouncedSearch.trim()) params.set("q", debouncedSearch.trim());
+    if (countryId) params.set("country_id", countryId);
+    if (categoryId) params.set("category_id", categoryId);
+    if (sourceId) params.set("source_id", sourceId);
+    if (language) params.set("language", language);
+    if (dateFrom) params.set("date_from", dateFrom);
+    if (dateTo) params.set("date_to", dateTo);
+    if (sort && sort !== "date_desc") params.set("sort", sort);
+    if (breakingOnly) params.set("is_breaking", "1");
+    if (verification) params.set("verification_status", verification);
+    if (threatLevel) params.set("threat_level", threatLevel);
+    if (regionClass && regionClass !== preset?.region_class) params.set("region_class", regionClass);
+    if (minThreat) params.set("min_threat_score", minThreat);
+    if (hasGeo) params.set("has_geo", "1");
+    if (bookmarksOnly) params.set("bookmarks", "1");
+    params.set("view", view);
+    const qs = params.toString();
+    const target = qs ? `${pathname}?${qs}` : pathname;
+    if (firstSync.current) {
+      firstSync.current = false;
+      // Normalize the URL once on mount without a redundant navigation loop.
+      if (target !== `${pathname}?${searchParams.toString()}`) router.replace(target, { scroll: false });
+      return;
+    }
+    router.replace(target, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, debouncedSearch, countryId, categoryId, sourceId, language, dateFrom, dateTo, sort,
+      breakingOnly, verification, threatLevel, regionClass, minThreat, hasGeo, bookmarksOnly, view]);
+
+  const query: NewsQuery = {
+    ...preset,
+    page,
+    size: PAGE_SIZE,
+    q: debouncedSearch.trim() || undefined,
+    country_id: countryId ? Number(countryId) : undefined,
+    category_id: categoryId ? Number(categoryId) : undefined,
+    source_id: sourceId ? Number(sourceId) : undefined,
+    language: language || undefined,
+    date_from: dateFrom ? new Date(dateFrom).toISOString() : undefined,
+    date_to: dateTo ? new Date(new Date(dateTo).getTime() + 86399999).toISOString() : undefined,
+    is_breaking: breakingOnly || undefined,
+    verification_status: verification || undefined,
+    threat_level: threatLevel || undefined,
+    region_class: preset?.region_class || (regionClass || undefined),
+    country_code: preset?.country_code,
+    min_threat_score: minThreat ? Number(minThreat) : undefined,
+    has_geo: hasGeo || undefined,
+    sort,
+  };
+
+  const news = useQuery({
+    queryKey: ["news", query, bookmarksOnly],
+    queryFn: () => (bookmarksOnly ? api.listBookmarks(page, PAGE_SIZE) : api.getNews(query)),
+  });
+
+  const resetPage = (fn: () => void) => () => {
+    fn();
+    setPage(1);
+  };
+
+  const clearFilters = () => {
+    setSearch(""); setCountryId(""); setCategoryId(""); setSourceId("");
+    setLanguage(""); setDateFrom(""); setDateTo(""); setSort(preset?.sort || "date_desc");
+    setBreakingOnly(presetBreaking); setVerification(""); setThreatLevel("");
+    setRegionClass(preset?.region_class || ""); setMinThreat(""); setHasGeo(false);
+    setBookmarksOnly(false); setPage(1);
+  };
+
+  const chips = useMemo(() => {
+    const list: { label: string; clear: () => void }[] = [];
+    const lookup = (id: string, name?: string) => name || id;
+    if (debouncedSearch.trim()) list.push({ label: `"${debouncedSearch.trim()}"`, clear: () => resetPage(() => setSearch(""))() });
+    if (countryId) {
+      const c = meta.data?.countries.find((x) => String(x.id) === countryId);
+      list.push({ label: `${t("country")}: ${lookup(countryId, c ? (lang === "ar" && c.name_ar?.trim() ? c.name_ar : c.name_en) : undefined)}`, clear: () => resetPage(() => setCountryId(""))() });
+    }
+    if (preset?.country_code) {
+      list.push({ label: `${t("country")}: ${preset.country_code}`, clear: () => undefined });
+    }
+    if (categoryId) {
+      const c = meta.data?.categories.find((x) => String(x.id) === categoryId);
+      list.push({ label: `${t("category")}: ${lookup(categoryId, c ? categoryLabel(c.slug, c.name) : undefined)}`, clear: () => resetPage(() => setCategoryId(""))() });
+    }
+    if (sourceId) {
+      const s = meta.data?.sources.find((x) => String(x.id) === sourceId);
+      list.push({ label: `${t("source")}: ${lookup(sourceId, s?.name)}`, clear: () => resetPage(() => setSourceId(""))() });
+    }
+    if (language) list.push({ label: `${t("languageFilter")}: ${language.toUpperCase()}`, clear: () => resetPage(() => setLanguage(""))() });
+    if (breakingOnly) list.push({ label: t("breakingOnly"), clear: presetBreaking ? () => undefined : () => resetPage(() => setBreakingOnly(false))() });
+    if (verification) {
+      const opt = VERIFICATION_OPTIONS.find((o) => o.value === verification);
+      list.push({ label: `${t("filterVerification")}: ${opt ? t(opt.key) : verification}`, clear: () => resetPage(() => setVerification(""))() });
+    }
+    if (threatLevel) {
+      const opt = THREAT_OPTIONS.find((o) => o.value === threatLevel.toUpperCase());
+      list.push({ label: `${t("filterThreatLevel")}: ${opt ? t(opt.key) : threatLevel}`, clear: () => resetPage(() => setThreatLevel(""))() });
+    }
+    if (regionClass) {
+      const opt = REGION_OPTIONS.find((o) => o.value === regionClass);
+      list.push({ label: `${t("filterRegion")}: ${opt ? t(opt.key) : regionClass}`, clear: preset?.region_class ? () => undefined : () => resetPage(() => setRegionClass(""))() });
+    }
+    if (minThreat) list.push({ label: `${t("filterMinThreat")}: ${minThreat}+`, clear: () => resetPage(() => setMinThreat(""))() });
+    if (hasGeo) list.push({ label: t("filterHasGeo"), clear: () => resetPage(() => setHasGeo(false))() });
+    if (bookmarksOnly) list.push({ label: t("bookmarksOnly"), clear: () => resetPage(() => setBookmarksOnly(false))() });
+    if (dateFrom) list.push({ label: `${t("dateFrom")}: ${dateFrom}`, clear: () => resetPage(() => setDateFrom(""))() });
+    if (dateTo) list.push({ label: `${t("dateTo")}: ${dateTo}`, clear: () => resetPage(() => setDateTo(""))() });
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, countryId, categoryId, sourceId, language, breakingOnly, verification, threatLevel,
+      regionClass, minThreat, hasGeo, bookmarksOnly, dateFrom, dateTo, meta.data, lang, presetBreaking, preset?.country_code, preset?.region_class]);
+
+  return (
+    <div className="space-y-4">
+      <Card className="p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1 sm:col-span-2 lg:col-span-4">
+            <label className={labelCls} htmlFor="news-search">{t("searchPlaceholder")}</label>
+            <input
+              id="news-search"
+              className={cn(inputCls, "w-full")}
+              value={search}
+              placeholder={t("searchPlaceholder")}
+              onChange={(e) => resetPage(() => setSearch(e.target.value))()}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-country">{t("country")}</label>
+            <select id="f-country" className={inputCls} value={countryId} onChange={(e) => resetPage(() => setCountryId(e.target.value))()}>
+              <option value="">{t("all")}</option>
+              {meta.data?.countries.map((c) => (
+                <option key={c.id} value={c.id}>{lang === "ar" && c.name_ar?.trim() ? c.name_ar : c.name_en}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-category">{t("category")}</label>
+            <select id="f-category" className={inputCls} value={categoryId} onChange={(e) => resetPage(() => setCategoryId(e.target.value))()}>
+              <option value="">{t("all")}</option>
+              {meta.data?.categories.map((c) => (
+                <option key={c.id} value={c.id}>{categoryLabel(c.slug, c.name)}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-source">{t("source")}</label>
+            <select id="f-source" className={inputCls} value={sourceId} onChange={(e) => resetPage(() => setSourceId(e.target.value))()}>
+              <option value="">{t("all")}</option>
+              {meta.data?.sources.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-language">{t("languageFilter")}</label>
+            <select id="f-language" className={inputCls} value={language} onChange={(e) => resetPage(() => setLanguage(e.target.value))()}>
+              <option value="">{t("all")}</option>
+              {meta.data?.languages.map((l) => (
+                <option key={l} value={l}>{l.toUpperCase()}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-verification">{t("filterVerification")}</label>
+            <select id="f-verification" className={inputCls} value={verification} onChange={(e) => resetPage(() => setVerification(e.target.value))()}>
+              <option value="">{t("all")}</option>
+              {VERIFICATION_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{t(o.key)}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-threat">{t("filterThreatLevel")}</label>
+            <select id="f-threat" className={inputCls} value={threatLevel} onChange={(e) => resetPage(() => setThreatLevel(e.target.value))()}>
+              <option value="">{t("all")}</option>
+              {THREAT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{t(o.key)}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-region">{t("filterRegion")}</label>
+            <select
+              id="f-region"
+              className={inputCls}
+              value={regionClass}
+              disabled={!!preset?.region_class}
+              onChange={(e) => resetPage(() => setRegionClass(e.target.value))()}
+            >
+              <option value="">{t("all")}</option>
+              {REGION_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{t(o.key)}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-min-threat">{t("filterMinThreat")}</label>
+            <select id="f-min-threat" className={inputCls} value={minThreat} onChange={(e) => resetPage(() => setMinThreat(e.target.value))()}>
+              <option value="">{t("all")}</option>
+              <option value="25">25+</option>
+              <option value="50">50+</option>
+              <option value="75">75+</option>
+              <option value="90">90+</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-from">{t("dateFrom")}</label>
+            <input id="f-from" type="date" className={inputCls} value={dateFrom} onChange={(e) => resetPage(() => setDateFrom(e.target.value))()} />
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-to">{t("dateTo")}</label>
+            <input id="f-to" type="date" className={inputCls} value={dateTo} onChange={(e) => resetPage(() => setDateTo(e.target.value))()} />
+          </div>
+
+          <div className="space-y-1">
+            <label className={labelCls} htmlFor="f-sort">{t("sort")}</label>
+            <select id="f-sort" className={inputCls} value={sort} onChange={(e) => resetPage(() => setSort(e.target.value as SortKey))()}>
+              <option value="date_desc">{t("dateDesc")}</option>
+              <option value="date_asc">{t("dateAsc")}</option>
+              <option value="threat_desc">{t("sortThreat")}</option>
+              <option value="importance_desc">{t("sortImportance")}</option>
+              <option value="fetched_desc">{t("sortFetched")}</option>
+            </select>
+          </div>
+
+          <div className="flex items-end flex-wrap gap-x-4 gap-y-2 pb-1">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={breakingOnly} disabled={presetBreaking} onChange={(e) => resetPage(() => setBreakingOnly(e.target.checked))()} className="h-4 w-4 accent-red-500" />
+              {t("breakingOnly")}
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={hasGeo} onChange={(e) => resetPage(() => setHasGeo(e.target.checked))()} className="h-4 w-4 accent-emerald-500" />
+              {t("filterHasGeo")}
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={bookmarksOnly} onChange={(e) => resetPage(() => setBookmarksOnly(e.target.checked))()} className="h-4 w-4 accent-primary" />
+              {t("bookmarksOnly")}
+            </label>
+          </div>
+
+          <div className="flex items-end justify-between gap-2 sm:col-span-2 lg:col-span-4">
+            <div className="flex items-center gap-1" role="group" aria-label={t("viewList")}>
+              <Button type="button" size="sm" variant={view === "list" ? "default" : "outline"} onClick={() => setView("list")}>
+                <Rows3 className="h-4 w-4 me-1" />{t("viewList")}
+              </Button>
+              <Button type="button" size="sm" variant={view === "grid" ? "default" : "outline"} onClick={() => setView("grid")}>
+                <LayoutGrid className="h-4 w-4 me-1" />{t("viewGrid")}
+              </Button>
+            </div>
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              {t("clearAll")} ✕
+            </Button>
+          </div>
+        </div>
+
+        {chips.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
+            <span className="text-xs text-muted-foreground">{t("activeFilters")}:</span>
+            {chips.map((chip, i) => (
+              <button
+                key={`${chip.label}-${i}`}
+                type="button"
+                onClick={chip.clear}
+                className="inline-flex items-center gap-1 rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs hover:bg-primary/25"
+              >
+                <span dir="auto">{chip.label}</span>
+                <X className="h-3 w-3" />
+              </button>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {news.isPending ? (
+        <LoadingState />
+      ) : news.isError ? (
+        <ErrorState onRetry={() => void news.refetch()} />
+      ) : news.data.items.length === 0 ? (
+        <EmptyState message={t("noResults")} />
+      ) : (
+        <>
+          {view === "grid" ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {news.data.items.map((a) => (
+                <NewsCard key={a.id} article={a} layout="grid" />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {news.data.items.map((a) => (
+                <NewsCard key={a.id} article={a} layout="list" />
+              ))}
+            </div>
+          )}
+          <Pagination page={news.data.page} total={news.data.total} size={PAGE_SIZE} onChange={setPage} />
+        </>
+      )}
+    </div>
+  );
+}

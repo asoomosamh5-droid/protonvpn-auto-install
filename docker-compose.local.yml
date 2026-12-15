@@ -1,0 +1,45 @@
+# OA-07 — Unified Docker Compose Topology (Part 49 plan, adjusted for PART50)
+# Project: newsintel | Single project so frontend+backend share networks
+# Uses validated OA-06 candidate images. No rebuilds required.
+# Nginx omitted (local HTTP only — direct frontend:3000 + backend:8000)
+# db+redis already running with correct volumes; compose only manages backend/frontend
+# PART50 note: live db/redis were started with .env.production.local creds; new
+# backend uses same .env.production.local env_file so passwords match.
+# CORS extended at compose level to include :3000 origins for browser→:8000 API calls.
+
+name: newsintel
+
+services:
+  backend:
+    image: newsintel-backend:oa06-candidate-20261213-part58
+    container_name: newsintel_backend
+    restart: unless-stopped
+    env_file:
+      - .env.production.local
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      ENVIRONMENT: production
+      BACKEND_CORS_ORIGINS: '["http://127.0.0.1:8080", "http://localhost:8080", "http://127.0.0.1:3000", "http://localhost:3000"]'
+    ports:
+      - "8000:8000"
+    networks:
+      - newsintel_data
+      - newsintel_newsintel_net
+
+  frontend:
+    image: newsintel-frontend:oa06-candidate-20261213
+    container_name: newsintel_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    networks:
+      - newsintel_newsintel_net
+
+networks:
+  newsintel_newsintel_net:
+    external: true
+  newsintel_data:
+    external: true

@@ -1,0 +1,41 @@
+# Secrets / local environment
+.env
+.env.*
+!.env.example
+!.env.production.example
+!.env.local-prod.example
+*.env.local
+.env.production.local
+.env.production.local.*
+backend/.env
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+*.pem
+*.key
+
+# Database backups (contain full data; never commit)
+backups/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+backend/.venv/
+
+# Node / Next.js
+node_modules/
+.next/
+frontend/node_modules/
+frontend/.next/
+tsconfig.tsbuildinfo
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Logs / misc
+*.log

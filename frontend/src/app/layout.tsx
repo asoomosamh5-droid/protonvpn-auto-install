@@ -1,0 +1,56 @@
+import "./globals.css";
+import type { ReactNode } from "react";
+import localFont from "next/font/local";
+
+import { AppShell } from "@/components/layout/app-shell";
+import { Providers } from "@/components/providers";
+
+/* Self-hosted fonts (Part 29): Docker build hosts cannot reach Google
+   Fonts (ETIMEDOUT), so Cairo/Inter woff2 files are vendored under
+   src/fonts. Same CSS variables as the previous next/font/google setup. */
+const cairo = localFont({
+  src: [
+    { path: "../fonts/cairo-400-arabic.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/cairo-400-latin.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/cairo-500-arabic.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/cairo-500-latin.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/cairo-600-arabic.woff2", weight: "600", style: "normal" },
+    { path: "../fonts/cairo-600-latin.woff2", weight: "600", style: "normal" },
+    { path: "../fonts/cairo-700-arabic.woff2", weight: "700", style: "normal" },
+    { path: "../fonts/cairo-700-latin.woff2", weight: "700", style: "normal" },
+    { path: "../fonts/cairo-800-arabic.woff2", weight: "800", style: "normal" },
+    { path: "../fonts/cairo-800-latin.woff2", weight: "800", style: "normal" },
+  ],
+  variable: "--font-cairo",
+  display: "swap",
+  fallback: ["Segoe UI", "Tahoma", "system-ui", "sans-serif"],
+});
+
+const inter = localFont({
+  src: [
+    { path: "../fonts/inter-400-latin.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/inter-500-latin.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/inter-600-latin.woff2", weight: "600", style: "normal" },
+    { path: "../fonts/inter-700-latin.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--font-inter",
+  display: "swap",
+  fallback: ["system-ui", "sans-serif"],
+});
+
+export const metadata = {
+  title: "عبّاد | ABBAD INTEL",
+  description: "منصة الرصد الاستخباراتي الإخباري — ABBAD INTEL News Intelligence Monitoring",
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="ar" dir="rtl" suppressHydrationWarning className={`h-full ${cairo.variable} ${inter.variable}`}>
+      <body className="h-full bg-background text-foreground antialiased font-sans">
+        <Providers>
+          <AppShell>{children}</AppShell>
+        </Providers>
+      </body>
+    </html>
+  );
+}

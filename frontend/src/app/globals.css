@@ -1,0 +1,193 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* ABBAD INTEL — Restrained military command theme (v2, post-feedback):
+       warm charcoal surfaces, muted olive-khaki primary, sand highlights,
+       amber warnings, red reserved for critical only. No neon glow. */
+    --background: 90 7% 6%;
+    --foreground: 60 12% 90%;
+    --card: 90 6% 9%;
+    --card-foreground: 60 12% 90%;
+    --popover: 90 6% 8%;
+    --popover-foreground: 60 12% 90%;
+    --primary: 78 20% 56%;
+    --primary-foreground: 90 10% 8%;
+    --primary-glow: 78 20% 56% / 0.12;
+    --secondary: 90 6% 13%;
+    --secondary-foreground: 60 12% 90%;
+    --muted: 90 6% 13%;
+    --muted-foreground: 80 8% 62%;
+    --accent: 90 7% 15%;
+    --accent-foreground: 60 12% 90%;
+    --destructive: 6 55% 52%;
+    --destructive-foreground: 60 12% 96%;
+    --warning: 36 45% 58%;
+    --warning-foreground: 90 10% 8%;
+    --success: 140 30% 48%;
+    --success-foreground: 90 10% 8%;
+    --border: 90 6% 18%;
+    --border-glass: 90 6% 18% / 0.55;
+    --input: 90 6% 18%;
+    --ring: 78 20% 56%;
+    --radius: 0.5rem;
+    --font-sans: var(--font-cairo), var(--font-inter), "Segoe UI", Tahoma, system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", monospace;
+  }
+
+  .light {
+    --background: 90 12% 96%;
+    --foreground: 100 18% 12%;
+    --card: 90 10% 99%;
+    --card-foreground: 100 18% 12%;
+    --popover: 90 10% 99%;
+    --popover-foreground: 100 18% 12%;
+    --primary: 80 25% 38%;
+    --primary-foreground: 60 12% 97%;
+    --secondary: 90 12% 91%;
+    --secondary-foreground: 100 18% 12%;
+    --muted: 90 12% 91%;
+    --muted-foreground: 95 8% 42%;
+    --accent: 90 12% 91%;
+    --accent-foreground: 100 18% 12%;
+    --destructive: 4 78% 50%;
+    --destructive-foreground: 90 20% 97%;
+    --border: 95 10% 82%;
+    --border-glass: 95 10% 82% / 0.5;
+    --input: 95 10% 82%;
+    --ring: 80 25% 38%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    background-image:
+      radial-gradient(ellipse 90% 55% at 50% -10%, hsl(78 20% 56% / 0.05), transparent),
+      linear-gradient(hsl(80 10% 60% / 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(80 10% 60% / 0.03) 1px, transparent 1px);
+    background-size: auto, 44px 44px, 44px 44px;
+    background-attachment: fixed;
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.35);
+  }
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+}
+
+@layer utilities {
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  .glass {
+    background: hsl(var(--card) / 0.6);
+    backdrop-filter: blur(16px) saturate(130%);
+    -webkit-backdrop-filter: blur(16px) saturate(130%);
+    border: 1px solid hsl(var(--border-glass));
+  }
+  .glass-hover:hover {
+    border-color: hsl(var(--primary) / 0.35);
+    background: hsl(var(--card) / 0.8);
+  }
+  .text-glow {
+    text-shadow: 0 0 14px hsl(var(--primary) / 0.45);
+  }
+  .border-glow {
+    box-shadow: 0 0 20px hsl(var(--primary) / 0.15);
+  }
+  /* Military HUD helpers */
+  .hud-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+  }
+  .mil-panel {
+    position: relative;
+    background: hsl(var(--card) / 0.78);
+    border: 1px solid hsl(var(--border));
+    backdrop-filter: blur(14px) saturate(120%);
+  }
+  .mil-panel::before,
+  .mil-panel::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: hsl(var(--primary) / 0.8);
+    border-style: solid;
+    pointer-events: none;
+  }
+  .mil-panel::before {
+    top: -1px;
+    inset-inline-start: -1px;
+    border-width: 2px 0 0 2px;
+  }
+  .mil-panel::after {
+    bottom: -1px;
+    inset-inline-end: -1px;
+    border-width: 0 2px 2px 0;
+  }
+  .mil-blink {
+    animation: mil-blink 1.1s steps(2, start) infinite;
+  }
+  /* MapLibre popup anchored at the clicked point — panelled like the HUD cards */
+  .maplibre-popup-content {
+    background: hsl(var(--popover));
+    color: hsl(var(--popover-foreground));
+    border: 1px solid hsl(var(--primary) / 0.45);
+    border-radius: 6px;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.55);
+    padding: 0;
+    overflow: hidden;
+  }
+  .maplibre-popup-close-button {
+    color: hsl(var(--popover-foreground));
+    font-size: 16px;
+    line-height: 1;
+    padding: 4px 8px;
+    z-index: 2;
+  }
+  .maplibre-popup-anchor-bottom .maplibre-popup-tip { border-top-color: hsl(var(--popover)); }
+  .maplibre-popup-anchor-top .maplibre-popup-tip { border-bottom-color: hsl(var(--popover)); }
+  .maplibre-popup-anchor-left .maplibre-popup-tip { border-right-color: hsl(var(--popover)); }
+  .maplibre-popup-anchor-right .maplibre-popup-tip { border-left-color: hsl(var(--popover)); }
+  .ticker-track {
+    animation: ticker-scroll 45s linear infinite;
+  }
+  .ticker-track:hover {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(50%); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 12px hsl(var(--primary) / 0.2); }
+  50% { box-shadow: 0 0 24px hsl(var(--primary) / 0.45); }
+}
+
+@keyframes mil-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}

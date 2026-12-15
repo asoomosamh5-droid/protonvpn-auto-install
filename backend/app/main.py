@@ -1,0 +1,311 @@
+import logging
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Set
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.core.logging import configure_logging, get_logger
+
+configure_logging()
+
+logger = get_logger("newsintel")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    from app.core.config import validate_runtime_settings
+    for problem in validate_runtime_settings():
+        logger.warning("insecure setting: %s", problem)
+    if settings.enable_scheduler:
+        from app.services.scheduler import start_scheduler, stop_scheduler
+        start_scheduler()
+        try:
+            yield
+        finally:
+            await stop_scheduler()
+    else:
+        yield
+
+
+app = FastAPI(title=settings.project_name, version=settings.version, lifespan=lifespan)
+
+
+class SecurityMiddleware:
+    """ASGI middleware (HTTP only): response hardening headers + body-size cap.
+
+    WebSocket scopes pass through untouched. Authentication is Bearer-header
+    based (no cookies), so no CSRF token machinery is required.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        length = headers.get(b"content-length")
+        if length is not None:
+            try:
+                if int(length) > settings.max_request_body_bytes:
+                    body = b'{"detail":"Request body too large"}'
+                    await send({"type": "http.response.start", "status": 413,
+                                "headers": [(b"content-type", b"application/json"),
+                                            (b"content-length", str(len(body)).encode())]})
+                    await send({"type": "http.response.body", "body": body})
+                    return
+            except ValueError:
+                pass
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                hdrs = [(k.lower(), v) for k, v in message.get("headers", [])]
+                present = {k for k, _ in hdrs}
+                extra = [
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"referrer-policy", b"no-referrer"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"),
+                ]
+                if settings.hsts_enabled:
+                    extra.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
+                hdrs.extend((k, v) for k, v in extra if k not in present)
+                message = {**message, "headers": hdrs}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+class AuthGateMiddleware:
+    """Part 22 login-first gate (ASGI, HTTP only).
+
+    Every /api/v1 route except health + auth-entry (login/register/
+    refresh/password-reset) requires a valid access token belonging to an
+    APPROVED, ACTIVE account — checked against the DB on each request so
+    pending/rejected/suspended accounts lose access immediately, even
+    with an unexpired token. Accounts flagged must_change_password may
+    only reach the account-self-service endpoints until they rotate
+    their password. WebSocket scopes pass through (the WS handler does
+    its own optional-token validation for private channels).
+    """
+
+    _EXEMPT_EXACT = {"/api/v1/health", "/api/v1/health/ready", "/health"}
+    _EXEMPT_PREFIXES = (
+        "/api/v1/auth/login",
+        "/api/v1/auth/register",
+        "/api/v1/auth/refresh",
+        "/api/v1/auth/password-reset",
+    )
+    _MUST_CHANGE_ALLOWED = (
+        "/auth/me",
+        "/auth/logout",
+        "/auth/change-password",
+        "/auth/refresh",
+        "/auth/password-reset/confirm",
+    )
+
+    def __init__(self, app):
+        self.app = app
+
+    @classmethod
+    def _is_exempt(cls, path: str) -> bool:
+        if path in cls._EXEMPT_EXACT:
+            return True
+        return any(path == p or path.startswith(p + "/")
+                   for p in cls._EXEMPT_PREFIXES)
+
+    @staticmethod
+    async def _reject(send, status_code: int, payload: dict):
+        import json as _json
+        body = _json.dumps(payload).encode()
+        await send({"type": "http.response.start", "status": status_code,
+                    "headers": [(b"content-type", b"application/json"),
+                                (b"content-length", str(len(body)).encode()),
+                                (b"www-authenticate", b"Bearer")]})
+        await send({"type": "http.response.body", "body": body})
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        prefix = settings.api_v1_str.rstrip("/")
+        if scope.get("method") == "OPTIONS" or not (
+                path == prefix or path.startswith(prefix + "/")):
+            await self.app(scope, receive, send)
+            return
+        if self._is_exempt(path):
+            await self.app(scope, receive, send)
+            return
+
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        auth = headers.get(b"authorization", b"").decode("latin-1")
+        token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not token:
+            await self._reject(send, 401, {"detail": "Not authenticated"})
+            return
+        from app.core.security import decode_token
+        payload = decode_token(token)
+        if payload is None or payload.get("type") != "access":
+            await self._reject(send, 401, {"detail": "Could not validate credentials"})
+            return
+        try:
+            user_id = int(payload.get("sub"))
+        except (TypeError, ValueError):
+            await self._reject(send, 401, {"detail": "Could not validate credentials"})
+            return
+        try:
+            from sqlalchemy import select
+
+            from app.core.database import AsyncSessionLocal
+            from app.db.models import User
+            async with AsyncSessionLocal() as session:
+                user = (await session.execute(select(User).where(
+                    User.id == user_id))).scalar_one_or_none()
+        except Exception:
+            logger.exception("auth gate user lookup failed")
+            await self._reject(send, 503, {"detail": "Authentication unavailable"})
+            return
+        if user is None:
+            await self._reject(send, 401, {"detail": "Could not validate credentials"})
+            return
+        account_status = getattr(user, "account_status", None) or (
+            "active" if user.is_active else "suspended")
+        if account_status != "active" or not user.is_active:
+            detail = {
+                "pending": "Account pending admin approval",
+                "rejected": "Account registration rejected",
+                "suspended": "Account suspended",
+            }.get(account_status, "Account not active")
+            await self._reject(send, 403, {"detail": detail})
+            return
+        if getattr(user, "must_change_password", False):
+            suffix = path[len(prefix):] if path.startswith(prefix) else path
+            if not any(suffix == s or suffix.startswith(s + "/")
+                       for s in self._MUST_CHANGE_ALLOWED):
+                await self._reject(send, 403, {
+                    "detail": "Password change required",
+                    "code": "password_change_required",
+                })
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(SecurityMiddleware)
+
+from app.core.rate_limit import RateLimitMiddleware  # noqa: E402
+
+app.add_middleware(RateLimitMiddleware)
+
+# Part 22 gate sits between CORS (outermost, added below) and rate limiting:
+# preflight is answered by CORS before the gate ever runs.
+app.add_middleware(AuthGateMiddleware)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request, exc: Exception):
+    # Log server-side; never leak internals/stack traces to clients.
+    logger.exception("unhandled error: %s", type(exc).__name__)
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+
+# CORS: explicit origins only (from settings); never wildcard with credentials.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.backend_cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
+)
+
+# API routers
+from app.api.v1 import health as health_router
+from app.api.v1 import json_sources as json_sources_router
+from app.api.v1 import auth as auth_router
+from app.api.v1 import meta as meta_router
+from app.api.v1 import news as news_router
+from app.api.v1 import sources as sources_router
+from app.api.v1 import stats as stats_router
+from app.api.v1 import media as media_router
+from app.api.v1 import monitoring as monitoring_router
+from app.api.v1 import cameras as cameras_router
+from app.api.v1 import social as social_router
+from app.api.v1 import entities as entities_router
+from app.api.v1 import events as events_router
+from app.api.v1 import ai as ai_router
+from app.api.v1 import map as map_router
+from app.api.v1 import alerts as alerts_router
+from app.api.v1 import reports as reports_router
+from app.api.v1 import satellites as satellites_router
+from app.api.v1 import correlation as correlation_router
+from app.core.ws import news_hub
+
+app.include_router(health_router.router, prefix=settings.api_v1_str)
+app.include_router(auth_router.router, prefix=settings.api_v1_str)
+app.include_router(news_router.router, prefix=settings.api_v1_str)
+app.include_router(sources_router.router, prefix=settings.api_v1_str)
+app.include_router(json_sources_router.router, prefix=settings.api_v1_str)
+app.include_router(cameras_router.router, prefix=settings.api_v1_str)
+app.include_router(satellites_router.router, prefix=settings.api_v1_str)
+app.include_router(stats_router.router, prefix=settings.api_v1_str)
+app.include_router(social_router.router, prefix=settings.api_v1_str)
+app.include_router(media_router.router, prefix=settings.api_v1_str)
+app.include_router(monitoring_router.router, prefix=settings.api_v1_str)
+app.include_router(meta_router.router, prefix=settings.api_v1_str)
+app.include_router(entities_router.router, prefix=settings.api_v1_str)
+app.include_router(events_router.router, prefix=settings.api_v1_str)
+app.include_router(ai_router.router, prefix=settings.api_v1_str)
+app.include_router(map_router.router, prefix=settings.api_v1_str)
+app.include_router(alerts_router.router, prefix=settings.api_v1_str)
+app.include_router(alerts_router.notif_router, prefix=settings.api_v1_str)
+app.include_router(reports_router.router, prefix=settings.api_v1_str)
+app.include_router(correlation_router.router, prefix=settings.api_v1_str)
+
+
+# --- WebSocket: live activity feed (optional ?token= for user-specific events) ---
+@app.websocket("/ws/news")
+async def websocket_news(websocket: WebSocket):
+    await websocket.accept()
+    user_id = None
+    token = websocket.query_params.get("token")
+    if token:
+        from app.core.security import decode_token
+        payload = decode_token(token) or {}
+        # Only access tokens may subscribe to private channels; the user
+        # must still exist and be active (identity from verified token).
+        if payload.get("type") == "access":
+            sub = payload.get("sub")
+            try:
+                candidate = int(sub) if sub is not None else None
+            except (TypeError, ValueError):
+                candidate = None
+            if candidate is not None:
+                from sqlalchemy import select
+
+                from app.core.database import AsyncSessionLocal
+                from app.db.models import User
+                async with AsyncSessionLocal() as session:
+                    db_user = (await session.execute(select(User).where(
+                        User.id == candidate))).scalar_one_or_none()
+                if db_user is not None and db_user.is_active:
+                    user_id = candidate
+    if not await news_hub.register(websocket, user_id=user_id):
+        await websocket.close(code=1013)  # try again later (per-user cap)
+        return
+    logger.info("websocket connected user_id=%s", user_id)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        logger.info("websocket disconnected")
+    finally:
+        await news_hub.unregister(websocket)
+
+
+@app.get("/")
+async def root():
+    return {"message": f"{settings.project_name} API", "version": settings.version}
