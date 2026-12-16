@@ -13,13 +13,9 @@ import {
   Newspaper,
   Activity,
   Clock3,
-  AlertTriangle,
-  ExternalLink,
   Globe,
   Play,
   Zap,
-  Circle,
-  Target,
   Users,
   Lock,
   Terminal,
@@ -29,70 +25,59 @@ import { useI18n, type DictKey } from "@/lib/i18n";
 import { formatDate, formatNumber, timeAgo, type UiLang } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-function StatChip({
+function StatCard({
   label,
   value,
+  icon: Icon,
   variant = "default",
 }: {
   label: string;
   value: string | number;
+  icon: typeof Zap;
   variant?: "default" | "warning" | "success" | "destructive";
 }) {
+  const border = variant === "warning" ? "border-warning/30" : variant === "success" ? "border-success/30" : variant === "destructive" ? "border-destructive/30" : "border-primary/30";
+  const text = variant === "warning" ? "text-warning" : variant === "success" ? "text-success" : variant === "destructive" ? "text-destructive" : "text-primary";
   return (
-    <div className="flex flex-col items-start gap-0.5">
-      <span className={cn(
-        "font-mono text-sm font-bold tabular-nums leading-none",
-        variant === "warning" && "text-warning",
-        variant === "success" && "text-success",
-        variant === "destructive" && "text-destructive",
-        variant === "default" && "text-foreground"
-      )}>{value}</span>
-      <span className="text-[9px] uppercase tracking-wider text-muted-foreground">{label}</span>
-    </div>
-  );
-}
-
-function StatusIndicator({
-  healthy,
-  label,
-}: {
-  healthy: boolean | null;
-  label: string;
-}) {
-  const { t } = useI18n();
-  const color = healthy === null ? "bg-muted-foreground/50" : healthy ? "bg-success" : "bg-destructive";
-  const text = healthy === null ? "—" : healthy ? t("health_healthy") : t("health_unhealthy");
-  return (
-    <div className="flex items-center gap-1.5 text-[10px]" title={label}>
-      <span className={cn("h-2 w-2 rounded-full shrink-0", color)} />
-      <span className={cn("font-mono tabular-nums", healthy ? "text-success" : "text-destructive")}>
-        {text}
-      </span>
-      <span className="text-muted-foreground truncate">{label}</span>
-    </div>
+    <Card className={cn("glass p-3", border, "hover:border-primary/50 transition-colors")}>
+      <div className="flex items-center justify-between mb-2">
+        <Icon className={cn("h-4 w-4", text)} />
+        <Badge variant={variant === "default" ? "secondary" : variant === "warning" ? "outline" : variant === "success" ? "outline" : variant} className={cn(
+          "h-6 px-1.5 text-[10px]",
+          variant === "warning" && "border-warning/40 text-warning bg-warning/10",
+          variant === "success" && "border-success/40 text-success bg-success/10",
+          variant === "destructive" && "border-destructive/40 text-destructive bg-destructive/10"
+        )}>
+          {variant === "warning" ? "تنبيه" : variant === "success" ? "سليم" : variant === "destructive" ? "حرج" : "عام"}
+        </Badge>
+      </div>
+      <div className="flex items-baseline gap-1">
+        <span className="font-mono text-xl font-bold tabular-nums text-foreground">{value}</span>
+        <span className="text-xs font-medium text-muted-foreground uppercase tracking-tight">{label}</span>
+      </div>
+    </Card>
   );
 }
 
 function NewsItem({ article, lang }: { article: NewsArticle; lang: UiLang }) {
   const threatLevel = article.threat_level;
   const isBreaking = article.is_breaking;
-
   return (
     <Link
       href={`/news/${article.id}`}
-      className="block rounded-lg border border-transparent p-2.5 transition-colors group hover:bg-primary/5 hover:border-primary/20"
+      className="block rounded-xl border border-transparent p-3 transition-all duration-200 group hover:bg-primary/5 hover:border-primary/20 hover:-translate-y-0.5"
       aria-label={article.title}
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h4 className="text-[12px] font-semibold leading-snug group-hover:text-primary line-clamp-2" dir="auto">
+          <h4 className="text-[12px] font-bold leading-snug group-hover:text-primary line-clamp-2 text-foreground" dir="auto">
             {article.title}
           </h4>
-          <div className="mt-1 flex items-center gap-x-1.5 gap-y-0.5 text-[9px] text-muted-foreground">
+          <div className="mt-1.5 flex items-center gap-x-1.5 gap-y-0.5 text-[9px] text-muted-foreground">
             {article.source && (
               <span className="flex items-center gap-0.5">
                 <Globe className="h-2.5 w-2.5 shrink-0" />
-                <span>{article.source.name}</span>
+                <span dir="auto">{article.source.name}</span>
               </span>
             )}
             {article.published_at && (
@@ -109,18 +94,18 @@ function NewsItem({ article, lang }: { article: NewsArticle; lang: UiLang }) {
             )}
             {threatLevel && (
               <span className={cn(
-                "px-1 py-0.5 rounded text-[8px] font-bold uppercase",
-                threatLevel === "CRITICAL" && "bg-red-600/30 text-red-400 border border-red-500/40",
-                threatLevel === "HIGH" && "bg-orange-500/30 text-orange-400 border border-orange-500/40",
-                threatLevel === "MEDIUM" && "bg-amber-500/30 text-amber-300 border border-amber-500/40",
-                threatLevel === "LOW" && "bg-lime-600/25 text-lime-300 border border-lime-500/40"
+                "px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border",
+                threatLevel === "CRITICAL" && "bg-red-500/20 text-red-400 border-red-500/40",
+                threatLevel === "HIGH" && "bg-orange-500/20 text-orange-400 border-orange-500/40",
+                threatLevel === "MEDIUM" && "bg-amber-500/20 text-amber-300 border-amber-500/40",
+                threatLevel === "LOW" && "bg-lime-500/20 text-lime-300 border-lime-500/40"
               )}>{threatLevel}</span>
             )}
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           {isBreaking && (
-            <span className="h-1.5 w-1.5 rounded-full bg-destructive animate-pulse" aria-label={lang === "ar" ? "عاجل" : "Breaking"} />
+            <span className="h-1.5 w-1.5 rounded-full bg-destructive animate-pulse shadow-[0_0_8px_hsl(358,78%,56%/0.6)]" aria-label={lang === "ar" ? "عاجل" : "Breaking"} />
           )}
         </div>
       </div>
@@ -131,8 +116,15 @@ function NewsItem({ article, lang }: { article: NewsArticle; lang: UiLang }) {
 function IntelligenceFeed({ articles, lang, t }: { articles: NewsArticle[]; lang: UiLang; t: (key: DictKey) => string }) {
   if (articles.length === 0) {
     return (
-      <Card className="glass border-glow">
-        <CardContent className="p-4">
+      <Card className="glass border-glow p-4">
+        <CardHeader className="px-0 py-0 flex flex-row items-center justify-between mb-3">
+          <div className="flex items-center gap-1.5">
+            <Newspaper className="h-3.5 w-3.5 text-primary" />
+            <CardTitle className="text-xs font-bold tracking-tight">{t("nav_news")}</CardTitle>
+          </div>
+          <Link href="/news" className="text-[9px] text-primary hover:underline font-medium">{t("all")}</Link>
+        </CardHeader>
+        <CardContent className="p-0 pt-2">
           <EmptyState message={t("noResults")} />
         </CardContent>
       </Card>
@@ -140,20 +132,34 @@ function IntelligenceFeed({ articles, lang, t }: { articles: NewsArticle[]; lang
   }
 
   return (
-    <Card className="glass border-glow overflow-hidden">
+    <Card className="glass border-glow overflow-hidden flex flex-col h-full">
       <CardHeader className="px-3 py-2 border-b border-border/60 flex flex-row items-center justify-between">
         <div className="flex items-center gap-1.5">
           <Newspaper className="h-3.5 w-3.5 text-primary" />
           <CardTitle className="text-xs font-bold tracking-tight">{t("nav_news")}</CardTitle>
         </div>
-        <Link href="/news" className="text-[9px] text-primary hover:underline">{t("all")}</Link>
+        <Link href="/news" className="text-[9px] text-primary hover:underline font-medium">{t("all")}</Link>
       </CardHeader>
-      <CardContent className="p-1.5 space-y-0 max-h-[60vh] overflow-y-auto">
+      <CardContent className="p-1.5 space-y-1.5 flex-1 overflow-y-auto">
         {articles.map((a) => (
           <NewsItem key={a.id} article={a} lang={lang} />
         ))}
       </CardContent>
     </Card>
+  );
+}
+
+function StatusRow({ healthy, label }: { healthy: boolean | null; label: string }) {
+  const { t } = useI18n();
+  const color = healthy === null ? "bg-muted-foreground/50" : healthy ? "bg-success" : "bg-destructive";
+  const text = healthy === null ? "—" : healthy ? t("health_healthy") : t("health_unhealthy");
+  const txtColor = healthy === null ? "text-muted-foreground" : healthy ? "text-success" : "text-destructive";
+  return (
+    <div className="flex items-center gap-1.5 text-[10px]" title={label}>
+      <span className={cn("h-2 w-2 rounded-full shrink-0", color)} />
+      <span className={cn("font-mono tabular-nums", txtColor)}>{text}</span>
+      <span className="text-muted-foreground truncate">{label}</span>
+    </div>
   );
 }
 
@@ -176,19 +182,19 @@ function OperationalStatus({
   const backendOk = health?.status === "ok";
 
   return (
-    <Card className="glass border-glow">
+    <Card className="glass border-glow overflow-hidden">
       <CardHeader className="px-3 py-2 border-b border-border/60 flex flex-row items-center justify-between">
         <div className="flex items-center gap-1.5">
           <Activity className="h-3.5 w-3.5 text-primary" />
           <CardTitle className="text-xs font-bold tracking-tight">{t("health_title")}</CardTitle>
         </div>
-        <Link href="/system-health" className="text-[9px] text-primary hover:underline">{t("js_details")}</Link>
+        <Link href="/system-health" className="text-[9px] text-primary hover:underline font-medium">{t("js_details")}</Link>
       </CardHeader>
       <CardContent className="px-3 py-2 space-y-2.5">
         <div className="space-y-1">
-          <StatusIndicator healthy={backendOk} label={t("health_title")} />
-          <StatusIndicator healthy={dbHealthy} label={t("health_db")} />
-          <StatusIndicator healthy={redisHealthy} label={t("health_redis")} />
+          <StatusRow healthy={backendOk} label={t("health_title")} />
+          <StatusRow healthy={dbHealthy} label={t("health_db")} />
+          <StatusRow healthy={redisHealthy} label={t("health_redis")} />
         </div>
 
         <div className="border-t border-border/40 pt-2 space-y-1.5">
@@ -213,9 +219,24 @@ function OperationalStatus({
         </div>
 
         <div className="border-t border-border/40 pt-2 space-y-1.5">
-          <StatChip label={t("dash_total")} value={formatNumber(stats.total_articles, lang)} />
-          <StatChip label={t("dash_breaking")} value={formatNumber(stats.breaking_articles, lang)} variant="warning" />
-          <StatChip label={t("dash_latest24")} value={formatNumber(stats.latest_24h, lang)} variant="default" />
+          <StatCard
+            label={t("dash_total")}
+            value={formatNumber(stats.total_articles, lang)}
+            icon={Zap}
+            variant="default"
+          />
+          <StatCard
+            label={t("dash_breaking")}
+            value={formatNumber(stats.breaking_articles, lang)}
+            icon={Play}
+            variant="warning"
+          />
+          <StatCard
+            label={t("dash_activeSources")}
+            value={`${activeSources}/${stats.total_sources}`}
+            icon={Users}
+            variant="success"
+          />
         </div>
 
         {stats.by_country.length > 0 && (
@@ -237,7 +258,7 @@ function OperationalStatus({
         <div className="border-t border-border/40 pt-2">
           <Link
             href="/ai"
-            className="flex items-center justify-center gap-1 w-full text-[10px] font-medium px-2.5 py-1.5 rounded-md bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors"
+            className="flex items-center justify-center gap-1.5 w-full text-[10px] font-medium px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors"
           >
             <Zap className="h-3 w-3" />
             {t("nav_ai")}
@@ -292,7 +313,11 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, []);
 
-  if (loading) return <div className="mx-auto max-w-6xl"><LoadingState rows={6} /></div>;
+  if (loading) return (
+    <div className="mx-auto max-w-6xl py-12">
+      <LoadingState rows={6} />
+    </div>
+  );
   if (error) return <ErrorState onRetry={() => void void 0} />;
   if (!stats) return <ErrorState onRetry={() => void void 0} />;
 
@@ -304,52 +329,67 @@ export default function DashboardPage() {
       <header className="sticky top-0 z-40 border-b border-border/40 bg-background/80 backdrop-blur-md px-4 py-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/40 shadow-lg shadow-primary/25">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/40 shadow-lg shadow-primary/25">
               <ShieldAlert className="h-4.5 w-4.5 text-primary-foreground" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-bold tracking-tight text-sm">{t("nav_dashboard_map")}</h1>
+              <h1 className="font-bold tracking-tight text-sm text-foreground">{t("nav_dashboard_map")}</h1>
               <p className="text-[9px] text-muted-foreground">{t("tagline")}</p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-[10px]">
-            <StatChip label={t("dash_total")} value={formatNumber(stats.total_articles, lang)} />
-            <StatChip label={t("dash_breaking")} value={formatNumber(stats.breaking_articles, lang)} variant="warning" />
-            <StatChip label={t("dash_activeSources")} value={`${activeCount}/${stats.total_sources}`} variant="success" />
+            <StatCard
+              label={t("dash_total")}
+              value={formatNumber(stats.total_articles, lang)}
+              icon={Zap}
+              variant="default"
+            />
+            <StatCard
+              label={t("dash_breaking")}
+              value={formatNumber(stats.breaking_articles, lang)}
+              icon={Play}
+              variant="warning"
+            />
+            <StatCard
+              label={t("dash_activeSources")}
+              value={`${activeCount}/${stats.total_sources}`}
+              icon={Users}
+              variant="success"
+            />
           </div>
         </div>
       </header>
 
-      {/* Quick access to secondary modules kept out of the compact sidebar */}
-      <nav aria-label={t("dash_quickLinks")} className="flex flex-wrap items-center gap-1.5 border-b border-border/40 bg-card/40 px-4 py-1.5">
-        <span className="hud-label text-primary/80 me-1">{t("dash_quickLinks")}:</span>
+      {/* Quick access to secondary modules */}
+      <nav aria-label={t("dash_quickLinks")} className="flex flex-wrap items-center gap-1.5 border-b border-border/40 bg-card/50 px-4 py-1.5 backdrop-blur-sm">
+        <span className="hud-label text-primary/80">{t("dash_quickLinks")}:</span>
         {([
           ["/events", "nav_events"], ["/timeline", "nav_timeline"], ["/entities", "nav_entities"],
           ["/correlations", "nav_correlations"], ["/reports", "nav_reports"], ["/map", "nav_map"],
           ["/middle-east", "nav_middleEast"], ["/world", "nav_world"], ["/media", "nav_media"],
           ["/json-sources", "nav_json_sources"], ["/notifications", "nav_notifications"], ["/admin/audit", "nav_audit"],
         ] as [string, DictKey][]).map(([href, key]) => (
-          <Link key={href} href={href} className="rounded-full border border-primary/25 bg-primary/5 px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/15 hover:text-primary">
+          <Link key={href} href={href} className="rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary">
             {t(key)}
           </Link>
         ))}
       </nav>
 
-      {/* Main Workspace: Full-height dominant map with side rails */}
-      <div className="grid grid-cols-[280px_minmax(0,1fr)_320px] gap-0 min-h-[calc(100vh-72px)]">
+      {/* Main Workspace */}
+      <div className="grid grid-cols-[260px_minmax(0,1fr)_320px] gap-0 min-h-[calc(100vh-72px)]">
         {/* LEFT — Live Intelligence Feed (compact rail) */}
-        <aside className="space-y-2.5 order-2 lg:order-1 min-w-0">
+        <aside className="space-y-2 min-w-0">
           <IntelligenceFeed articles={latestNews} lang={lang} t={t} />
         </aside>
 
         {/* CENTER — Dominant Intelligence Map */}
-        <main className="order-1 lg:order-2 min-w-0 flex-1">
+        <main className="min-w-0 flex-1">
           <IntelMap />
         </main>
 
         {/* RIGHT — Compact Operational Status */}
-        <aside className="space-y-2.5 order-3">
+        <aside className="space-y-2">
           <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
         </aside>
       </div>

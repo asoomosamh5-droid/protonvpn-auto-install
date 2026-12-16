@@ -38,9 +38,6 @@ import { useLiveFeed } from "@/lib/use-live";
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; key: DictKey; icon: typeof LayoutDashboard };
-// Compact menu (v4): the map lives inside the dashboard tab (merged
-// command view), the global-search tab is removed (topbar search remains),
-// and secondary pages stay reachable from dashboard quick links.
 const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
   {
     key: "nav_g_command_center",
@@ -99,8 +96,8 @@ function TopbarClock() {
   const tz = (() => { try { return Intl.DateTimeFormat("en", { timeZoneName: "short" }).formatToParts(now).find((p) => p.type === "timeZoneName")?.value ?? ""; } catch { return ""; } })();
   return (
     <div className="hidden xl:block text-end leading-tight" dir="ltr">
-      <p className="font-mono text-sm font-semibold tabular-nums">{time} <span className="text-[10px] text-muted-foreground">{tz}</span></p>
-      <p className="text-[11px] text-muted-foreground">{date}</p>
+      <p className="font-mono text-sm font-semibold tabular-nums text-primary">{time} <span className="text-[10px] text-muted-foreground">{tz}</span></p>
+      <p className="text-[11px] leading-none text-muted-foreground">{date}</p>
     </div>
   );
 }
@@ -111,7 +108,7 @@ function SystemHealthDot() {
   return (
     <Link href="/system-health" className="inline-flex items-center gap-1.5 text-xs" title={health.data?.status ?? ""}>
       <span className={cn("h-2 w-2 rounded-full shrink-0", health.isError ? "bg-destructive" : ok ? "bg-success" : "bg-warning animate-pulse")} />
-      <span className="hidden lg:inline text-muted-foreground">{health.isError ? "ERR" : (health.data?.status ?? "…")}</span>
+      <span className="hidden lg:inline font-mono text-[10px] text-muted-foreground">{health.isError ? "ERR" : (health.data?.status ?? "…")}</span>
     </Link>
   );
 }
@@ -147,12 +144,12 @@ function LiveBadge() {
       <span
         className={cn(
           "h-2 w-2 rounded-full shrink-0",
-          status === "live" && "bg-emerald-400",
+          status === "live" && "bg-emerald-400 shadow-[0_0_8px_hsl(150,62%,48%/0.6)]",
           status === "connecting" && "bg-amber-400 animate-pulse",
           status === "disconnected" && "bg-destructive",
         )}
       />
-      <span className="hidden sm:inline text-muted-foreground">{label}</span>
+      <span className="hidden sm:inline font-mono text-[10px] text-muted-foreground">{label}</span>
     </span>
   );
 }
@@ -189,7 +186,7 @@ function ThemeToggle({ compact = false }: { compact?: boolean }) {
       className="h-9 gap-1.5"
     >
       {!ready ? <Moon className="h-4 w-4" /> : isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-      {!compact && <span className="hidden lg:inline text-xs">{isDark ? t("theme_light") : t("theme_dark")}</span>}
+      {!compact && <span className="hidden lg:inline font-mono text-[10px]">{isDark ? t("theme_light") : t("theme_dark")}</span>}
     </Button>
   );
 }
@@ -206,7 +203,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const bare = BARE_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
-  // Track ?bookmarks=1 so /news and Bookmarks don't both highlight (Part 30 QA).
   useEffect(() => {
     setSearchStr(window.location.search);
   }, [pathname]);
@@ -230,17 +226,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, bare]);
 
-  // Login-first guard (Part 22 §3): no token -> /login everywhere except
-  // the bare auth pages themselves.
   useEffect(() => {
     if (!mounted || bare) return;
-    // Re-check storage synchronously: `authed` state lags one commit behind
-    // pathname (setAuthed runs in the effect above), so right after login
-    // this guard would bounce the just-authenticated navigation back to
-    // /login?next=... even though a token already exists.
     if (!authed && !getToken()) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [mounted, authed, bare, pathname, router]);
 
@@ -252,7 +241,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     staleTime: 60000,
   });
 
-  // Suspended/rejected accounts: the gate 403s /me — clear and go to login.
   useEffect(() => {
     if (me.isError && !bare) {
       const status = me.error instanceof ApiError ? me.error.status : 0;
@@ -263,10 +251,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         router.replace("/login");
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me.isError]);
 
-  // Forced password rotation (bootstrap admins & admin resets).
   useEffect(() => {
     if (me.data?.must_change_password && pathname !== "/change-password") {
       router.replace("/change-password");
@@ -300,10 +286,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!mounted || !authed) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-center space-y-2">
-          <Radio className="mx-auto h-8 w-8 text-primary animate-pulse" />
-          <p className="font-bold">{t("appName")}</p>
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="text-center space-y-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/60 shadow-lg shadow-primary/30 mb-2">
+            <Radio className="h-5 w-5 text-primary-foreground animate-pulse" />
+          </div>
+          <p className="font-bold tracking-tight">{t("appName")}</p>
           <p className="text-sm text-muted-foreground">{t("loading")}</p>
         </div>
       </div>
@@ -328,27 +316,27 @@ export function AppShell({ children }: { children: ReactNode }) {
       title={collapsed && vertical ? t(key) : undefined}
       aria-current={isActive(href) ? "page" : undefined}
       className={cn(
-        "group relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm whitespace-nowrap transition-all duration-150 hover:translate-x-0.5",
+        "group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition-all duration-200 hover:translate-x-1",
         isActive(href)
-          ? "bg-gradient-to-l from-primary/25 via-primary/15 to-transparent text-primary font-semibold shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.4)]"
-          : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
+          ? "bg-gradient-to-r from-primary/20 via-primary/10 to-transparent text-primary font-semibold shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.35)]"
+          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
       )}
     >
       {isActive(href) && (
-        <span className="absolute inset-y-1 start-0 w-0.5 bg-primary shadow-[0_0_8px_hsl(var(--primary)/0.9)]" aria-hidden="true" />
+        <span className="absolute inset-y-1 start-0 w-0.5 bg-primary rounded-r-sm shadow-[0_0_10px_hsl(var(--primary)/0.8)]" aria-hidden="true" />
       )}
       {num !== undefined && !(collapsed && vertical) && (
-        <span className="font-mono text-[9px] tabular-nums text-primary/70" dir="ltr">{String(num).padStart(2, "0")}</span>
+        <span className="font-mono text-[9px] tabular-nums text-primary/60" dir="ltr">{String(num).padStart(2, "0")}</span>
       )}
       <span className={cn(
-        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
-        isActive(href) ? "bg-primary text-primary-foreground shadow-md shadow-primary/30" : "bg-muted/60 group-hover:bg-primary/15",
+        "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+        isActive(href) ? "bg-primary text-primary-foreground shadow-lg shadow-primary/35" : "bg-accent/50 group-hover:bg-accent/80 group-hover:text-foreground",
       )}>
         <Icon className="h-4 w-4" />
       </span>
-      {!(collapsed && vertical) && <span className="truncate">{t(key)}</span>}
+      {!(collapsed && vertical) && <span className="truncate font-medium">{t(key)}</span>}
       {href === "/notifications" && (unread.data?.unread ?? 0) > 0 && (
-        <span className="ms-auto inline rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
+        <span className="ms-auto inline rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground shadow-md">
           {unread.data!.unread}
         </span>
       )}
@@ -358,23 +346,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navList = (vertical: boolean) => {
     if (!vertical) {
       return (
-        <nav className="flex gap-1 flex-row overflow-x-auto scrollbar-hide" aria-label={t("appName")}>
+        <nav className="flex gap-1 flex-row overflow-x-auto scrollbar-hide pb-1" aria-label={t("appName")}>
           {NAV.map(({ href, key, icon }) => renderItem(href, key, icon, false))}
         </nav>
       );
     }
     return (
-      <nav className="flex flex-col gap-2" aria-label={t("appName")}>
+      <nav className="flex flex-col gap-1.5" aria-label={t("appName")}>
         {NAV_GROUPS.map((group) => (
           <div key={group.key}>
             {!collapsed && (
-              <p className="hud-label flex items-center gap-2 px-2 pb-1.5 pt-1">
+              <p className="hud-label flex items-center gap-2 px-2.5 pb-1 pt-1">
                 <span className="text-primary">///</span>
                 <span>{t(group.key)}</span>
-                <span className="h-px flex-1 bg-border/70" aria-hidden="true" />
+                <span className="h-px flex-1 bg-border/60" aria-hidden="true" />
               </p>
             )}
-            <div className="flex flex-col gap-0.5">
+            <div className="flex flex-col gap-0.5 px-1">
               {group.items.map((item) => renderItem(item.href, item.key, item.icon, true, NAV.findIndex((n) => n.href === item.href && n.key === item.key) + 1))}
             </div>
           </div>
@@ -396,43 +384,43 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Sidebar (desktop) */}
       <aside
         className={cn(
-          "hidden md:flex shrink-0 flex-col border-e border-primary/25 bg-gradient-to-b from-primary/10 via-[hsl(var(--card)/0.65)] to-[hsl(var(--card)/0.45)] backdrop-blur-xl sticky top-0 h-screen transition-all shadow-[inset_-1px_0_0_0_hsl(var(--primary)/0.12)]",
+          "hidden md:flex shrink-0 flex-col border-e border-primary/20 bg-gradient-to-b from-primary/5 via-[hsl(var(--card)/0.7)] to-[hsl(var(--card)/0.5)] backdrop-blur-xl sticky top-0 h-screen transition-all duration-300 shadow-[inset_-1px_0_0_0_hsl(var(--primary)/0.1)]",
           collapsed ? "w-[4.5rem]" : "w-56",
         )}
       >
-        <div className="px-3 py-2.5 border-b border-primary/20 flex items-start justify-between gap-2">
+        <div className="px-3 py-3 border-b border-primary/15 flex items-start justify-between gap-2">
           {!collapsed && (
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-gradient-to-br from-primary to-primary/40 shadow-lg shadow-primary/25 ring-1 ring-primary/50">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/50 shadow-lg shadow-primary/25 ring-1 ring-primary/60">
                   <Crosshair className="h-4 w-4 text-primary-foreground" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block font-bold tracking-tight truncate">{t("appName")}</span>
+                  <span className="block font-bold tracking-tight text-foreground truncate">{t("appName")}</span>
                   <span className="block text-[10px] leading-snug text-muted-foreground">{t("tagline")}</span>
                   <span className="hud-label mt-1 block text-primary/80" dir="ltr">OSINT // COMMAND</span>
                 </span>
               </div>
             </div>
           )}
-          <Button size="sm" variant="ghost" onClick={toggleCollapsed} title={t("collapseSidebar")} aria-label={t("collapseSidebar")}>
+          <Button size="sm" variant="ghost" onClick={toggleCollapsed} title={t("collapseSidebar")} aria-label={t("collapseSidebar")} className="rounded-lg">
             <PanelLeft className="h-4 w-4" />
           </Button>
         </div>
-        <div className="flex-1 overflow-y-auto p-2">{navList(true)}</div>
-        <div className="p-2 border-t space-y-2">
+        <div className="flex-1 overflow-y-auto p-2.5">{navList(true)}</div>
+        <div className="p-2.5 border-t border-primary/15 space-y-2">
           {!collapsed && userLabel && (
-            <p className="text-[10px] text-muted-foreground truncate" title={userLabel}>
+            <p className="text-[10px] leading-none text-muted-foreground truncate" title={userLabel}>
               {t("src_loggedInAs")} <span className="font-medium text-foreground" dir="ltr">{userLabel}</span>
             </p>
           )}
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap">
             <LiveBadge />
             <ThemeToggle compact={collapsed} />
             {!collapsed && <LanguageSwitch compact />}
-            <Button size="sm" variant="ghost" onClick={() => void handleLogout()} title={t("auth_logout")}>
+            <Button size="sm" variant="ghost" onClick={() => void handleLogout()} title={t("auth_logout")} className="rounded-lg">
               <LogOut className="h-3.5 w-3.5" />
-              {!collapsed && <span className="ms-1">{t("auth_logout")}</span>}
+              {!collapsed && <span className="ms-1 font-mono text-[10px]">{t("auth_logout")}</span>}
             </Button>
           </div>
         </div>
@@ -440,22 +428,22 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-primary/20 bg-background/85 backdrop-blur">
-          <div className="border-b border-primary/25 bg-primary/10 px-4 py-1 text-center">
-            <span className="hud-label text-primary/90">
+        <header className="sticky top-0 z-40 border-b border-primary/20 bg-background/80 backdrop-blur-md">
+          <div className="border-b border-primary/25 bg-primary/8 px-4 py-1.5 text-center">
+            <span className="hud-label text-primary/80 font-bold">
               {lang === "ar" ? "غير مصنّف — استخبارات مفتوحة المصدر" : "UNCLASSIFIED — OPEN SOURCE INTELLIGENCE"}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-3 px-4 py-2">
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5">
             <div className="flex items-center gap-2 md:hidden">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/40">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/40">
                 <Radio className="h-4 w-4 text-primary-foreground" />
               </span>
-              <span className="font-bold">{t("appName")}</span>
+              <span className="font-bold tracking-tight">{t("appName")}</span>
             </div>
             <div className="hidden md:flex items-center gap-3 min-w-0">
               <span className="font-mono text-xs font-bold text-primary" dir="ltr">///</span>
-              <h1 className="text-base font-bold tracking-tight truncate">{pageTitle}</h1>
+              <h1 className="text-base font-bold tracking-tight truncate text-foreground">{pageTitle}</h1>
               <span className="hidden lg:inline text-xs text-muted-foreground truncate">{t("tagline")}</span>
             </div>
             <GlobalSearch />
@@ -464,33 +452,35 @@ export function AppShell({ children }: { children: ReactNode }) {
               <LiveBadge />
               <ThemeToggle />
               <TopbarClock />
-              <Link href="/notifications" className="relative inline-flex items-center justify-center h-9 w-9 rounded-md hover:bg-accent" title={t("nav_notifications")} aria-label={t("nav_notifications")}>
+              <Link href="/notifications" className="relative inline-flex items-center justify-center h-9 w-9 rounded-xl hover:bg-accent transition-colors" title={t("nav_notifications")} aria-label={t("nav_notifications")}>
                 <Bell className="h-4 w-4" />
                 {(unread.data?.unread ?? 0) > 0 && (
-                  <span className="absolute -top-0.5 -end-0.5 rounded-full bg-destructive px-1 py-px text-[9px] font-bold leading-none text-destructive-foreground">{unread.data!.unread}</span>
+                  <span className="absolute -top-1 -end-1 rounded-full bg-destructive px-1.5 py-[1px] text-[9px] font-bold leading-none text-destructive-foreground shadow-md">
+                    {unread.data!.unread}
+                  </span>
                 )}
               </Link>
               {userLabel && (
                 <span className="hidden sm:flex items-center gap-2" title={userLabel}>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/20 text-primary text-xs font-bold uppercase">{userLabel.slice(0, 1)}</span>
-                  <span className="hidden lg:inline max-w-28 truncate text-xs font-medium" dir="ltr">{userLabel}</span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xs font-bold uppercase ring-1 ring-primary/30">{userLabel.slice(0, 1)}</span>
+                  <span className="hidden lg:inline max-w-28 truncate text-xs font-medium text-foreground" dir="ltr">{userLabel}</span>
                 </span>
               )}
               <div className="md:hidden">
                 <LanguageSwitch />
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void handleLogout()} title={t("auth_logout")} aria-label={t("auth_logout")}>
+              <Button size="sm" variant="ghost" onClick={() => void handleLogout()} title={t("auth_logout")} aria-label={t("auth_logout")} className="rounded-lg">
                 <LogOut className="h-4 w-4" />
               </Button>
             </div>
           </div>
           {/* Mobile nav */}
-          <div className="md:hidden px-3 pb-2">{navList(false)}</div>
+          <div className="md:hidden px-3 pb-2 border-t border-primary/10">{navList(false)}</div>
           <BreakingTicker />
         </header>
         <main className={cn("flex-1 p-4 lg:p-6", (pathname === "/" || pathname === "/dashboard" || pathname === "/map") && "p-0")}>{children}</main>
         {pathname !== "/dashboard" && (
-          <footer className="border-t px-4 py-3 text-xs text-muted-foreground text-center">
+          <footer className="border-t border-primary/10 px-4 py-3 text-xs text-muted-foreground text-center">
             {t("appName")} — {t("tagline")}
           </footer>
         )}
