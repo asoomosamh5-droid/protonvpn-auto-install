@@ -1,16 +1,18 @@
 # Render Blueprint - ABBAD INTEL (newsintel)
 # الهيكل وفق مرجع Blueprint الحالي: Postgres في قسم databases المنفصل،
 # وخطط الخدمات بالقيم الحالية الصالحة (free / 0.5c-512mb / 256mb ...).
-# ملاحظة قاعدة البيانات: خطة free تُحذف نهائياً بعد 30 يوماً؛ لذلك الخطة
-# هنا مدفوعة صغرى دائمة (0.1c-256mb). إن غيّرتها إلى free للتجربة فقط،
-# خذ نسخة احتياطية (scripts/pg-backup.sh) قبل انتهاء المهلة.
+# تجربة مجانية: كل الخطط free الآن (بلا بطاقة دفع).
+# تحذير: Postgres المجاني يُحذف نهائياً بعد 30 يوماً، وخدمات الويب المجانية
+# تنام عند الخمول. قبل أي استخدام حقيقي: بدّل الخطط إلى المدفوعة الصغرى
+# (web: 0.5c-512mb، redis: 256mb، postgres: 0.1c-256mb) وخذ نسخة احتياطية
+# (scripts/pg-backup.sh) قبل انتهاء المهلة.
 
 services:
   # ---------------------------------------------------------------- Redis (Key Value, managed)
   - type: keyvalue
     name: newsintel-redis
     region: oregon
-    plan: 256mb
+    plan: free
     maxmemoryPolicy: allkeys-lru
     persistenceMode: journal-snapshot
     ipAllowList: []
@@ -20,7 +22,7 @@ services:
     name: newsintel-backend
     runtime: docker
     region: oregon
-    plan: 0.5c-512mb
+    plan: free
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /api/v1/health
@@ -168,7 +170,7 @@ services:
     name: newsintel-frontend
     runtime: docker
     region: oregon
-    plan: 0.5c-512mb
+    plan: free
     dockerfilePath: ./frontend/Dockerfile
     dockerContext: ./frontend
     healthCheckPath: /
@@ -195,8 +197,8 @@ services:
 databases:
   - name: newsintel-db
     region: oregon
-    # مدفوعة صغرى دائمة. free (0.1 CPU/256MB/1GB) تُحذف بعد 30 يوماً.
-    plan: 0.1c-256mb
+    # تجربة مجانية (تُحذف بعد 30 يوماً). للإنتاج: 0.1c-256mb مدفوعة دائمة.
+    plan: free
     postgresMajorVersion: "16"
     databaseName: newsintel
     user: newsintel
