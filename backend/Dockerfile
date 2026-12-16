@@ -26,5 +26,7 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
 
 # Migrations first (idempotent `alembic upgrade head`): Render free tier
 # does not support preDeployCommand, and this also keeps local/VPS deploys
-# schema-current on every container start.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# schema-current on every container start. bootstrap_admin.py is
+# idempotent and never overwrites an existing password; `|| true` keeps
+# startup working when INITIAL_ADMIN_PASSWORD is unset (script refuses).
+CMD ["sh", "-c", "alembic upgrade head && (python bootstrap_admin.py || true) && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
