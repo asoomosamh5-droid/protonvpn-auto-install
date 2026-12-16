@@ -25,7 +25,7 @@ class RSSConnector(BaseConnector):
         # and marks the collection job failed without internal details.
         content = await fetch_bytes_safely(
             url, timeout=self.config.timeout,
-            headers={"User-Agent": "NewsIntelPro/0.1.0 RSS reader"})
+            headers={"User-Agent": "Mozilla/5.0 (compatible; NewsIntelPro/0.1; RSS reader)"})
         parsed = feedparser.parse(content)
         limit = int(cfg.get("limit", 25))
         entries = []
@@ -88,7 +88,7 @@ class RSSConnector(BaseConnector):
         try:
             await fetch_bytes_safely(
                 url, timeout=10,
-                headers={"User-Agent": "NewsIntelPro/0.1.0 healthcheck"})
+                headers={"User-Agent": "Mozilla/5.0 (compatible; NewsIntelPro/0.1; RSS healthcheck)"})
             return True
         except Exception:
             return False

@@ -413,6 +413,7 @@ async def collect_with_connector(
 
         try:
             items = await connector.collect()
+            logger.info("collect fetched platform=%s items=%s", connector.config.type, len(items))
             inserted = skipped = media_inserted = 0
             camera_count = satellite_count = 0
             for item in items:
@@ -421,6 +422,11 @@ async def collect_with_connector(
                         skipped += 1
                         continue
                     ok, media_n = await _persist_article(session, source, item)
+                    if ok:
+                        inserted += 1
+                        media_inserted += media_n
+                    else:
+                        skipped += 1
                 elif item["kind"] == "camera":
                     if source is None:
                         skipped += 1

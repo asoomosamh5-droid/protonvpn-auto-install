@@ -269,4 +269,4 @@ def test_phase7_migration_is_head():
             heads.add(m.group(1))
         if d:
             downs.update(re.findall(r'"([^"]+)"', d.group(1)))
-    assert heads - downs == {"p42merge001"}, heads - downs
+    assert heads - downs == {"p43camts001"}, heads - downs

@@ -425,7 +425,7 @@ def test_migration_head_is_p22():
             heads.add(m.group(1))
         if d:
             downs.update(re.findall(r'"([^"]+)"', d.group(1)))
-    assert heads - downs == {"p42merge001"}, heads - downs
+    assert heads - downs == {"p43camts001"}, heads - downs
 
 
 def test_temporal_window_parser():
