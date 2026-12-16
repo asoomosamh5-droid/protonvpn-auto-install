@@ -27,7 +27,7 @@ from sqlalchemy import func, or_, select
 
 from app.core.database import AsyncSessionLocal
 from app.core.security import get_password_hash
-from app.db.models import Role, User, UserRoleAssociation
+from app.db.models import AlertRule, Role, User, UserRoleAssociation
 
 
 async def _ensure_admin_role(session) -> Role:
@@ -39,6 +39,37 @@ async def _ensure_admin_role(session) -> Role:
         session.add(role)
         await session.flush()
     return role
+
+
+async def _seed_default_threat_alert_rule(session, owner_id: int) -> None:
+    """Create one idempotent default alert rule for HIGH/CRITICAL threat
+    news, owned by the bootstrap admin. Evaluated every scheduler cycle
+    (threat_escalation channel) — no manual setup required."""
+    existing = (await session.execute(select(AlertRule).where(
+        AlertRule.owner_id == owner_id,
+        AlertRule.name == "تنبيه التهديد العالي والحرج",
+    ))).scalar_one_or_none()
+    if existing:
+        return
+    session.add(AlertRule(
+        owner_id=owner_id,
+        name="تنبيه التهديد العالي والحرج",
+        description="تنبيه تلقائي عند رصد خبر بمستوى تهديد عالي أو حرج",
+        keywords=[],
+        hashtags=[],
+        country_ids=[],
+        cities=[],
+        category_ids=[],
+        entity_names=[],
+        source_ids=[],
+        platforms=[],
+        event_statuses=[],
+        min_confidence=None,
+        breaking_only=False,
+        channels=["threat_escalation"],
+        is_enabled=True,
+    ))
+    await session.commit()
 
 
 async def main() -> int:
@@ -102,6 +133,10 @@ async def main() -> int:
             print(f"Bootstrap admin already exists: username={username} "
                   f"id={user.id} updated={changed or 'none'} "
                   "(password left unchanged)")
+    try:
+        await _seed_default_threat_alert_rule(session, user.id)
+    except Exception as exc:  # alert seeding must not block bootstrap
+        print(f"Alert rule seed skipped: {exc}")
     return 0
 
 

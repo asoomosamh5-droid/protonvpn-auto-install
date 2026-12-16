@@ -39,8 +39,8 @@ const inter = localFont({
 });
 
 export const metadata = {
-  title: "عبّاد | ABBAD INTEL",
-  description: "منصة الرصد الاستخباراتي الإخباري — ABBAD INTEL News Intelligence Monitoring",
+  title: "عبّاد إنتل | ABBAD Intel",
+  description: "منصة الرصد الاستخباراتي — ABBAD Intel",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

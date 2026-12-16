@@ -18,7 +18,6 @@ import {
   Newspaper,
   PanelLeft,
   Radio,
-  Satellite,
   Search,
   Settings,
   Share2,
@@ -56,7 +55,6 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
     items: [
       { href: "/cameras", key: "nav_cameras", icon: Video },
       { href: "/social", key: "nav_social", icon: Share2 },
-      { href: "/satellite", key: "nav_satellite", icon: Satellite },
       { href: "/yemen", key: "nav_yemen", icon: MapPin },
     ],
   },

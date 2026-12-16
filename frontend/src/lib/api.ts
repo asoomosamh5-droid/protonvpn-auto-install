@@ -925,6 +925,38 @@ export const api = {
     return request<CameraListResponse>(`/cameras${qs ? `?${qs}` : ""}`);
   },
   getCameraDetail: (id: number) => request<CameraItem>(`/cameras/${id}`),
+  createCameraSource: (payload: {
+    name: string; provider: string; base_url?: string | null;
+    config?: Record<string, unknown> | null; is_enabled?: boolean;
+  }) => request<CameraSourceItem>(`/cameras/sources`, {
+    method: "POST", body: JSON.stringify(payload),
+  }, true),
+  createCamera: (payload: {
+    source_id: number; provider_camera_id: string; name: string;
+    description?: string | null; source_url?: string | null;
+    metadata_url?: string | null; content_type: string; camera_type: string;
+    latitude?: number | null; longitude?: number | null;
+    location_name?: string | null; country_code?: string | null;
+    region?: string | null; status?: string | null;
+    verification_status?: string | null; is_enabled?: boolean;
+    metadata?: Record<string, unknown> | null;
+  }) => request<CameraItem>(`/cameras`, {
+    method: "POST", body: JSON.stringify(payload),
+  }, true),
+  updateCamera: (id: number, payload: Partial<{
+    name: string; description: string | null; source_url: string | null;
+    metadata_url: string | null; content_type: string; camera_type: string;
+    latitude: number | null; longitude: number | null;
+    location_name: string | null; country_code: string | null;
+    region: string | null; status: string | null;
+    verification_status: string | null; is_enabled: boolean;
+    metadata: Record<string, unknown> | null;
+  }>) => request<CameraItem>(`/cameras/${id}`, {
+    method: "PATCH", body: JSON.stringify(payload),
+  }, true),
+  deleteCamera: (id: number) => request<{ id: number; is_enabled: boolean }>(`/cameras/${id}`, {
+    method: "DELETE",
+  }, true),
   // --- Phase 35 Batch 6: satellites (backend types only, no UI yet) ---
   getSatelliteProviders: () =>
     request<SatelliteProviderItem[]>("/satellites/providers", {}, true),

@@ -142,6 +142,12 @@ export default function SourcesPage() {
     // RSS convenience: if no config.url, reuse the source URL as feed URL.
     if (form.type === "rss" && config && !config.url) config.url = form.url;
     if (form.type === "rss" && !config) config = { url: form.url };
+    // X convenience: extract a query/username from an X (Twitter) page URL so
+    // the connector can actually fetch instead of failing with "requires config.query".
+    if (form.type === "x") {
+      const m = form.url.match(/(?:x\.com|twitter\.com)\/([A-Za-z0-9_]{1,15})(?:\/|$|\?)/);
+      config = { ...(config ?? {}), query: m ? `from:${m[1]}` : form.url };
+    }
     saveMut.mutate({
       name: form.name,
       type: form.type,
