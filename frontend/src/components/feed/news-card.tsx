@@ -102,14 +102,14 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
     <img
       src={article.thumbnail_url}
       alt=""
-      className={grid ? "h-36 w-full rounded-t-md object-cover" : "h-20 w-28 shrink-0 rounded-md object-cover"}
+      className={grid ? "h-36 w-full rounded-t-md object-cover" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-md object-cover"}
       loading="lazy"
     />
   ) : (
     <div
       className={cn(
         "flex flex-col items-center justify-center gap-1 bg-muted text-muted-foreground",
-        grid ? "h-36 w-full rounded-t-md" : "h-20 w-28 shrink-0 rounded-md",
+        grid ? "h-36 w-full rounded-t-md" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-md",
       )}
       aria-hidden="true"
     >
@@ -272,8 +272,8 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
   }
 
   return (
-    <Card className={cn(cardCls, "p-4")}>
-      <div className="flex items-start gap-3">
+    <Card className={cn(cardCls, "p-3 sm:p-4 hover:shadow-xl hover:shadow-primary/5")}>
+      <div className="flex items-start gap-3 sm:gap-4">
         {thumb}
         <div className="min-w-0 flex-1 space-y-1.5">
           {badges}

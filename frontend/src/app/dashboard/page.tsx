@@ -308,7 +308,7 @@ export default function DashboardPage() {
               <ShieldAlert className="h-4.5 w-4.5 text-primary-foreground" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-bold tracking-tight text-sm">{t("dash_title")}</h1>
+              <h1 className="font-bold tracking-tight text-sm">{t("nav_dashboard_map")}</h1>
               <p className="text-[9px] text-muted-foreground">{t("tagline")}</p>
             </div>
           </div>
@@ -320,6 +320,21 @@ export default function DashboardPage() {
           </div>
         </div>
       </header>
+
+      {/* Quick access to secondary modules kept out of the compact sidebar */}
+      <nav aria-label={t("dash_quickLinks")} className="flex flex-wrap items-center gap-1.5 border-b border-border/40 bg-card/40 px-4 py-1.5">
+        <span className="hud-label text-primary/80 me-1">{t("dash_quickLinks")}:</span>
+        {([
+          ["/events", "nav_events"], ["/timeline", "nav_timeline"], ["/entities", "nav_entities"],
+          ["/correlations", "nav_correlations"], ["/reports", "nav_reports"], ["/map", "nav_map"],
+          ["/middle-east", "nav_middleEast"], ["/world", "nav_world"], ["/media", "nav_media"],
+          ["/json-sources", "nav_json_sources"], ["/notifications", "nav_notifications"], ["/admin/audit", "nav_audit"],
+        ] as [string, DictKey][]).map(([href, key]) => (
+          <Link key={href} href={href} className="rounded-full border border-primary/25 bg-primary/5 px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/15 hover:text-primary">
+            {t(key)}
+          </Link>
+        ))}
+      </nav>
 
       {/* Main Workspace: Full-height dominant map with side rails */}
       <div className="grid grid-cols-[280px_minmax(0,1fr)_320px] gap-0 min-h-[calc(100vh-72px)]">

@@ -2,19 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { LayoutGrid, Rows3, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NewsCard, type NewsCardLayout } from "@/components/feed/news-card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
 import { api, type NewsQuery } from "@/lib/api";
 import { useI18n, type DictKey } from "@/lib/i18n";
-import { useDebounced } from "@/lib/format";
+import { formatNumber, useDebounced } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
 const inputCls =
   "h-9 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const labelCls = "text-xs font-medium text-muted-foreground";
@@ -55,7 +55,6 @@ export function NewsFeed({
   const searchParams = useSearchParams();
   const get = (k: string) => searchParams.get(k) || "";
 
-  const [page, setPage] = useState(() => Math.max(1, parseInt(get("page") || "1", 10) || 1));
   const [search, setSearch] = useState(() => get("q"));
   const [countryId, setCountryId] = useState(() => get("country_id"));
   const [categoryId, setCategoryId] = useState(() => get("category_id"));
@@ -94,7 +93,6 @@ export function NewsFeed({
   useEffect(() => {
     try { window.localStorage.setItem("abbad-news-view", view); } catch { /* noop */ }
     const params = new URLSearchParams();
-    if (page > 1) params.set("page", String(page));
     if (debouncedSearch.trim()) params.set("q", debouncedSearch.trim());
     if (countryId) params.set("country_id", countryId);
     if (categoryId) params.set("category_id", categoryId);
@@ -121,12 +119,11 @@ export function NewsFeed({
     }
     router.replace(target, { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, debouncedSearch, countryId, categoryId, sourceId, language, dateFrom, dateTo, sort,
+  }, [debouncedSearch, countryId, categoryId, sourceId, language, dateFrom, dateTo, sort,
       breakingOnly, verification, threatLevel, regionClass, minThreat, hasGeo, bookmarksOnly, view]);
 
-  const query: NewsQuery = {
+  const baseQuery: NewsQuery = {
     ...preset,
-    page,
     size: PAGE_SIZE,
     q: debouncedSearch.trim() || undefined,
     country_id: countryId ? Number(countryId) : undefined,
@@ -145,22 +142,43 @@ export function NewsFeed({
     sort,
   };
 
-  const news = useQuery({
-    queryKey: ["news", query, bookmarksOnly],
-    queryFn: () => (bookmarksOnly ? api.listBookmarks(page, PAGE_SIZE) : api.getNews(query)),
+  // Continuous scroll: pages append automatically as the sentinel nears
+  // the viewport — no page navigation needed to browse all results.
+  const news = useInfiniteQuery({
+    queryKey: ["news-inf", baseQuery, bookmarksOnly],
+    queryFn: ({ pageParam = 1 }) =>
+      bookmarksOnly ? api.listBookmarks(pageParam, PAGE_SIZE) : api.getNews({ ...baseQuery, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * PAGE_SIZE < last.total ? last.page + 1 : undefined),
   });
 
-  const resetPage = (fn: () => void) => () => {
-    fn();
-    setPage(1);
-  };
+  const items = useMemo(() => {
+    const seen = new Map<number, NonNullable<typeof news.data>["pages"][number]["items"][number]>();
+    for (const p of news.data?.pages ?? []) for (const a of p.items) if (!seen.has(a.id)) seen.set(a.id, a);
+    return [...seen.values()];
+  }, [news.data]);
+  const totalResults = news.data?.pages[0]?.total ?? 0;
+
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => { if (entries[0]?.isIntersecting && news.hasNextPage && !news.isFetchingNextPage) void news.fetchNextPage(); },
+      { rootMargin: "600px 0px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [news.hasNextPage, news.isFetchingNextPage, news.fetchNextPage, items.length]);
+
+  const resetPage = (fn: () => void) => () => { fn(); };
 
   const clearFilters = () => {
     setSearch(""); setCountryId(""); setCategoryId(""); setSourceId("");
     setLanguage(""); setDateFrom(""); setDateTo(""); setSort(preset?.sort || "date_desc");
     setBreakingOnly(presetBreaking); setVerification(""); setThreatLevel("");
     setRegionClass(preset?.region_class || ""); setMinThreat(""); setHasGeo(false);
-    setBookmarksOnly(false); setPage(1);
+    setBookmarksOnly(false);
   };
 
   const chips = useMemo(() => {
@@ -381,24 +399,37 @@ export function NewsFeed({
         <LoadingState />
       ) : news.isError ? (
         <ErrorState onRetry={() => void news.refetch()} />
-      ) : news.data.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState message={t("noResults")} />
       ) : (
         <>
           {view === "grid" ? (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {news.data.items.map((a) => (
+              {items.map((a) => (
                 <NewsCard key={a.id} article={a} layout="grid" />
               ))}
             </div>
           ) : (
             <div className="space-y-3">
-              {news.data.items.map((a) => (
+              {items.map((a) => (
                 <NewsCard key={a.id} article={a} layout="list" />
               ))}
             </div>
           )}
-          <Pagination page={news.data.page} total={news.data.total} size={PAGE_SIZE} onChange={setPage} />
+          <div ref={sentinelRef} aria-hidden="true" />
+          <div className="flex flex-col items-center gap-2 pt-4 text-center">
+            <p className="text-xs text-muted-foreground">
+              {t("news_showing")} {formatNumber(items.length, lang)} {t("news_of")} {formatNumber(totalResults, lang)}
+            </p>
+            {news.hasNextPage ? (
+              <Button variant="outline" size="sm" disabled={news.isFetchingNextPage} onClick={() => void news.fetchNextPage()}>
+                {news.isFetchingNextPage ? t("news_loadingMore") : t("news_loadMore")}
+              </Button>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("news_endList")}</p>
+            )}
+            {news.isFetchingNextPage && <LoadingState rows={2} />}
+          </div>
         </>
       )}
     </div>

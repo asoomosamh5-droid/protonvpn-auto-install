@@ -10,30 +10,20 @@ import {
   BrainCircuit,
   Crosshair,
   Database,
-  FileBarChart,
-  FileText,
-  Globe,
   Globe2,
-  History,
   LayoutDashboard,
   LogOut,
-  Map as MapIcon,
   MapPin,
   Moon,
   Newspaper,
   PanelLeft,
   Radio,
-  Rss,
   Satellite,
-  ScrollText,
   Search,
   Settings,
   Share2,
   ShieldAlert,
   Sun,
-  Tag,
-  Link as LinkIcon,
-  Calendar,
   Users,
   Video,
   Zap,
@@ -49,35 +39,25 @@ import { useLiveFeed } from "@/lib/use-live";
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; key: DictKey; icon: typeof LayoutDashboard };
+// Compact menu (v4): the map lives inside the dashboard tab (merged
+// command view), the global-search tab is removed (topbar search remains),
+// and secondary pages stay reachable from dashboard quick links.
 const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
   {
     key: "nav_g_command_center",
     items: [
-      { href: "/dashboard", key: "nav_dashboard", icon: LayoutDashboard },
-      { href: "/map", key: "nav_map", icon: MapIcon },
-      { href: "/search", key: "nav_search", icon: Search },
-    ],
-  },
-  {
-    key: "nav_g_intelligence",
-    items: [
+      { href: "/dashboard", key: "nav_dashboard_map", icon: LayoutDashboard },
       { href: "/news", key: "nav_news", icon: Newspaper },
-      { href: "/events", key: "nav_events", icon: Calendar },
-      { href: "/correlations", key: "nav_correlations", icon: LinkIcon },
-      { href: "/entities", key: "nav_entities", icon: Tag },
-      { href: "/timeline", key: "nav_timeline", icon: History },
+      { href: "/breaking", key: "nav_breaking", icon: Zap },
     ],
   },
   {
     key: "nav_g_monitoring",
     items: [
-      { href: "/breaking", key: "nav_breaking", icon: Zap },
       { href: "/cameras", key: "nav_cameras", icon: Video },
       { href: "/social", key: "nav_social", icon: Share2 },
       { href: "/satellite", key: "nav_satellite", icon: Satellite },
       { href: "/yemen", key: "nav_yemen", icon: MapPin },
-      { href: "/middle-east", key: "nav_middleEast", icon: Globe },
-      { href: "/world", key: "nav_world", icon: Globe2 },
     ],
   },
   {
@@ -86,25 +66,20 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
       { href: "/ai", key: "nav_ai", icon: BrainCircuit },
       { href: "/threats", key: "nav_threats", icon: ShieldAlert },
       { href: "/alerts", key: "nav_alerts", icon: BellRing },
-      { href: "/reports", key: "nav_reports", icon: FileBarChart },
     ],
   },
   {
     key: "nav_g_sources",
     items: [
       { href: "/sources", key: "nav_sources", icon: Database },
-      { href: "/json-sources", key: "nav_json_sources", icon: FileText },
-      { href: "/media", key: "nav_media", icon: Rss },
     ],
   },
   {
     key: "nav_g_system",
     items: [
-      { href: "/notifications", key: "nav_notifications", icon: Bell },
       { href: "/system-health", key: "nav_health", icon: Activity },
       { href: "/settings", key: "nav_settings", icon: Settings },
       { href: "/admin/users", key: "nav_users", icon: Users },
-      { href: "/admin/audit", key: "nav_audit", icon: ScrollText },
     ],
   },
 ];
@@ -355,10 +330,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       title={collapsed && vertical ? t(key) : undefined}
       aria-current={isActive(href) ? "page" : undefined}
       className={cn(
-        "relative flex items-center gap-2 rounded-sm px-3 py-2 text-sm whitespace-nowrap transition-all hover:translate-x-0",
+        "group relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm whitespace-nowrap transition-all duration-150 hover:translate-x-0.5",
         isActive(href)
-          ? "bg-primary/15 text-primary font-semibold shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.35)]"
-          : "text-muted-foreground hover:bg-accent hover:text-foreground",
+          ? "bg-gradient-to-l from-primary/25 via-primary/15 to-transparent text-primary font-semibold shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.4)]"
+          : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
       )}
     >
       {isActive(href) && (
@@ -367,8 +342,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       {num !== undefined && !(collapsed && vertical) && (
         <span className="font-mono text-[9px] tabular-nums text-primary/70" dir="ltr">{String(num).padStart(2, "0")}</span>
       )}
-      <Icon className="h-4 w-4 shrink-0" />
-      {!(collapsed && vertical) && <span>{t(key)}</span>}
+      <span className={cn(
+        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
+        isActive(href) ? "bg-primary text-primary-foreground shadow-md shadow-primary/30" : "bg-muted/60 group-hover:bg-primary/15",
+      )}>
+        <Icon className="h-4 w-4" />
+      </span>
+      {!(collapsed && vertical) && <span className="truncate">{t(key)}</span>}
       {href === "/notifications" && (unread.data?.unread ?? 0) > 0 && (
         <span className="ms-auto inline rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground">
           {unread.data!.unread}
@@ -418,8 +398,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Sidebar (desktop) */}
       <aside
         className={cn(
-          "hidden md:flex shrink-0 flex-col border-e border-primary/25 bg-[hsl(var(--card)/0.55)] backdrop-blur-xl sticky top-0 h-screen transition-all",
-          collapsed ? "w-[4.5rem]" : "w-60",
+          "hidden md:flex shrink-0 flex-col border-e border-primary/25 bg-gradient-to-b from-primary/10 via-[hsl(var(--card)/0.65)] to-[hsl(var(--card)/0.45)] backdrop-blur-xl sticky top-0 h-screen transition-all shadow-[inset_-1px_0_0_0_hsl(var(--primary)/0.12)]",
+          collapsed ? "w-[4.5rem]" : "w-56",
         )}
       >
         <div className="px-3 py-2.5 border-b border-primary/20 flex items-start justify-between gap-2">
