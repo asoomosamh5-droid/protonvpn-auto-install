@@ -187,12 +187,12 @@ services:
       - key: NEXT_PUBLIC_API_URL
         value: https://newsintel-backend-dc8y.onrender.com
       # Server-side fallback for Next.js rewrites /api/* -> backend.
-      # fromService hostport يعطي host:port بلا مخطط؛ next.config.js يضيف http://.
+      # وجهة عامة مقصودة: اسم الخدمة الداخلي (hostport) لا يُحلّ DNS داخل
+      # شبكة Render الخاصة هنا فكان البروكسي يعطي 500؛ العنوان العام يعمل
+      # في المسارين (build/runtime) وهو احتياطي فقط — المتصفح يستخدم
+      # NEXT_PUBLIC_API_URL المباشر أعلاه.
       - key: NEXT_PUBLIC_API_URL_INTERNAL
-        fromService:
-          name: newsintel-backend
-          type: web
-          property: hostport
+        value: https://newsintel-backend-dc8y.onrender.com
       - key: NEXT_TELEMETRY_DISABLED
         value: "1"
       # Feature flags
