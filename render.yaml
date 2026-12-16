@@ -14,7 +14,9 @@ services:
     region: oregon
     plan: free
     maxmemoryPolicy: allkeys-lru
-    persistenceMode: journal-snapshot
+    # persistenceMode omitted: free tier Key Value has no persistence
+    # (journal-snapshot failed the Blueprint sync). Paid plans: restore
+    # persistenceMode: journal-snapshot.
     ipAllowList: []
 
   # ---------------------------------------------------------------- Backend (Docker)
