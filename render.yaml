@@ -115,11 +115,13 @@ services:
         value: "30"
       - key: RATE_LIMIT_DEFAULT_PER_MINUTE
         value: "600"
-      # Scheduler (disabled by default; enable via env var if desired)
+      # Scheduler: enabled so the platform collects live news on Render
+      # (seed_sources.py inserts Al Jazeera RSS + GDELT at startup;
+      # first collection runs immediately after boot).
       - key: ENABLE_SCHEDULER
-        value: "false"
+        value: "true"
       - key: COLLECT_INTERVAL_SECONDS
-        value: "900"
+        value: "300"
       # External provider keys (leave empty / sync: false for secrets)
       - key: NEWSAPI_KEY
         sync: false

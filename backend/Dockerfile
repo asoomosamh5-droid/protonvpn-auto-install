@@ -13,7 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini .
-COPY bootstrap_admin.py backfill_threat.py ./
+COPY bootstrap_admin.py backfill_threat.py seed_data.py seed_sources.py ./
 
 RUN useradd --create-home --uid 10001 appuser \
     && chown -R appuser:appuser /app
@@ -26,7 +26,8 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
 
 # Migrations first (idempotent `alembic upgrade head`): Render free tier
 # does not support preDeployCommand, and this also keeps local/VPS deploys
-# schema-current on every container start. bootstrap_admin.py is
-# idempotent and never overwrites an existing password; `|| true` keeps
-# startup working when INITIAL_ADMIN_PASSWORD is unset (script refuses).
-CMD ["sh", "-c", "alembic upgrade head && (python bootstrap_admin.py || true) && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# schema-current on every container start. Reference-data seeds and the
+# admin bootstrap are idempotent (skip existing rows; bootstrap never
+# overwrites an existing password); `|| true` keeps startup working when
+# a seed/bootstrap prerequisite is absent.
+CMD ["sh", "-c", "alembic upgrade head && (python seed_data.py || true) && (python seed_sources.py || true) && (python bootstrap_admin.py || true) && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
