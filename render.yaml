@@ -121,7 +121,7 @@ services:
       - key: ENABLE_SCHEDULER
         value: "true"
       - key: COLLECT_INTERVAL_SECONDS
-        value: "300"
+        value: "120"
       # External provider keys (leave empty / sync: false for secrets)
       - key: NEWSAPI_KEY
         sync: false

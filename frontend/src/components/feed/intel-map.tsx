@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X } from "lucide-react";
+import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +25,7 @@ const LIGHT_TILE_URL = process.env.NEXT_PUBLIC_MAP_LIGHT_TILE_URL || "https://ba
 const SATELLITE_TILE_URL = process.env.NEXT_PUBLIC_MAP_SATELLITE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const SATELLITE_LABELS_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
 type BasemapKind = "satellite" | "dark" | "light";
-const KIND_COLORS: Record<string, string> = { news: "#a3e635", event: "#f59e0b", social_post: "#a78bfa" };
+const KIND_COLORS: Record<string, string> = { news: "#2dd4bf", event: "#f59e0b", social_post: "#a78bfa" };
 
 function kindBadge(kind: string, t: ReturnType<typeof useI18n>["t"]) {
   if (kind === "event") return <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40" variant="outline">{t("ai_events")}</Badge>;
@@ -37,7 +38,16 @@ function kindBadge(kind: string, t: ReturnType<typeof useI18n>["t"]) {
 export function IntelMap() {
   const { t, lang } = useI18n();
   const [view, setView] = useState<"map" | "list">("map");
-  const [basemap, setBasemap] = useState<BasemapKind>("satellite");
+  const [basemap, setBasemapState] = useState<BasemapKind>("satellite");
+  const basemapManualRef = useRef(false);
+  const { resolvedTheme } = useTheme();
+  const setBasemap = (k: BasemapKind) => { basemapManualRef.current = true; setBasemapState(k); };
+  // Default basemap follows UI theme until the user picks one manually:
+  // light UI -> light basemap, dark UI -> satellite imagery.
+  useEffect(() => {
+    if (basemapManualRef.current || !resolvedTheme) return;
+    setBasemapState(resolvedTheme === "light" ? "light" : "satellite");
+  }, [resolvedTheme]);
   const [showNews, setShowNews] = useState(true);
   const [showEvents, setShowEvents] = useState(true);
   const [showSocial, setShowSocial] = useState(true);
@@ -706,8 +716,8 @@ export function IntelMap() {
               <Button size="sm" variant={basemap === "satellite" ? "default" : "outline"} onClick={() => setBasemap("satellite")} className="h-6 px-1.5 gap-1">
                 <Satellite className="h-3 w-3" />{t("map_baseSatellite")}
               </Button>
-              <Button size="sm" variant={basemap === "dark" ? "default" : "outline"} onClick={() => setBasemap("dark")} className="h-6 px-1.5">{t("map_baseDark")}</Button>
-              <Button size="sm" variant={basemap === "light" ? "default" : "outline"} onClick={() => setBasemap("light")} className="h-6 px-1.5">{t("map_baseLight")}</Button>
+              <Button size="sm" variant={basemap === "dark" ? "default" : "outline"} onClick={() => setBasemap("dark")} className="h-6 px-1.5 gap-1"><Moon className="h-3 w-3" />{t("map_baseDark")}</Button>
+              <Button size="sm" variant={basemap === "light" ? "default" : "outline"} onClick={() => setBasemap("light")} className="h-6 px-1.5 gap-1"><Sun className="h-3 w-3" />{t("map_baseLight")}</Button>
             </div>
             <div className="flex items-center gap-1.5 text-[10px]">
               <span className="text-muted-foreground">{t("nav_news")}:</span>

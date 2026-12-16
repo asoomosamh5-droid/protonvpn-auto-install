@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, Copy, ExternalLink, LogIn, Play, Search, X } from "lucide-react";
+import { Bot, Check, Copy, ExternalLink, LogIn, Play, Search, Send, User, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -373,6 +373,12 @@ function ChatSection({ authed }: { authed: boolean }) {
   const [error, setError] = useState("");
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [turns]);
 
   useEffect(() => {
     try { window.localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(turns.slice(-40))); } catch { /* storage unavailable */ }
@@ -412,6 +418,11 @@ function ChatSection({ authed }: { authed: boolean }) {
       setError(e instanceof ApiError ? `${e.status}: ${e.message}` : String(e));
     },
   });
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && chatMut.isPending) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [chatMut.isPending]);
 
   const send = (msg: string) => {
     const clean = msg.trim();
@@ -459,11 +470,23 @@ function ChatSection({ authed }: { authed: boolean }) {
         ))}
       </div>
 
-      <div className="space-y-2 max-h-[520px] overflow-y-auto pe-1">
-        {turns.length === 0 && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
+      <div ref={scrollRef} className="space-y-2 max-h-[520px] overflow-y-auto pe-1 scroll-smooth">
+        {turns.length === 0 && (
+          <div className="flex flex-col items-center gap-2 py-8 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 ring-1 ring-primary/40">
+              <Bot className="h-6 w-6 text-primary" />
+            </span>
+            <p className="text-sm font-semibold">{t("chat_assistant")}</p>
+            <p className="text-sm text-muted-foreground max-w-md">{t("ai_askPh")}</p>
+          </div>
+        )}
         {turns.map((turn, i) => (
           <div key={i} className={turn.role === "user" ? "flex justify-start" : "flex justify-end"}>
             <Card className={turn.role === "user" ? "max-w-[85%] bg-primary/10 border-primary/30 p-3" : "max-w-[90%] border-s-2 border-s-primary/60 p-3"}>
+              <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                {turn.role === "user" ? <User className="h-3.5 w-3.5 text-primary" /> : <Bot className="h-3.5 w-3.5 text-primary" />}
+                <span>{turn.role === "user" ? t("chat_you") : t("chat_assistant")}</span>
+              </div>
               <p className="text-sm whitespace-pre-wrap" dir="auto">{turn.content}</p>
               {turn.role === "assistant" && turn.citations && turn.citations.length > 0 && (
                 <div className="mt-2 space-y-1 border-t pt-2">
@@ -508,7 +531,17 @@ function ChatSection({ authed }: { authed: boolean }) {
             </Card>
           </div>
         ))}
-        {chatMut.isPending && <LoadingState rows={1} />}
+        {chatMut.isPending && (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+            <Bot className="h-4 w-4 text-primary" />
+            <span>{t("chat_typing")}</span>
+            <span className="flex gap-1" aria-hidden="true">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-bounce" />
+              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-bounce [animation-delay:150ms]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-bounce [animation-delay:300ms]" />
+            </span>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -523,7 +556,7 @@ function ChatSection({ authed }: { authed: boolean }) {
         {chatMut.isPending ? (
           <Button type="button" variant="destructive" onClick={() => abortRef.current?.abort()}>{t("ai_stop")}</Button>
         ) : (
-          <Button type="submit" disabled={!authed || message.trim().length < 2}>{t("ai_ask")}</Button>
+          <Button type="submit" disabled={!authed || message.trim().length < 2}><Send className="me-1 h-4 w-4" />{t("ai_ask")}</Button>
         )}
       </form>
       {!authed && <p className="text-xs text-muted-foreground">{t("src_authRequired")}</p>}

@@ -75,6 +75,24 @@ DEFAULT_SOURCES = [
         "collect_interval_seconds": 900,
         "config": {"url": "https://www.france24.com/ar/rss", "limit": 25, "language": "ar"},
     },
+    {
+        "name": "DW Arabic",
+        "type": "rss",
+        "url": "https://rss.dw.com/xml/rss-ar-all",
+        "language": "ar",
+        "is_active": True,
+        "collect_interval_seconds": 900,
+        "config": {"url": "https://rss.dw.com/xml/rss-ar-all", "limit": 25, "language": "ar"},
+    },
+    {
+        "name": "Sky News Arabia",
+        "type": "rss",
+        "url": "https://www.skynewsarabia.com/rss",
+        "language": "ar",
+        "is_active": True,
+        "collect_interval_seconds": 900,
+        "config": {"url": "https://www.skynewsarabia.com/rss", "limit": 25, "language": "ar"},
+    },
 ]
 
 SOCIAL_SOURCES = [

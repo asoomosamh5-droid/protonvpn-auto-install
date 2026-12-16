@@ -4,60 +4,65 @@
 
 @layer base {
   :root {
-    /* ABBAD INTEL — Restrained military command theme (v2, post-feedback):
-       warm charcoal surfaces, muted olive-khaki primary, sand highlights,
-       amber warnings, red reserved for critical only. No neon glow. */
-    --background: 90 7% 6%;
-    --foreground: 60 12% 90%;
-    --card: 90 6% 9%;
-    --card-foreground: 60 12% 90%;
-    --popover: 90 6% 8%;
-    --popover-foreground: 60 12% 90%;
-    --primary: 78 20% 56%;
-    --primary-foreground: 90 10% 8%;
-    --primary-glow: 78 20% 56% / 0.12;
-    --secondary: 90 6% 13%;
-    --secondary-foreground: 60 12% 90%;
-    --muted: 90 6% 13%;
-    --muted-foreground: 80 8% 62%;
-    --accent: 90 7% 15%;
-    --accent-foreground: 60 12% 90%;
-    --destructive: 6 55% 52%;
-    --destructive-foreground: 60 12% 96%;
-    --warning: 36 45% 58%;
-    --warning-foreground: 90 10% 8%;
-    --success: 140 30% 48%;
-    --success-foreground: 90 10% 8%;
-    --border: 90 6% 18%;
-    --border-glass: 90 6% 18% / 0.55;
-    --input: 90 6% 18%;
-    --ring: 78 20% 56%;
+    /* ABBAD INTEL v3 — modern operations-command theme: deep slate-navy
+       surfaces, teal-emerald primary, amber warnings, red critical only.
+       Light variant: clean paper slate with deeper teal. No neon glow. */
+    --background: 222 18% 7%;
+    --foreground: 218 20% 92%;
+    --card: 222 16% 10%;
+    --card-foreground: 218 20% 92%;
+    --popover: 222 18% 9%;
+    --popover-foreground: 218 20% 92%;
+    --primary: 168 72% 42%;
+    --primary-foreground: 165 40% 6%;
+    --primary-glow: 168 72% 42% / 0.14;
+    --secondary: 220 14% 14%;
+    --secondary-foreground: 218 20% 92%;
+    --muted: 220 14% 14%;
+    --muted-foreground: 216 12% 64%;
+    --accent: 220 16% 17%;
+    --accent-foreground: 218 20% 92%;
+    --destructive: 4 72% 55%;
+    --destructive-foreground: 0 0% 98%;
+    --warning: 38 92% 58%;
+    --warning-foreground: 220 20% 8%;
+    --success: 152 62% 45%;
+    --success-foreground: 220 20% 8%;
+    --border: 220 14% 19%;
+    --border-glass: 220 14% 19% / 0.55;
+    --input: 220 14% 19%;
+    --ring: 168 72% 42%;
     --radius: 0.5rem;
     --font-sans: var(--font-cairo), var(--font-inter), "Segoe UI", Tahoma, system-ui, sans-serif;
     --font-mono: "JetBrains Mono", monospace;
   }
 
   .light {
-    --background: 90 12% 96%;
-    --foreground: 100 18% 12%;
-    --card: 90 10% 99%;
-    --card-foreground: 100 18% 12%;
-    --popover: 90 10% 99%;
-    --popover-foreground: 100 18% 12%;
-    --primary: 80 25% 38%;
-    --primary-foreground: 60 12% 97%;
-    --secondary: 90 12% 91%;
-    --secondary-foreground: 100 18% 12%;
-    --muted: 90 12% 91%;
-    --muted-foreground: 95 8% 42%;
-    --accent: 90 12% 91%;
-    --accent-foreground: 100 18% 12%;
-    --destructive: 4 78% 50%;
-    --destructive-foreground: 90 20% 97%;
-    --border: 95 10% 82%;
-    --border-glass: 95 10% 82% / 0.5;
-    --input: 95 10% 82%;
-    --ring: 80 25% 38%;
+    --background: 220 20% 97%;
+    --foreground: 222 24% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 24% 13%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 24% 13%;
+    --primary: 172 80% 30%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 172 80% 30% / 0.10;
+    --secondary: 220 16% 92%;
+    --secondary-foreground: 222 24% 13%;
+    --muted: 220 16% 92%;
+    --muted-foreground: 220 10% 42%;
+    --accent: 220 16% 91%;
+    --accent-foreground: 222 24% 13%;
+    --destructive: 4 76% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --warning: 36 90% 42%;
+    --warning-foreground: 0 0% 100%;
+    --success: 152 60% 34%;
+    --success-foreground: 0 0% 100%;
+    --border: 220 14% 84%;
+    --border-glass: 220 14% 84% / 0.55;
+    --input: 220 14% 84%;
+    --ring: 172 80% 30%;
   }
 }
 
@@ -68,9 +73,9 @@
   body {
     @apply bg-background text-foreground antialiased;
     background-image:
-      radial-gradient(ellipse 90% 55% at 50% -10%, hsl(78 20% 56% / 0.05), transparent),
-      linear-gradient(hsl(80 10% 60% / 0.03) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(80 10% 60% / 0.03) 1px, transparent 1px);
+      radial-gradient(ellipse 90% 55% at 50% -10%, hsl(var(--primary) / 0.07), transparent),
+      linear-gradient(hsl(var(--primary) / 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--primary) / 0.025) 1px, transparent 1px);
     background-size: auto, 44px 44px, 44px 44px;
     background-attachment: fixed;
   }

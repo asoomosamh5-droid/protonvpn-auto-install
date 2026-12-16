@@ -6,26 +6,40 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
   Bell,
+  BellRing,
   BrainCircuit,
   Crosshair,
   Database,
   FileBarChart,
   FileText,
+  Globe,
   Globe2,
+  History,
   LayoutDashboard,
   LogOut,
   Map as MapIcon,
+  MapPin,
+  Moon,
   Newspaper,
   PanelLeft,
   Radio,
+  Rss,
+  Satellite,
   ScrollText,
   Search,
   Settings,
+  Share2,
+  ShieldAlert,
+  Sun,
+  Tag,
   Link as LinkIcon,
   Calendar,
   Users,
+  Video,
+  Zap,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTheme } from "next-themes";
 
 import { BreakingTicker } from "@/components/feed/breaking-ticker";
 import { Button } from "@/components/ui/button";
@@ -41,6 +55,7 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
     items: [
       { href: "/dashboard", key: "nav_dashboard", icon: LayoutDashboard },
       { href: "/map", key: "nav_map", icon: MapIcon },
+      { href: "/search", key: "nav_search", icon: Search },
     ],
   },
   {
@@ -49,12 +64,28 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
       { href: "/news", key: "nav_news", icon: Newspaper },
       { href: "/events", key: "nav_events", icon: Calendar },
       { href: "/correlations", key: "nav_correlations", icon: LinkIcon },
+      { href: "/entities", key: "nav_entities", icon: Tag },
+      { href: "/timeline", key: "nav_timeline", icon: History },
+    ],
+  },
+  {
+    key: "nav_g_monitoring",
+    items: [
+      { href: "/breaking", key: "nav_breaking", icon: Zap },
+      { href: "/cameras", key: "nav_cameras", icon: Video },
+      { href: "/social", key: "nav_social", icon: Share2 },
+      { href: "/satellite", key: "nav_satellite", icon: Satellite },
+      { href: "/yemen", key: "nav_yemen", icon: MapPin },
+      { href: "/middle-east", key: "nav_middleEast", icon: Globe },
+      { href: "/world", key: "nav_world", icon: Globe2 },
     ],
   },
   {
     key: "nav_g_analysis",
     items: [
       { href: "/ai", key: "nav_ai", icon: BrainCircuit },
+      { href: "/threats", key: "nav_threats", icon: ShieldAlert },
+      { href: "/alerts", key: "nav_alerts", icon: BellRing },
       { href: "/reports", key: "nav_reports", icon: FileBarChart },
     ],
   },
@@ -63,11 +94,14 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
     items: [
       { href: "/sources", key: "nav_sources", icon: Database },
       { href: "/json-sources", key: "nav_json_sources", icon: FileText },
+      { href: "/media", key: "nav_media", icon: Rss },
     ],
   },
   {
     key: "nav_g_system",
     items: [
+      { href: "/notifications", key: "nav_notifications", icon: Bell },
+      { href: "/system-health", key: "nav_health", icon: Activity },
       { href: "/settings", key: "nav_settings", icon: Settings },
       { href: "/admin/users", key: "nav_users", icon: Users },
       { href: "/admin/audit", key: "nav_audit", icon: ScrollText },
@@ -162,6 +196,28 @@ function LanguageSwitch({ compact = false }: { compact?: boolean }) {
         English
       </Button>
     </div>
+  );
+}
+
+function ThemeToggle({ compact = false }: { compact?: boolean }) {
+  const { resolvedTheme, setTheme } = useTheme();
+  const { t } = useI18n();
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  const isDark = resolvedTheme !== "light";
+  const label = isDark ? t("theme_light") : t("theme_dark");
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      title={label}
+      aria-label={label}
+      className="h-9 gap-1.5"
+    >
+      {!ready ? <Moon className="h-4 w-4" /> : isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      {!compact && <span className="hidden lg:inline text-xs">{isDark ? t("theme_light") : t("theme_dark")}</span>}
+    </Button>
   );
 }
 
@@ -363,7 +419,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         className={cn(
           "hidden md:flex shrink-0 flex-col border-e border-primary/25 bg-[hsl(var(--card)/0.55)] backdrop-blur-xl sticky top-0 h-screen transition-all",
-          collapsed ? "w-[4.5rem]" : "w-52",
+          collapsed ? "w-[4.5rem]" : "w-60",
         )}
       >
         <div className="px-3 py-2.5 border-b border-primary/20 flex items-start justify-between gap-2">
@@ -394,6 +450,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
           <div className="flex items-center gap-1.5 flex-wrap">
             <LiveBadge />
+            <ThemeToggle compact={collapsed} />
             {!collapsed && <LanguageSwitch compact />}
             <Button size="sm" variant="ghost" onClick={() => void handleLogout()} title={t("auth_logout")}>
               <LogOut className="h-3.5 w-3.5" />
@@ -424,9 +481,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="hidden lg:inline text-xs text-muted-foreground truncate">{t("tagline")}</span>
             </div>
             <GlobalSearch />
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1">
               <SystemHealthDot />
               <LiveBadge />
+              <ThemeToggle />
               <TopbarClock />
               <Link href="/notifications" className="relative inline-flex items-center justify-center h-9 w-9 rounded-md hover:bg-accent" title={t("nav_notifications")} aria-label={t("nav_notifications")}>
                 <Bell className="h-4 w-4" />
