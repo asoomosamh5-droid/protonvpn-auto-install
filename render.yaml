@@ -26,7 +26,11 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /api/v1/health
-    preDeployCommand: alembic upgrade head
+    # NOTE: no preDeployCommand — free tier rejects it ("pre-deploy command
+    # is not supported for free tier services"). backend/Dockerfile CMD runs
+    # `alembic upgrade head` before uvicorn, which covers migrations on
+    # every deploy (idempotent). Re-add preDeployCommand on paid plans if
+    # you prefer migrations outside the app container.
     # يُنشئ المشرف الأول مرة واحدة عند أول نشر ناجح (idempotent).
     initialDeployHook: python bootstrap_admin.py
     envVars:
