@@ -122,7 +122,11 @@ async function request<T>(path: string, init: RequestInit = {}, auth = false): P
     } catch { /* keep statusText */ }
     throw new ApiError(res.status, detail);
   }
-  return res.json() as Promise<T>;
+  try {
+    return await res.json() as Promise<T>;
+  } catch {
+    return (null as unknown) as T;
+  }
 }
 
 /* ---------------- Types ---------------- */

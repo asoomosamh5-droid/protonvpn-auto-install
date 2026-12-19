@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Zap, Languages } from "lucide-react";
+import { Zap, Languages, Loader2 } from "lucide-react";
 
 import { api, getToken } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -31,11 +31,19 @@ export function BreakingTicker() {
   const handleTranslate = async (articleId: number, sourceLang: string | null | undefined) => {
     const src = sourceLang || "ar";
     if (src === targetLang) return;
+
+    // Reuse a stored translation instead of enqueuing a duplicate job.
+    const existing = await api.getTranslation(articleId, targetLang);
+    if (existing.available && existing.translated_title) {
+      setTranslations((prev) => new Map(prev).set(articleId, existing.translated_title ?? ""));
+      return;
+    }
+
     setTranslating((prev) => new Set([...prev, articleId]));
     try {
       await api.translateArticle(articleId, targetLang);
-      // poll for result up to ~20 seconds
-      for (let i = 0; i < 10; i++) {
+      // poll for result up to ~60 seconds (AI timeout is up to 120s)
+      for (let i = 0; i < 30; i++) {
         await new Promise((r) => setTimeout(r, 2000));
         const tr = await api.getTranslation(articleId, targetLang);
         if (tr.available && tr.translated_title) {
@@ -72,13 +80,14 @@ export function BreakingTicker() {
             const translated = translations.get(a.id);
             const isTranslating = translating.has(a.id);
             return (
-              <Link
-                key={`${a.id}-${i}`}
-                href={`/news/${a.id}`}
-                className="inline-flex items-center gap-2 text-xs font-medium hover:text-primary"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
-                <span dir="auto" className="max-w-md truncate">{a.title}</span>
+              <div key={`${a.id}-${i}`} className="flex items-center gap-2">
+                <Link
+                  href={`/news/${a.id}`}
+                  className="inline-flex items-center gap-2 text-xs font-medium hover:text-primary"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
+                  <span dir="auto" className="max-w-md truncate">{a.title}</span>
+                </Link>
                 {translated && (
                   <span dir="auto" className="max-w-md truncate text-[10px] text-muted-foreground italic">
                     {t("tr_translated")}: {translated}
@@ -86,15 +95,16 @@ export function BreakingTicker() {
                 )}
                 {!translated && a.language && a.language !== targetLang && (
                   <button
+                    type="button"
                     onClick={() => void handleTranslate(a.id, a.language)}
                     disabled={isTranslating}
                     className="flex h-5 w-5 items-center justify-center rounded border border-input text-[10px] hover:bg-accent disabled:opacity-50"
                     title={t("tr_translate")}
                   >
-                    {isTranslating ? "" : <Languages className="h-3 w-3" />}
+                    {isTranslating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Languages className="h-3 w-3" />}
                   </button>
                 )}
-              </Link>
+              </div>
             );
           })}
         </div>
