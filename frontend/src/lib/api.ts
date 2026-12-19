@@ -857,6 +857,9 @@ export const api = {
     request<AiJob>(`/ai/summarize/${articleId}`, { method: "POST" }, true),
   translateArticle: (articleId: number, targetLanguage: string) =>
     request<AiJob>(`/ai/translate/${articleId}`, { method: "POST", body: JSON.stringify({ target_language: targetLanguage }) }, true),
+  getTranslation: (articleId: number, targetLanguage: string) =>
+    request<{ available: boolean; article_id: number; source_language: string; target_language: string; translated_title: string | null; translated_summary: string | null; translated_content: string | null; provider: string | null; model: string | null; created_at: string | null }>(
+      `/ai/translation/${articleId}?target_language=${encodeURIComponent(targetLanguage)}`, { method: "GET" }, true),
   analyzeArticle: (articleId: number) =>
     request<AiJob>(`/ai/analyze/${articleId}`, { method: "POST" }, true),
   getAiSummaries: (page = 1, size = 20) =>

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { ExternalLink, ArrowLeft, ArrowRight, MapPin } from "lucide-react";
+import { ExternalLink, ArrowLeft, ArrowRight, MapPin, Languages, RefreshCw } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Badge } from "@/components/ui/badge";
@@ -137,6 +137,55 @@ export default function NewsDetailPage({ params }: { params: { id: string } }) {
   const fetchedIso = a.fetched_at || a.first_seen_at;
   const factors = a.threat_factors && typeof a.threat_factors === "object" ? a.threat_factors : null;
 
+  const targetLang = lang === "ar" ? "ar" : "en";
+  const [trData, setTrData] = useState<{
+    translated_title: string | null;
+    translated_summary: string | null;
+    translated_content: string | null;
+    provider: string | null;
+    model: string | null;
+  } | null>(null);
+  const [trLoading, setTrLoading] = useState(false);
+  const [trError, setTrError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!a || a.language === targetLang) return;
+    let cancelled = false;
+    let pollTimer: NodeJS.Timeout | null = null;
+    const start = async () => {
+      setTrLoading(true);
+      setTrError(null);
+      try {
+        await api.translateArticle(id, targetLang);
+        pollTimer = setInterval(async () => {
+          if (cancelled) return;
+          try {
+            const tr = await api.getTranslation(id, targetLang);
+            if (tr.available && tr.translated_title) {
+              setTrData({
+                translated_title: tr.translated_title,
+                translated_summary: tr.translated_summary,
+                translated_content: tr.translated_content,
+                provider: tr.provider,
+                model: tr.model,
+              });
+              setTrLoading(false);
+              if (pollTimer) clearInterval(pollTimer);
+            }
+          } catch {
+            // keep polling
+          }
+        }, 2000);
+        setTimeout(() => { if (pollTimer) clearInterval(pollTimer); setTrLoading(false); }, 25000);
+      } catch (e) {
+        setTrError(e instanceof ApiError ? `${e.status}: ${e.message}` : String(e));
+        setTrLoading(false);
+      }
+    };
+    void start();
+    return () => { cancelled = true; if (pollTimer) clearInterval(pollTimer); };
+  }, [id, a, targetLang]);
+
   const ts = (v: string | null) => (v ? `${formatDate(v, lang)} · ${timeAgo(v, lang)}` : null);
 
   return (
@@ -269,6 +318,58 @@ export default function NewsDetailPage({ params }: { params: { id: string } }) {
             <ExternalLink className="h-4 w-4" />
           </a>
         </Card>
+
+        {a.language && a.language !== targetLang && (
+          <Card className="p-4 space-y-3 border-l-4 border-l-primary">
+            <div className="flex items-center gap-2">
+              <Languages className="h-4 w-4 text-primary" />
+              <span className="font-semibold text-sm">{t("tr_ai_translation")}</span>
+              {trLoading && (
+                <span className="ml-auto text-xs text-muted-foreground animate-pulse">{t("tr_translate_to")} {targetLang.toUpperCase()}…</span>
+              )}
+              {!trLoading && !trData && !trError && (
+                <button
+                  onClick={() => {
+                    setTrLoading(true);
+                    void api.translateArticle(id, targetLang).catch(() => {});
+                  }}
+                  className="flex h-6 w-6 items-center justify-center rounded border border-input text-xs hover:bg-accent"
+                  title={t("tr_translate")}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            {trError && (
+              <p className="text-xs text-destructive" dir="auto">{t("tr_translation_error")}: {trError}</p>
+            )}
+            {trData && (
+              <div className="space-y-2 text-sm leading-relaxed" dir="auto">
+                {trData.translated_title && (
+                  <>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("tr_translated")}</p>
+                    <p className="font-semibold">{trData.translated_title}</p>
+                  </>
+                )}
+                {trData.translated_summary && (
+                  <p className="leading-relaxed">{trData.translated_summary}</p>
+                )}
+                {trData.translated_content && trData.translated_content !== trData.translated_summary && (
+                  <details className="border rounded p-2 text-xs">
+                    <summary className="cursor-pointer font-medium">{t("originalContent")}</summary>
+                    <p className="mt-2 whitespace-pre-line leading-relaxed">{trData.translated_content}</p>
+                  </details>
+                )}
+                {trData.provider && trData.model && (
+                  <p className="text-[10px] text-muted-foreground">{`${t("tr_translated")} • ${trData.provider} ${trData.model}`}</p>
+                )}
+              </div>
+            )}
+            {!trData && !trLoading && !trError && a.language !== targetLang && (
+              <p className="text-xs text-muted-foreground">{t("tr_no_translation")}</p>
+            )}
+          </Card>
+        )}
 
         <ReviewPanel article={a} />
       </div>

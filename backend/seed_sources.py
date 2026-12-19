@@ -22,7 +22,7 @@ import sys
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal, check_db_connection
-from app.db.models import NewsSource
+from app.db.models import Camera, CameraSource, NewsSource
 
 ALJAZEERA_FEED = (
     "https://www.aljazeera.net/aljazeerarss/"
@@ -301,7 +301,119 @@ SOCIAL_SOURCES = [
     },
 ]
 
+CAMERA_SOURCES = [
+    {
+        "name": "UK Traffic Cameras",
+        "provider": "uk-traffic",
+        "base_url": "https://trafficengland.com",
+        "is_enabled": True,
+    },
+    {
+        "name": "US Traffic Cameras",
+        "provider": "us-traffic",
+        "base_url": "https://www.511.org",
+        "is_enabled": True,
+    },
+]
+
+CAMERAS = [
+    # UK Traffic Cameras (source index 0)
+    {
+        "source_name": "UK Traffic Cameras",
+        "provider_camera_id": "uk-m25-j10",
+        "name": "M25 Junction 10 (Surrey)",
+        "source_url": "https://trafficengland.com/camera/m25-j10-snapshot.jpg",
+        "content_type": "snapshot",
+        "camera_type": "traffic",
+        "location_name": "M25 J10, Surrey, England",
+        "country_code": "GB",
+        "region": "South East",
+    },
+    {
+        "source_name": "UK Traffic Cameras",
+        "provider_camera_id": "uk-m6-j8",
+        "name": "M6 Junction 8 (Birmingham)",
+        "source_url": "https://trafficengland.com/camera/m6-j8-snapshot.jpg",
+        "content_type": "snapshot",
+        "camera_type": "traffic",
+        "location_name": "M6 J8, Birmingham, England",
+        "country_code": "GB",
+        "region": "West Midlands",
+    },
+    # US Traffic Cameras (source index 1)
+    {
+        "source_name": "US Traffic Cameras",
+        "provider_camera_id": "us-101-sf",
+        "name": "US-101 San Francisco",
+        "source_url": "https://www.511.org/camera/us-101-sf-snapshot.jpg",
+        "content_type": "snapshot",
+        "camera_type": "traffic",
+        "location_name": "US-101, San Francisco, CA",
+        "country_code": "US",
+        "region": "California",
+    },
+    {
+        "source_name": "US Traffic Cameras",
+        "provider_camera_id": "us-405-la",
+        "name": "I-405 Los Angeles",
+        "source_url": "https://www.511.org/camera/i-405-la-snapshot.jpg",
+        "content_type": "snapshot",
+        "camera_type": "traffic",
+        "location_name": "I-405, Los Angeles, CA",
+        "country_code": "US",
+        "region": "California",
+    },
+]
+
 _RECONCILED_FIELDS = ("url", "language", "config", "collect_interval_seconds")
+
+
+async def _seed_cameras(session) -> tuple[int, int]:
+    """Idempotently seed starter camera sources and cameras."""
+    created = updated = 0
+    source_id_by_name: dict[str, int] = {}
+    for src in CAMERA_SOURCES:
+        existing = (await session.execute(
+            select(CameraSource).where(CameraSource.name == src["name"])
+        )).scalar_one_or_none()
+        if existing is None:
+            session.add(CameraSource(**src))
+            await session.flush()
+            existing = (await session.execute(
+                select(CameraSource).where(CameraSource.name == src["name"])
+            )).scalar_one()
+            created += 1
+            print(f"seed_cameras: created source name={src['name']} id={existing.id}")
+        else:
+            print(f"seed_cameras: source exists id={existing.id} name={src['name']}")
+        source_id_by_name[src["name"]] = existing.id
+
+    for cam in CAMERAS:
+        source_id = source_id_by_name[cam["source_name"]]
+        existing = (await session.execute(
+            select(Camera).where(
+                Camera.source_id == source_id,
+                Camera.provider_camera_id == cam["provider_camera_id"],
+            )
+        )).scalar_one_or_none()
+        if existing is None:
+            session.add(Camera(
+                source_id=source_id,
+                provider_camera_id=cam["provider_camera_id"],
+                name=cam["name"],
+                source_url=cam["source_url"],
+                content_type=cam["content_type"],
+                camera_type=cam["camera_type"],
+                location_name=cam["location_name"],
+                country_code=cam["country_code"],
+                region=cam["region"],
+                is_enabled=True,
+            ))
+            created += 1
+            print(f"seed_cameras: created camera name={cam['name']} source={cam['source_name']}")
+        else:
+            print(f"seed_cameras: camera exists id={existing.id} name={cam['name']}")
+    return created, updated
 
 
 async def main() -> int:
@@ -337,8 +449,10 @@ async def main() -> int:
             session.add(NewsSource(**src))
             created += 1
             print(f"seed_sources: created social (disabled) name={src['name']}")
+        cam_created, _ = await _seed_cameras(session)
+        created += cam_created
         await session.commit()
-    print(f"seed_sources: done created={created} updated={updated} total={len(DEFAULT_SOURCES)} news + {len(SOCIAL_SOURCES)} social")
+    print(f"seed_sources: done created={created} updated={updated} total={len(DEFAULT_SOURCES)} news + {len(SOCIAL_SOURCES)} social + {len(CAMERA_SOURCES)} camera sources + {len(CAMERAS)} cameras")
     return 0
 
 

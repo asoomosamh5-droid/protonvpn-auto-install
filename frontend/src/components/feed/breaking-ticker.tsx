@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Zap } from "lucide-react";
+import { useState } from "react";
+import { Zap, Languages } from "lucide-react";
 
 import { api, getToken } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -10,8 +11,9 @@ import { useI18n } from "@/lib/i18n";
 /** Part 22 §9: LIVE breaking-news ticker fed by real breaking articles.
  *  Renders nothing when there are no breaking items (never invented). */
 export function BreakingTicker() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const enabled = typeof window !== "undefined" && getToken() !== null;
+  const targetLang = lang === "ar" ? "ar" : "en";
   const breaking = useQuery({
     queryKey: ["news", "ticker"],
     queryFn: () => api.getNews({ is_breaking: true, size: 10, sort: "date_desc" }),
@@ -23,6 +25,40 @@ export function BreakingTicker() {
   const items = breaking.data?.items ?? [];
   if (!enabled || items.length === 0) return null;
 
+  const [translating, setTranslating] = useState<Set<number>>(new Set());
+  const [translations, setTranslations] = useState<Map<number, string>>(new Map());
+
+  const handleTranslate = async (articleId: number, sourceLang: string | null | undefined) => {
+    const src = sourceLang || "ar";
+    if (src === targetLang) return;
+    setTranslating((prev) => new Set([...prev, articleId]));
+    try {
+      await api.translateArticle(articleId, targetLang);
+      // poll for result up to ~20 seconds
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const tr = await api.getTranslation(articleId, targetLang);
+        if (tr.available && tr.translated_title) {
+          setTranslations((prev) => new Map(prev).set(articleId, tr.translated_title ?? ""));
+          setTranslating((prev) => {
+            const n = new Set(prev);
+            n.delete(articleId);
+            return n;
+          });
+          return;
+        }
+      }
+    } catch {
+      // translation not configured or failed — silently skip
+    } finally {
+      setTranslating((prev) => {
+        const n = new Set(prev);
+        n.delete(articleId);
+        return n;
+      });
+    }
+  };
+
   const doubled = [...items, ...items];
   return (
     <div className="flex items-stretch border-b bg-destructive/10" role="marquee" aria-label={t("nav_breaking")}>
@@ -32,16 +68,35 @@ export function BreakingTicker() {
       </span>
       <div className="relative flex-1 overflow-hidden">
         <div className="ticker-track flex w-max items-center gap-8 py-1.5 px-4 whitespace-nowrap">
-          {doubled.map((a, i) => (
-            <Link
-              key={`${a.id}-${i}`}
-              href={`/news/${a.id}`}
-              className="inline-flex items-center gap-2 text-xs font-medium hover:text-primary"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
-              <span dir="auto" className="max-w-md truncate">{a.title}</span>
-            </Link>
-          ))}
+          {doubled.map((a, i) => {
+            const translated = translations.get(a.id);
+            const isTranslating = translating.has(a.id);
+            return (
+              <Link
+                key={`${a.id}-${i}`}
+                href={`/news/${a.id}`}
+                className="inline-flex items-center gap-2 text-xs font-medium hover:text-primary"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
+                <span dir="auto" className="max-w-md truncate">{a.title}</span>
+                {translated && (
+                  <span dir="auto" className="max-w-md truncate text-[10px] text-muted-foreground italic">
+                    {t("tr_translated")}: {translated}
+                  </span>
+                )}
+                {!translated && a.language && a.language !== targetLang && (
+                  <button
+                    onClick={() => void handleTranslate(a.id, a.language)}
+                    disabled={isTranslating}
+                    className="flex h-5 w-5 items-center justify-center rounded border border-input text-[10px] hover:bg-accent disabled:opacity-50"
+                    title={t("tr_translate")}
+                  >
+                    {isTranslating ? "" : <Languages className="h-3 w-3" />}
+                  </button>
+                )}
+              </Link>
+            );
+          })}
         </div>
       </div>
     </div>

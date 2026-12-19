@@ -234,6 +234,36 @@ async def translate(article_id: int, payload: TranslateRequest, user: User = Dep
                                       target_language=payload.target_language)
 
 
+@router.get("/translation/{article_id}")
+async def get_translation(
+    article_id: int,
+    target_language: str = Query(..., pattern="^[a-z]{2}$"),
+):
+    async with AsyncSessionLocal() as session:
+        article = (await session.execute(select(NewsArticle).where(
+            NewsArticle.id == article_id))).scalar_one_or_none()
+        if not article:
+            raise HTTPException(404, "article not found")
+        row = (await session.execute(select(ArticleTranslation).where(
+            ArticleTranslation.news_article_id == article_id,
+            ArticleTranslation.source_language == (article.language or "ar"),
+            ArticleTranslation.target_language == target_language))).scalar_one_or_none()
+        if not row:
+            return {"available": False}
+        return {
+            "available": True,
+            "article_id": row.news_article_id,
+            "source_language": row.source_language,
+            "target_language": row.target_language,
+            "translated_title": row.translated_title,
+            "translated_summary": row.translated_summary,
+            "translated_content": row.translated_content,
+            "provider": row.provider,
+            "model": row.model,
+            "created_at": row.created_at,
+        }
+
+
 @router.post("/analyze/{article_id}", status_code=202)
 async def analyze(article_id: int, user: User = Depends(require_permission("ai:use"))):
     """Full pipeline for one article: extraction → clustering → summary → claims."""
