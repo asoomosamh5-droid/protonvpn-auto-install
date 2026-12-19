@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +22,7 @@ import {
   Lock,
   Terminal,
 } from "lucide-react";
-import { api, type DashboardStats, type NewsArticle } from "@/lib/api";
+import { api, ApiError, type DashboardStats, type NewsArticle } from "@/lib/api";
 import { useI18n, type DictKey } from "@/lib/i18n";
 import { formatDate, formatNumber, timeAgo, type UiLang } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -276,7 +278,9 @@ export default function DashboardPage() {
   const [health, setHealth] = useState<{ status: string; environment: string } | null>(null);
   const [ready, setReady] = useState<{ status: string; checks: { name: string; healthy: boolean; detail: string }[] } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     let cancelled = false;
@@ -290,8 +294,15 @@ export default function DashboardPage() {
           setStats(s);
           setLatestNews(n.items ?? []);
         }
-      } catch {
-        setError(true);
+      } catch (e) {
+        if (!cancelled) {
+          const status = e instanceof ApiError ? e.status : 0;
+          if (status === 401 || status === 403) {
+            setError("auth-required");
+          } else {
+            setError("فشل تحميل بيانات لوحة التحكم");
+          }
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -318,8 +329,14 @@ export default function DashboardPage() {
       <LoadingState rows={6} />
     </div>
   );
-  if (error) return <ErrorState onRetry={() => void void 0} />;
-  if (!stats) return <ErrorState onRetry={() => void void 0} />;
+  if (error === "auth-required") {
+    useEffect(() => {
+      router.replace("/login");
+    }, []);
+    return null;
+  }
+  if (error) return <ErrorState onRetry={() => void queryClient.invalidateQueries()} />;
+  if (!stats) return <ErrorState onRetry={() => void queryClient.invalidateQueries()} />;
 
   const activeCount = stats.sources.filter((s) => s.is_active && s.sync_status === "ok").length;
 
