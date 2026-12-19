@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Zap, Languages, Loader2 } from "lucide-react";
 
-import { api, getToken } from "@/lib/api";
+import { api, getToken, ApiError, clearTokens } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 /** Part 22 §9: LIVE breaking-news ticker fed by real breaking articles.
@@ -16,7 +16,18 @@ export function BreakingTicker() {
   const targetLang = lang === "ar" ? "ar" : "en";
   const breaking = useQuery({
     queryKey: ["news", "ticker"],
-    queryFn: () => api.getNews({ is_breaking: true, size: 10, sort: "date_desc" }),
+    queryFn: async () => {
+      try {
+        return await api.getNews({ is_breaking: true, size: 10, sort: "date_desc" });
+      } catch (err) {
+        // التicker واجهة اختيارية: 401 (توكن منتهي/غير صالح) أو أي خطأ Netzwerk
+        // لا يجب أن يُسقط الصفحة. إعادة نتيجة فارغة تخفي الشريط بصمت.
+        if (err instanceof ApiError && err.status === 401) {
+          clearTokens();
+        }
+        return null;
+      }
+    },
     enabled,
     refetchInterval: 60000,
     retry: false,
