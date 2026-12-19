@@ -383,6 +383,20 @@ export function IntelMap() {
 
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
+    // WebGL availability check — maplibre-gl requires WebGL; without it the
+    // canvas stays black. Fall back to list view instead of showing black map.
+    try {
+      const canvas = document.createElement("canvas");
+      const gl =
+        canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+      if (!gl) {
+        setMapError("WebGL غير مدعوم في هذا المتصفح — يتم عرض القائمة بدلاً من الخريطة.");
+        return;
+      }
+    } catch {
+      setMapError("فشل تهيئة WebGL — يتم عرض القائمة بدلاً من الخريطة.");
+      return;
+    }
     try {
       const map = new maplibregl.Map({
         container: mapContainerRef.current,
