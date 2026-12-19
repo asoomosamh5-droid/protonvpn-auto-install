@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 
 export default function ErrorBoundary({
   error,
@@ -12,7 +11,6 @@ export default function ErrorBoundary({
   reset: () => void;
 }) {
   const [msg, setMsg] = useState("");
-  const router = useRouter();
 
   useEffect(() => {
     setMsg(error?.message ?? "حدث خطأ أثناء تحميل تفاصيل الخبر.");

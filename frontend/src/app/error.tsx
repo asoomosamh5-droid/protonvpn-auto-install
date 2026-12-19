@@ -1,7 +1,7 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
 
 export default function ErrorBoundary({
   error,
@@ -11,8 +11,6 @@ export default function ErrorBoundary({
   reset: () => void;
 }) {
   const [msg, setMsg] = useState("");
-  const router = useRouter();
-  const pathname = usePathname();
 
   useEffect(() => {
     setMsg(error?.message ?? "حدث خطأ غير متوقع في الواجهة.");
@@ -33,12 +31,12 @@ export default function ErrorBoundary({
           >
             إعادة المحاولة
           </button>
-          <button
-            onClick={() => router.push("/news")}
+          <Link
+            href="/news"
             className="px-4 py-2 rounded border text-sm hover:bg-accent"
           >
             العودة إلى الأخبار
-          </button>
+          </Link>
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
 
 export default function GlobalError({
   error,
@@ -11,8 +11,6 @@ export default function GlobalError({
   reset: () => void;
 }) {
   const [msg, setMsg] = useState("");
-  const router = useRouter();
-  const pathname = usePathname();
 
   useEffect(() => {
     setMsg(error?.message ?? "حدث خطأ غير متوقع في التطبيق.");
@@ -33,12 +31,12 @@ export default function GlobalError({
           >
             إعادة المحاولة
           </button>
-          <button
-            onClick={() => router.push("/login")}
+          <Link
+            href="/login"
             className="px-4 py-2 rounded border text-sm hover:bg-accent"
           >
             تسجيل الدخول
-          </button>
+          </Link>
         </div>
       </div>
     </div>
