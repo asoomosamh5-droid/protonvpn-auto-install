@@ -184,15 +184,12 @@ services:
     healthCheckPath: /
     envVars:
       # Browser-facing API base (build-time NEXT_PUBLIC_*).
-      # المتصفح يتصل بالباكند مباشرة؛ وuse-live يحوّلها تلقائياً إلى
-      # wss://newsintel-backend-dc8y.onrender.com/ws/news (لا حاجة لبروكسي WS).
+      # Empty -> same-origin "/api/v1". Next.js rewrites proxy /api/* to the
+      # backend server-side (see NEXT_PUBLIC_API_URL_INTERNAL), so the browser
+      # never cross-origins to the backend and no CORS header is needed.
       - key: NEXT_PUBLIC_API_URL
-        value: https://newsintel-backend-dc8y.onrender.com
+        value: ""
       # Server-side fallback for Next.js rewrites /api/* -> backend.
-      # وجهة عامة مقصودة: اسم الخدمة الداخلي (hostport) لا يُحلّ DNS داخل
-      # شبكة Render الخاصة هنا فكان البروكسي يعطي 500؛ العنوان العام يعمل
-      # في المسارين (build/runtime) وهو احتياطي فقط — المتصفح يستخدم
-      # NEXT_PUBLIC_API_URL المباشر أعلاه.
       - key: NEXT_PUBLIC_API_URL_INTERNAL
         value: https://newsintel-backend-dc8y.onrender.com
       - key: NEXT_TELEMETRY_DISABLED
