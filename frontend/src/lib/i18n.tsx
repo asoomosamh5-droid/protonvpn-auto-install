@@ -423,6 +423,7 @@ const dict = {
     ai_summaryScopeNote: "الملخصات مولّدة آليًا من نص المصدر الأصلي فقط وقد تحتوي أخطاء — راجع الأصل.",
     // Phase 6: map / timeline / alerts / notifications / reports
     map_title: "الخريطة الاستخباراتية التفاعلية",
+    map_errorTitle: "فشل تحميل الخريطة",
     map_subtitle: "تُعرض فقط السجلات ذات الإحداثيات الموثقة. إحداثيات مستوى الدولة تقريبية ومُعلّمة بذلك؛ السجلات دون مواقع موثقة تظهر في قائمة منفصلة.",
     map_viewMap: "خريطة",
     map_viewList: "قائمة",
@@ -1166,6 +1167,7 @@ const dict = {
     ai_reject: "Reject link",
     ai_summaryScopeNote: "Summaries are machine-generated from the original source text only and may contain errors — check the original.",
     map_title: "Interactive Intelligence Map",
+    map_errorTitle: "Failed to load map",
     map_subtitle: "Only records with verified coordinates are plotted. Country-level coordinates are approximate and labelled as such; records without verified locations are listed separately.",
     map_viewMap: "Map",
     map_viewList: "List",

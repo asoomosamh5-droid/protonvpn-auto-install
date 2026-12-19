@@ -379,10 +379,13 @@ export function IntelMap() {
   }, [selected, view]);
 
   // Init map once
+  const [mapError, setMapError] = useState<string | null>(null);
+
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
-    const map = new maplibregl.Map({
-      container: mapContainerRef.current,
+    try {
+      const map = new maplibregl.Map({
+        container: mapContainerRef.current,
       style: {
         version: 8,
         glyphs: "https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",
@@ -471,7 +474,10 @@ export function IntelMap() {
     map.on("moveend", captureBounds);
     map.on("zoomend", captureBounds);
     return () => { map.remove(); mapRef.current = null; };
-  }, []);
+  } catch (err) {
+    setMapError(err instanceof Error ? err.message : "فشل تحميل الخريطة");
+  }
+}, []);
 
   // Basemap layer visibility (satellite | dark | light)
   useEffect(() => {
@@ -698,9 +704,21 @@ export function IntelMap() {
 
       {view === "map" ? (
         <div ref={wrapRef} className="relative flex-1 min-h-0">
-          {connectorD && (
+          {mapError && (
+            <div className="flex flex-col items-center justify-center h-full p-6 rounded-lg border border-destructive/20 bg-destructive/5 text-center">
+              <p className="text-destructive font-semibold">{t("map_errorTitle")}</p>
+              <p className="text-sm text-muted-foreground">{mapError}</p>
+              <button
+                onClick={() => setMapError(null)}
+                className="mt-4 px-4 py-2 rounded border bg-primary text-primary-foreground hover:bg-primary/90 text-sm"
+              >
+                {t("retry")}
+              </button>
+            </div>
+          )}
+          {!mapError && (
             <svg className="pointer-events-none absolute inset-0 z-10 h-full w-full" aria-hidden="true">
-              <path d={connectorD} fill="none" stroke="#c8a96b" strokeWidth="2" strokeDasharray="6 4" opacity="0.9" />
+              <path d={connectorD ?? ""} fill="none" stroke="#c8a96b" strokeWidth="2" strokeDasharray="6 4" opacity="0.9" />
             </svg>
           )}
           {/* Inline positioning: maplibre.css sets .maplibregl-map{position:relative},
