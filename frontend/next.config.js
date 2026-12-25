@@ -28,6 +28,10 @@ const nextConfig = {
         source: "/api/:path*",
         destination: `${apiInternalUrl}/api/:path*`,
       },
+      {
+        source: "/ws/:path*",
+        destination: `${apiInternalUrl}/ws/:path*`,
+      },
     ];
   },
 };
