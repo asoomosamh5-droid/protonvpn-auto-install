@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { IntelMap } from "@/components/feed/intel-map";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
 import {
@@ -324,15 +325,16 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    if (error === "auth-required") router.replace("/login");
+  }, [error, router]);
+
   if (loading) return (
     <div className="mx-auto max-w-6xl py-12">
       <LoadingState rows={6} />
     </div>
   );
   if (error === "auth-required") {
-    useEffect(() => {
-      router.replace("/login");
-    }, []);
     return null;
   }
   if (error) return <ErrorState onRetry={() => void queryClient.invalidateQueries()} />;
@@ -402,7 +404,9 @@ export default function DashboardPage() {
 
         {/* CENTER — Dominant Intelligence Map */}
         <main className="min-w-0 flex-1">
-          <IntelMap />
+          <ErrorBoundary fallback={<div className="p-4 text-center text-destructive">تعذر تحميل الخريطة</div>}>
+            <IntelMap />
+          </ErrorBoundary>
         </main>
 
         {/* RIGHT — Compact Operational Status */}
