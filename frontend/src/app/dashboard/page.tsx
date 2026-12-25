@@ -324,15 +324,16 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    if (error === "auth-required") router.replace("/login");
+  }, [error, router]);
+
   if (loading) return (
     <div className="mx-auto max-w-6xl py-12">
       <LoadingState rows={6} />
     </div>
   );
   if (error === "auth-required") {
-    useEffect(() => {
-      router.replace("/login");
-    }, []);
     return null;
   }
   if (error) return <ErrorState onRetry={() => void queryClient.invalidateQueries()} />;
