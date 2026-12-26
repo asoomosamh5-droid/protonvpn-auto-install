@@ -210,6 +210,64 @@
     background-clip: text;
     color: transparent;
   }
+  /* Batch 8: unified modern surfaces used across pages/cards */
+  .surface-card {
+    border-radius: 1rem;
+    border: 1px solid hsl(var(--border) / 0.7);
+    background: hsl(var(--card) / 0.82);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.22), 0 18px 44px -26px rgb(0 0 0 / 0.6);
+    backdrop-filter: blur(14px) saturate(130%);
+  }
+  .page-shell {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 110rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 999px;
+    border: 1px solid hsl(var(--primary) / 0.3);
+    background: hsl(var(--primary) / 0.1);
+    padding: 0.25rem 0.625rem;
+    font-size: 11px;
+    font-weight: 600;
+    color: hsl(var(--primary));
+  }
+  .meta-text {
+    font-size: 11px;
+    line-height: 1.5;
+    color: hsl(var(--muted-foreground));
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  /* MapLibre chrome polish */
+  .maplibregl-ctrl-group {
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  }
+  /* Keep map controls clear of the mobile bottom navigation */
+  @media (max-width: 767px) {
+    .maplibregl-ctrl-bottom-right,
+    .maplibregl-ctrl-bottom-left {
+      bottom: 4.75rem;
+    }
+    .maplibregl-ctrl-attrib {
+      margin-bottom: 3.5rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ticker-track,
+    .animate-fade-up {
+      animation: none !important;
+    }
+  }
   /* Subtle lift on hover for interactive cards */
   .lift-hover {
     transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.2s ease;

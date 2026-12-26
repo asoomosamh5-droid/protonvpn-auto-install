@@ -5,7 +5,10 @@ inserted when absent, and config/url/language/interval reconciled
 to the defaults below when present (is_active is never touched, so
 an operator-disabled source stays disabled).
 
-Social sources are seeded DISABLED (is_active=False) as templates:
+Keyless public social readers (telegram_web / youtube_rss) are
+managed ACTIVE sources like RSS — no credential exists to add.
+
+Credentialed social sources are seeded DISABLED (is_active=False) as templates:
 every social connector requires an operator API credential from
 environment variables (X_BEARER_TOKEN, REDDIT_CLIENT_ID/SECRET,
 TELEGRAM_BOT_TOKEN, YOUTUBE_API_KEY). Add the key in the deployment
@@ -39,6 +42,36 @@ def _rss(name: str, url: str, language: str, interval: int = 900, limit: int = 2
         "is_active": True,
         "collect_interval_seconds": interval,
         "config": {"url": url, "limit": limit, "language": language},
+    }
+
+
+def _telegram_web(name: str, channel: str, language: str = "ar", interval: int = 900):
+    """Keyless public Telegram channel (t.me/s preview page)."""
+    return {
+        "name": name,
+        "type": "telegram_web",
+        "url": f"https://t.me/s/{channel}",
+        "language": language,
+        "is_active": True,
+        "collect_interval_seconds": interval,
+        "config": {"channel": channel, "language": language, "limit": 25},
+    }
+
+
+def _youtube_rss(name: str, channel_id: str, handle: str | None = None,
+                 language: str = "ar", interval: int = 1800):
+    """Keyless public YouTube channel RSS feed (videos.xml)."""
+    cfg = {"channel_id": channel_id, "language": language, "limit": 25}
+    if handle:
+        cfg["handle"] = handle
+    return {
+        "name": name,
+        "type": "youtube_rss",
+        "url": f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}",
+        "language": language,
+        "is_active": True,
+        "collect_interval_seconds": interval,
+        "config": cfg,
     }
 
 
@@ -180,6 +213,31 @@ DEFAULT_SOURCES = [
     _rss("Philippine Daily Inquirer", "https://newsinfo.inquirer.net/rss", "en"),
     _rss("Antara", "https://www.antaranews.com/feed", "id"),
     _rss("Kompas", "https://nasional.kompas.com/rss", "id"),
+    # ---------------- Social: public Telegram channels (no key) ----------------
+    # Verified live 2026-12-26: public preview pages with same-day posts.
+    _telegram_web("Al Arabiya on Telegram", "alarabiya"),
+    _telegram_web("Al Hadath on Telegram", "alhadath"),
+    _telegram_web("Asharq News on Telegram", "asharqnews"),
+    # ---------------- Social: public YouTube channels (no key) ----------------
+    # Channel ids verified against each feed's published title 2026-12-26.
+    _youtube_rss("Al Jazeera Net on YouTube", "UC7nv41HpN5wqwjC2EQykymQ", "AJArabic"),
+    _youtube_rss("Al Jazeera on YouTube", "UCfiwzLy-8yKzIbsmZTzxDgw"),
+    _youtube_rss("Sky News Arabia on YouTube", "UCIJXOvggjKtCagMfxvcCzAA", "skynewsarabia"),
+    _youtube_rss("BBC News Arabic on YouTube", "UCelk6aHijZq-GJBBB9YpReA", "BBCNewsArabic"),
+    _youtube_rss("Al Jazeera English on YouTube", "UCNye-wNBqNL5ZzHSJj3l8Bg",
+                 "aljazeeraenglish", language="en"),
+    # Batch 10 additions — channel ids/feed titles verified 2026-12-26.
+    _youtube_rss("Al Arabiya TV on YouTube", "UCahpxixMCwoANAftn6IxkTg", "alarabiya"),
+    _youtube_rss("DW News on YouTube", "UCknLrEdhRCp1aegoMqRaCZg", "dwnews", language="en"),
+    _youtube_rss("France 24 on YouTube", "UCCCPCZNChQdGa9EkATeye4g", "France24", language="en"),
+    # Batch 11 additions — channel ids/feed titles verified 2026-12-26.
+    # (@AlMayadeen deliberately skipped: its feed title is
+    # "تنسيقية الميادين", not the official channel.)
+    _youtube_rss("Al Hadath on YouTube", "UCrj5BGAhtWxDfqbza9T9hqA", "alhadath"),
+    _youtube_rss("Asharq News on YouTube", "UCRJUVYt9gjg8MnlGacySUdg", "asharqnews"),
+    _youtube_rss("CNBC Arabia on YouTube", "UCMzjDiWXZgo3iwSxEn6by4A", "CNBCArabia"),
+    _youtube_rss("DW Arabic on YouTube", "UC30ditU5JI16o5NbFsHde_Q", "DWArabic"),
+    _youtube_rss("Al Jazeera Mubasher on YouTube", "UCCv1Pd24oPErw5S7zJWltnQ", "AlJazeeraMubasher"),
 ]
 
 SOCIAL_SOURCES = [
@@ -223,67 +281,57 @@ SOCIAL_SOURCES = [
 
 CAMERA_SOURCES = [
     {
-        "name": "UK Traffic Cameras",
-        "provider": "uk-traffic",
-        "base_url": "https://trafficengland.com",
-        "is_enabled": True,
-    },
-    {
-        "name": "US Traffic Cameras",
-        "provider": "us-traffic",
-        "base_url": "https://www.511.org",
+        # Hong Kong Transport Department open data: official public CCTV
+        # snapshot JPEGs, refreshed every 2 minutes (DATA.GOV.HK dataset
+        # "Traffic snapshot images"). Verified live JPEGs 2026-12-26.
+        # Coordinates below are the official per-camera lat/lng from the
+        # TD locations XML (Traffic_Camera_Locations_En.xml), fetched
+        # and matched by camera key on 2026-12-26 — nothing estimated.
+        "name": "Hong Kong Traffic Cameras (TD)",
+        "provider": "hk-td",
+        "base_url": "https://tdcctv.data.one.gov.hk",
         "is_enabled": True,
     },
 ]
 
+def _hk_cam(key: str, road: str, region: str,
+            latitude: float | None = None, longitude: float | None = None) -> dict:
+    return {
+        "source_name": "Hong Kong Traffic Cameras (TD)",
+        "provider_camera_id": f"hk-{key.lower()}",
+        "name": f"{road} [{key}]",
+        "source_url": f"https://tdcctv.data.one.gov.hk/{key}.JPG",
+        "content_type": "snapshot",
+        "camera_type": "traffic",
+        "location_name": f"{road}, Hong Kong",
+        "country_code": "HK",
+        "region": region,
+        "latitude": latitude,
+        "longitude": longitude,
+    }
+
+
 CAMERAS = [
-    # UK Traffic Cameras (source index 0)
-    {
-        "source_name": "UK Traffic Cameras",
-        "provider_camera_id": "uk-m25-j10",
-        "name": "M25 Junction 10 (Surrey)",
-        "source_url": "https://trafficengland.com/camera/m25-j10-snapshot.jpg",
-        "content_type": "snapshot",
-        "camera_type": "traffic",
-        "location_name": "M25 J10, Surrey, England",
-        "country_code": "GB",
-        "region": "South East",
-    },
-    {
-        "source_name": "UK Traffic Cameras",
-        "provider_camera_id": "uk-m6-j8",
-        "name": "M6 Junction 8 (Birmingham)",
-        "source_url": "https://trafficengland.com/camera/m6-j8-snapshot.jpg",
-        "content_type": "snapshot",
-        "camera_type": "traffic",
-        "location_name": "M6 J8, Birmingham, England",
-        "country_code": "GB",
-        "region": "West Midlands",
-    },
-    # US Traffic Cameras (source index 1)
-    {
-        "source_name": "US Traffic Cameras",
-        "provider_camera_id": "us-101-sf",
-        "name": "US-101 San Francisco",
-        "source_url": "https://www.511.org/camera/us-101-sf-snapshot.jpg",
-        "content_type": "snapshot",
-        "camera_type": "traffic",
-        "location_name": "US-101, San Francisco, CA",
-        "country_code": "US",
-        "region": "California",
-    },
-    {
-        "source_name": "US Traffic Cameras",
-        "provider_camera_id": "us-405-la",
-        "name": "I-405 Los Angeles",
-        "source_url": "https://www.511.org/camera/i-405-la-snapshot.jpg",
-        "content_type": "snapshot",
-        "camera_type": "traffic",
-        "location_name": "I-405, Los Angeles, CA",
-        "country_code": "US",
-        "region": "California",
-    },
+    _hk_cam("SM936F", "Cheung Pei Shan Road", "Tsuen Wan", 22.376537, 114.123052),
+    _hk_cam("TC101F", "Cheung Tsing Bridge", "Kwai Tsing", 22.34896, 114.11235),
+    _hk_cam("TW109F", "Castle Peak Road near Wo Yi Hop Road", "Kwai Tsing", 22.364891, 114.135378),
+    _hk_cam("TW102F", "Kwai Chung Road near Container Terminal", "Kwai Tsing", 22.340916, 114.132378),
+    _hk_cam("TW108F", "Kwai Chung Road near Kwai Hing MTR Station", "Kwai Tsing", 22.360808, 114.131563),
+    _hk_cam("TW105F", "Kwai Tsing Road near Tsing Yi Bridge", "Kwai Tsing", 22.355243, 114.123128),
+    _hk_cam("TW116F", "Texaco Road Flyover near Sha Tsui Road", "Kwai Tsing", 22.366982, 114.121658),
+    _hk_cam("TW121F", "Tsing Kwai Highway/Cheung Tsing Tunnel", "Kwai Tsing", 22.34794, 114.1107),
+    _hk_cam("H429F", "Aberdeen Praya Road near Fish Market", "Southern", 22.24845, 114.1505),
+    _hk_cam("ST715F", "Sha Lek Highway near Prince Wales Hospital", "Sha Tin", 22.3776, 114.200431),
+    _hk_cam("TC104F", "Tsing Kwai Highway Near Container Port 4", "Sham Shui Po", 22.338512, 114.132134),
 ]
+
+# Starter fixtures from earlier batches pointed at invented snapshot
+# URLs (trafficengland.com / 511.org paths that never existed, HTTP
+# 404). On every seed run these four rows are disabled and their URL
+# cleared so the cameras page stops rendering broken images. Rows an
+# operator created themselves (different ids) are never touched.
+LEGACY_DEAD_CAMERA_IDS = ("uk-m25-j10", "uk-m6-j8", "us-101-sf", "us-405-la")
+
 
 _RECONCILED_FIELDS = ("url", "language", "config", "collect_interval_seconds")
 
@@ -327,12 +375,43 @@ async def _seed_cameras(session) -> tuple[int, int]:
                 location_name=cam["location_name"],
                 country_code=cam["country_code"],
                 region=cam["region"],
+                latitude=cam.get("latitude"),
+                longitude=cam.get("longitude"),
                 is_enabled=True,
             ))
             created += 1
             print(f"seed_cameras: created camera name={cam['name']} source={cam['source_name']}")
         else:
-            print(f"seed_cameras: camera exists id={existing.id} name={cam['name']}")
+            # Reconcile the snapshot URL of seeded starter cameras so a
+            # corrected endpoint reaches existing databases (operator
+            # edits to other fields are left alone).
+            changed = existing.source_url != cam["source_url"]
+            if changed:
+                existing.source_url = cam["source_url"]
+            if cam.get("latitude") is not None and (
+                existing.latitude != cam["latitude"]
+                or existing.longitude != cam.get("longitude")
+            ):
+                existing.latitude = cam["latitude"]
+                existing.longitude = cam.get("longitude")
+                changed = True
+            if changed:
+                updated += 1
+                print(f"seed_cameras: reconciled camera id={existing.id} name={cam['name']}")
+            else:
+                print(f"seed_cameras: camera exists id={existing.id} name={cam['name']}")
+
+    # Disable the retired fabricated starter fixtures (see
+    # LEGACY_DEAD_CAMERA_IDS): clear their dead URL and turn them off.
+    for dead_id in LEGACY_DEAD_CAMERA_IDS:
+        row = (await session.execute(
+            select(Camera).where(Camera.provider_camera_id == dead_id)
+        )).scalar_one_or_none()
+        if row is not None and (row.source_url is not None or row.is_enabled):
+            row.source_url = None
+            row.is_enabled = False
+            updated += 1
+            print(f"seed_cameras: retired dead starter camera id={row.id} provider_camera_id={dead_id}")
     return created, updated
 
 

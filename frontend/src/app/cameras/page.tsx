@@ -7,6 +7,7 @@ import { Play, Plus, Power, Trash2, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   api,
   type CameraItem,
@@ -87,13 +88,32 @@ export default function CamerasPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold tracking-tight">{t("nav_cameras")}</h1>
-        <div className="flex items-center gap-2">
-          <Button size="sm" onClick={() => setOpenSource((v) => !v)}><Plus className="me-1 h-3.5 w-3.5" />{t("cam_addSource")}</Button>
-          <Button size="sm" disabled={srcItems.length === 0} onClick={() => setOpenCamera((v) => !v)}><Video className="me-1 h-3.5 w-3.5" />{t("cam_addCamera")}</Button>
+      <PageHeader
+        icon={Video}
+        title={t("nav_cameras")}
+        subtitle={t("page_cameras_subtitle")}
+        actions={(
+          <>
+            <Button size="sm" onClick={() => setOpenSource((v) => !v)}><Plus className="me-1 h-3.5 w-3.5" />{t("cam_addSource")}</Button>
+            <Button size="sm" disabled={srcItems.length === 0} onClick={() => setOpenCamera((v) => !v)}><Video className="me-1 h-3.5 w-3.5" />{t("cam_addCamera")}</Button>
+          </>
+        )}
+      />
+
+      {(camItems.length > 0 || srcItems.length > 0) && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            { label: t("nav_cameras"), value: camItems.length },
+            { label: t("src_stateActive"), value: camItems.filter((c) => c.is_enabled).length },
+            { label: t("nav_sources"), value: srcItems.length },
+          ].map((stat) => (
+            <Card key={stat.label} className="surface-card p-4">
+              <p className="text-xs text-muted-foreground">{stat.label}</p>
+              <p className="num mt-1 font-mono text-2xl font-bold">{stat.value}</p>
+            </Card>
+          ))}
         </div>
-      </div>
+      )}
 
       {notice && (
         <Card className={cn("p-3 text-sm", notice.ok ? "border-emerald-500/50 text-emerald-400" : "border-destructive/60 text-destructive")}>
@@ -103,7 +123,7 @@ export default function CamerasPage() {
 
       {/* Add camera source */}
       {openSource && (
-        <Card className="p-4 space-y-3">
+        <Card className="surface-card p-4 space-y-3">
           <h3 className="text-sm font-semibold">{t("cam_addSource")}</h3>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1">
@@ -132,7 +152,7 @@ export default function CamerasPage() {
 
       {/* Add camera */}
       {openCamera && (
-        <Card className="p-4 space-y-3">
+        <Card className="surface-card p-4 space-y-3">
           <h3 className="text-sm font-semibold">{t("cam_addCamera")}</h3>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1">
@@ -191,10 +211,10 @@ export default function CamerasPage() {
       )}
 
       {/* List */}
-      <Card>
+      <Card className="surface-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-muted">
+          <table className="w-full text-start text-sm">
+            <thead className="bg-primary/5 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="p-3">#{t("id")}</th>
                 <th className="p-3">{t("name")}</th>
@@ -216,10 +236,10 @@ export default function CamerasPage() {
                 </tr>
               )}
               {camItems.map((c) => (
-                <tr key={c.id} className="border-b group">
+                <tr key={c.id} className="group border-b transition-colors last:border-b-0 hover:bg-accent/40">
                   <td className="p-3 font-mono">{c.id}</td>
                   <td className="p-3" dir="auto">{c.name}</td>
-                  <td className="p-3 text-[11px] text-muted-foreground" dir="ltr">{c.source_id}</td>
+                  <td className="p-3 text-[11px] text-muted-foreground" dir="auto">{srcItems.find((x) => x.id === c.source_id)?.name ?? c.source_id}</td>
                   <td className="p-3 text-[11px] text-muted-foreground">{c.content_type}</td>
                   <td className="p-3">
                     <Badge variant={c.is_enabled ? "default" : "outline"}>
@@ -228,7 +248,7 @@ export default function CamerasPage() {
                   </td>
                   <td className="p-3">
                     {c.source_url ? (
-                      <img src={c.source_url} alt="" className="h-12 w-16 rounded object-cover border" loading="lazy" />
+                      <img src={c.source_url} alt="" className="h-12 w-16 rounded-lg object-cover border" loading="lazy" referrerPolicy="no-referrer" />
                     ) : (
                       <div className="h-12 w-16 rounded bg-muted flex items-center justify-center text-[10px] text-muted-foreground">{t("noPreview")}</div>
                     )}

@@ -94,6 +94,11 @@ export function BreakingTicker() {
           {doubled.map((a, i) => {
             const translated = translations.get(a.id);
             const isTranslating = translating.has(a.id);
+            // Batch 9: stored Arabic title leads in Arabic UI; the
+            // manual on-demand translation still wins when present.
+            const storedTitle = lang === "ar" ? a.title_ar : null;
+            const mainTitle = translated || storedTitle || a.title;
+            const showOriginal = mainTitle !== a.title;
             return (
               <div key={`${a.id}-${i}`} className="flex items-center gap-2">
                 <Link
@@ -101,14 +106,15 @@ export function BreakingTicker() {
                   className="inline-flex items-center gap-2 text-xs font-medium hover:text-primary"
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
-                  <span dir="auto" className="max-w-md truncate">{a.title}</span>
+                  <span dir="auto" className="max-w-md truncate" title={showOriginal ? a.title : undefined}>{mainTitle}</span>
                 </Link>
-                {translated && (
-                  <span dir="auto" className="max-w-md truncate text-[10px] text-muted-foreground italic">
-                    {t("tr_translated")}: {translated}
+                {showOriginal && (
+                  <span dir="auto" className="max-w-md truncate text-[10px] text-muted-foreground italic" title={a.title}>
+                    {a.title}
+                    {translated ? ` · ${t("tr_translated")}` : ""}
                   </span>
                 )}
-                {!translated && a.language && a.language !== targetLang && (
+                {!translated && !storedTitle && a.language && a.language !== targetLang && (
                   <button
                     type="button"
                     onClick={() => void handleTranslate(a.id, a.language)}

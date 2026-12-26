@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchX, ShieldAlert } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useI18n } from "@/lib/i18n";
@@ -26,7 +28,8 @@ export function LoadingState({ rows = 5 }: { rows?: number }) {
 export function ErrorState({ onRetry }: { onRetry?: () => void }) {
   const { t } = useI18n();
   return (
-    <Card className="p-8 text-center space-y-3">
+    <Card className="surface-card p-8 text-center space-y-3">
+      <ShieldAlert className="mx-auto h-8 w-8 text-destructive/70" aria-hidden="true" />
       <p className="text-destructive font-semibold">{t("errorTitle")}</p>
       <p className="text-sm text-muted-foreground">{t("loading")}</p>
       {onRetry && (
@@ -41,7 +44,8 @@ export function ErrorState({ onRetry }: { onRetry?: () => void }) {
 export function EmptyState({ message }: { message?: string }) {
   const { t } = useI18n();
   return (
-    <Card className="p-8 text-center text-muted-foreground">
+    <Card className="surface-card border-dashed p-8 text-center text-muted-foreground">
+      <SearchX className="mx-auto mb-2 h-8 w-8 text-primary/40" aria-hidden="true" />
       {message ?? t("empty")}
     </Card>
   );

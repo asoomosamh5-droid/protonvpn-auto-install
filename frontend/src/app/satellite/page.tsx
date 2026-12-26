@@ -1,6 +1,9 @@
 "use client";
 
+import { Satellite } from "lucide-react";
+
 import { LoadingState } from "@/components/feed/states";
+import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { api, type SatelliteSceneItem } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -20,15 +23,20 @@ export default function SatellitePage() {
   }, []);
 
   if (loading) return <LoadingState rows={5} />;
-  if (error) return <p className="text-destructive">{error}</p>;
+  if (error) return (
+    <div className="page-shell">
+      <PageHeader icon={Satellite} title={t("nav_satellite")} subtitle={t("tagline")} />
+      <p className="surface-card border-destructive/50 p-4 text-sm text-destructive" role="alert">{error}</p>
+    </div>
+  );
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">{t("nav_satellite")}</h1>
-      <Card>
+    <div className="page-shell">
+      <PageHeader icon={Satellite} title={t("nav_satellite")} subtitle={t("tagline")} />
+      <Card className="surface-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="bg-muted">
+          <table className="w-full text-start">
+            <thead className="bg-primary/5 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="p-3">ID</th>
                 <th className="p-3">{t("sat_provider")}</th>
@@ -40,7 +48,7 @@ export default function SatellitePage() {
             </thead>
             <tbody>
               {scenes.map((s) => (
-                <tr key={s.id} className="border-b">
+                <tr key={s.id} className="border-b transition-colors last:border-b-0 hover:bg-accent/40">
                   <td className="p-3">{s.id}</td>
                   <td className="p-3">{s.provider_id ?? "-"}</td>
                   <td className="p-3">{s.satellite_name ?? "-"}</td>

@@ -19,6 +19,16 @@ const inputCls =
 const labelCls = "text-xs font-medium text-muted-foreground";
 const PLATFORMS = ["x", "reddit", "youtube", "telegram", "meta", "tiktok"];
 
+/* Batch 8: recognizable platform identity in every post card. */
+const PLATFORM_META: Record<string, { label: string; cls: string; dot: string }> = {
+  x: { label: "X", cls: "border-foreground/30 bg-foreground/10 text-foreground", dot: "bg-foreground" },
+  telegram: { label: "Telegram", cls: "border-sky-400/40 bg-sky-400/10 text-sky-400", dot: "bg-sky-400" },
+  youtube: { label: "YouTube", cls: "border-red-400/40 bg-red-400/10 text-red-400", dot: "bg-red-400" },
+  reddit: { label: "Reddit", cls: "border-orange-400/40 bg-orange-400/10 text-orange-400", dot: "bg-orange-400" },
+  meta: { label: "Meta", cls: "border-blue-400/40 bg-blue-400/10 text-blue-400", dot: "bg-blue-400" },
+  tiktok: { label: "TikTok", cls: "border-pink-400/40 bg-pink-400/10 text-pink-400", dot: "bg-pink-400" },
+};
+
 function engagementText(post: SocialPost, lang: "ar" | "en"): string {
   const e = post.engagement || {};
   const parts: string[] = [];
@@ -38,17 +48,18 @@ export function SocialPostCard({ post, onSelect }: { post: SocialPost; onSelect:
   const { t, lang } = useI18n();
   const eng = engagementText(post, lang);
   const thumb = post.platform === "youtube" ? post.media_urls?.[0] : undefined;
+  const pm = PLATFORM_META[post.platform] ?? { label: post.platform, cls: "", dot: "bg-muted-foreground" };
   return (
-    <Card className="p-4 space-y-2">
+    <Card className="surface-card lift-hover p-4 space-y-2">
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <Badge>{post.platform}</Badge>
+        <Badge variant="outline" className={cn("gap-1.5", pm.cls)}><span className={cn("h-1.5 w-1.5 rounded-full", pm.dot)} aria-hidden="true" />{pm.label}</Badge>
         <span className="font-semibold" dir="auto">{post.account_name}</span>
         {post.language && <Badge variant="outline">{post.language.toUpperCase()}</Badge>}
         <span className="ms-auto text-muted-foreground">{formatDate(post.published_at, lang)}</span>
       </div>
       {thumb && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={thumb} alt="" className="max-h-56 w-full rounded-md object-cover" loading="lazy" />
+        <img src={thumb} alt="" className="max-h-56 w-full rounded-xl object-cover" loading="lazy" />
       )}
       <p className="text-sm whitespace-pre-wrap line-clamp-4" dir="auto">{post.post_text}</p>
       {!!post.hashtags?.length && (
@@ -62,7 +73,7 @@ export function SocialPostCard({ post, onSelect }: { post: SocialPost; onSelect:
         <div className="flex flex-wrap gap-2">
           {post.media_urls.slice(0, 4).map((u) => (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={u} src={u} alt="" className="h-20 w-28 rounded-md object-cover" loading="lazy" />
+            <img key={u} src={u} alt="" className="h-20 w-28 rounded-xl object-cover" loading="lazy" />
           ))}
         </div>
       )}
@@ -162,7 +173,7 @@ export function SocialFeed() {
             { label: t("soc_24h"), value: stats.data.collected_24h },
             { label: t("soc_accounts"), value: stats.data.distinct_accounts },
           ].map((s) => (
-            <Card key={s.label} className="p-4">
+            <Card key={s.label} className="surface-card p-4">
               <p className="text-xs text-muted-foreground">{s.label}</p>
               <p className="text-2xl font-bold">{num(s.value)}</p>
             </Card>
@@ -190,7 +201,7 @@ export function SocialFeed() {
         </div>
       </Card>
 
-      <Card className="p-4">
+      <Card className="surface-card p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1 sm:col-span-2 lg:col-span-4">
             <label className={labelCls} htmlFor="soc-search">{t("soc_searchPh")}</label>

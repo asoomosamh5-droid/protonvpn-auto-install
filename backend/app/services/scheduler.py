@@ -10,6 +10,7 @@ to a silently frozen pipeline, and the failure is logged loudly.
 """
 
 import asyncio
+import time
 import uuid
 
 from app.core.config import settings
@@ -19,6 +20,7 @@ from app.services.monitoring import run_due_rules
 
 logger = get_logger(__name__)
 _task: asyncio.Task | None = None
+_last_retention_mono: float = 0.0
 
 _LEADER_LOCK_KEY = "scheduler:leader"
 _RELEASE_SCRIPT = (
@@ -64,6 +66,7 @@ async def _release_leader_lock(token: str) -> None:
 
 async def _loop() -> None:
     interval = max(int(settings.collect_interval_seconds), 30)
+    global _last_retention_mono
     while True:
         lock_token = await _acquire_leader_lock(interval + 300)
         if lock_token is None:
@@ -118,6 +121,20 @@ async def _loop() -> None:
                 raise
             except Exception as exc:
                 logger.warning("scheduled geo normalization failed: %s", exc)
+            try:
+                # Batch 10: daily free-tier storage guardrail (bounded
+                # batches; bookmarked articles are exempt inside).
+                if time.monotonic() - _last_retention_mono >= 86400:
+                    _last_retention_mono = time.monotonic()
+                    from app.services.retention import run_retention_sweep
+
+                    retention_stats = await run_retention_sweep()
+                    if retention_stats.get("articles") or retention_stats.get("social_posts"):
+                        logger.info("retention sweep: %s", retention_stats)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("retention sweep failed: %s", exc)
             try:
                 from app.services.alerts import process_pending_alerts
 

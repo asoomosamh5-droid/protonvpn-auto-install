@@ -226,7 +226,7 @@ export function NewsFeed({
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
+      <Card className="surface-card p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1 sm:col-span-2 lg:col-span-4">
             <label className={labelCls} htmlFor="news-search">{t("searchPlaceholder")}</label>
@@ -385,7 +385,7 @@ export function NewsFeed({
                 key={`${chip.label}-${i}`}
                 type="button"
                 onClick={chip.clear}
-                className="inline-flex items-center gap-1 rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs hover:bg-primary/25"
+                className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/25"
               >
                 <span dir="auto">{chip.label}</span>
                 <X className="h-3 w-3" />
@@ -404,7 +404,7 @@ export function NewsFeed({
       ) : (
         <>
           {view === "grid" ? (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {items.map((a) => (
                 <NewsCard key={a.id} article={a} layout="grid" />
               ))}
@@ -418,7 +418,7 @@ export function NewsFeed({
           )}
           <div ref={sentinelRef} aria-hidden="true" />
           <div className="flex flex-col items-center gap-2 pt-4 text-center">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground" aria-live="polite">
               {t("news_showing")} {formatNumber(items.length, lang)} {t("news_of")} {formatNumber(totalResults, lang)}
             </p>
             {news.hasNextPage ? (

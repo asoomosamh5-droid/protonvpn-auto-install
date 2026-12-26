@@ -18,6 +18,10 @@ const apiInternalUrl = normalizeApiUrl(
 );
 
 const nextConfig = {
+  // Standalone output: the production image ships a minimal server.js
+  // instead of the full node_modules — materially lower RAM and faster
+  // cold start on Render's 512MB free frontend service.
+  output: "standalone",
   reactStrictMode: true,
   eslint: {
     ignoreDuringBuilds: true,

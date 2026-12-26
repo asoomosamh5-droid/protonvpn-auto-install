@@ -3,9 +3,10 @@
 # وخطط الخدمات بالقيم الحالية الصالحة (free / 0.5c-512mb / 256mb ...).
 # تجربة مجانية: كل الخطط free الآن (بلا بطاقة دفع).
 # تحذير: Postgres المجاني يُحذف نهائياً بعد 30 يوماً، وخدمات الويب المجانية
-# تنام عند الخمول. قبل أي استخدام حقيقي: بدّل الخطط إلى المدفوعة الصغرى
-# (web: 0.5c-512mb، redis: 256mb، postgres: 0.1c-256mb) وخذ نسخة احتياطية
-# (scripts/pg-backup.sh) قبل انتهاء المهلة.
+# تنام عند الخمول. هذا الملف مُضبوط للخطة المجانية (pool صغير، ترجمة
+# تلقائية مطفأة افتراضياً، واجهة standalone). للبقاء الدائم بلا حذف:
+# ضع DATABASE_URL من Neon المجاني في لوحة Render (انظر
+# docs/FREE_TIER_AR.md). بدونها تُعاد البذور تلقائياً بعد أي حذف.
 
 services:
   # ---------------------------------------------------------------- Redis (Key Value, managed)
@@ -120,15 +121,40 @@ services:
       # first collection runs immediately after boot).
       - key: ENABLE_SCHEDULER
         value: "true"
-      # Batch 5: auto-translate collected news into Arabic when an AI
-      # provider is configured (OPENAI_API_KEY, or a reachable Ollama
-      # endpoint via OLLAMA_ENABLED/OLLAMA_BASE_URL).
+      # Batch 5/7: automatic translation into Arabic. OFF on the free
+      # tier (no provider fits 512MB RAM; Ollama included): with no key
+      # configured the sweep and ingest enqueue are hard-disabled and
+      # cost nothing. Set OPENAI_API_KEY + AUTO_TRANSLATE_ENABLED=true
+      # to turn it on later; jobs stay capped (batch 5, concurrency 1).
       - key: AUTO_TRANSLATE_ENABLED
-        value: "true"
+        value: "false"
+      - key: AUTO_TRANSLATE_SWEEP_LIMIT
+        value: "15"
       - key: AUTO_TRANSLATE_TARGET_LANGUAGE
         value: "ar"
       - key: COLLECT_INTERVAL_SECONDS
         value: "120"
+      # Free-tier DB pool: 3+5 connections max (512MB web service +
+      # constrained free Postgres). Raise only on larger plans.
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: DB_POOL_TIMEOUT
+        value: "10"
+      # Free-tier storage guardrail: purge un-bookmarked articles/social
+      # posts older than 90 days, once daily in bounded batches.
+      # Set RETENTION_MAX_AGE_DAYS=0 to disable.
+      - key: RETENTION_MAX_AGE_DAYS
+        value: "90"
+      # Optional external Postgres (RECOMMENDED for longevity: Render's
+      # free Postgres is DELETED after 30 days). Paste a Neon pooled
+      # connection string (host contains "-pooler") in the Dashboard;
+      # when set it overrides the POSTGRES_* values above entirely.
+      # The app enables TLS + disables prepared statements automatically
+      # for pooler endpoints. Never commit a real value here.
+      - key: DATABASE_URL
+        sync: false
       # External provider keys (leave empty / sync: false for secrets)
       - key: NEWSAPI_KEY
         sync: false

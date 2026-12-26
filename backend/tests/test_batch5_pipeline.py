@@ -65,7 +65,7 @@ def test_gazetteer_short_name_boundaries():
 
 def test_seed_sources_integrity():
     text = (BACKEND / "seed_sources.py").read_text(encoding="utf-8")
-    entries = re.findall(r'_rss\(\s*"([^"]+)",\s*"([^"]+)",\s*"([a-z]+)"', text)
+    entries = re.findall(r'(?<![A-Za-z0-9_])_rss\(\s*"([^"]+)",\s*"([^"]+)",\s*"([a-z]+)"', text)
     assert len(entries) >= 100
     urls = [u for _, u, _ in entries]
     assert len(urls) == len(set(urls)), "duplicate feed urls in seed"

@@ -95,6 +95,7 @@ export function IntelMap() {
   // (wrong cluster leaves, bogus expansion-zoom easeTo) — verified in-browser.
   const pointsRef = useRef<MapPoint[]>([]);
   const popupBuilderRef = useRef<((p: MapPoint) => HTMLDivElement) | null>(null);
+  const deepLinkTriedRef = useRef<number>(0);
 
   const query = {
     date_from: dateFrom || undefined,
@@ -347,7 +348,48 @@ export function IntelMap() {
       setView("map");
       setSelected(found);
       mapRef.current?.flyTo({ center: [found.longitude, found.latitude], zoom: 6, essential: true });
+      return;
     }
+    // Batch 9 fallback: the article may sit outside the current map
+    // filters (unverified, another country...). Fetch it directly and
+    // fly to its stored coordinates instead of silently doing nothing.
+    if (deepLinkTriedRef.current === aid) return;
+    deepLinkTriedRef.current = aid;
+    let cancelled = false;
+    api.getNewsDetail(aid)
+      .then((detail) => {
+        if (cancelled) return;
+        const a = detail.article;
+        const lat = a.location?.latitude;
+        const lng = a.location?.longitude;
+        if (lat === null || lat === undefined || lng === null || lng === undefined) return;
+        const pt: MapPoint = {
+          id: a.id,
+          kind: "news",
+          title: (lang === "ar" && a.title_ar ? a.title_ar : a.title) ?? "",
+          url: a.url ?? null,
+          time: a.published_at ?? null,
+          latitude: lat,
+          longitude: lng,
+          precision: a.location?.precision ?? "provider",
+          coordinate_source: a.location?.coordinate_source ?? "article-geo",
+          verification_status: a.verification_status ?? "unverified",
+          approx: (a.location?.precision ?? "") !== "site",
+          country_id: a.country?.id ?? null,
+          source_id: a.source?.id ?? null,
+          source_name: a.source?.name ?? null,
+          language: a.language ?? null,
+          is_breaking: a.is_breaking,
+          city: a.location?.city ?? null,
+          place_name: a.location?.place_name ?? null,
+          description: a.summary ?? null,
+        };
+        setView("map");
+        setSelected(pt);
+        mapRef.current?.flyTo({ center: [lng, lat], zoom: 7, essential: true });
+      })
+      .catch(() => { /* article has no stored geo: deep link is a no-op */ });
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points.map((pt) => pt.id).join(",")]);
 

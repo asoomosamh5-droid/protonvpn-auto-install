@@ -32,6 +32,7 @@ export default function SystemHealthPage() {
   const sources = useQuery({ queryKey: ["sources"], queryFn: api.getSources });
   const stats = useQuery({ queryKey: ["stats"], queryFn: api.getStats });
   const aiStatus = useQuery({ queryKey: ["ai-status"], queryFn: () => api.getAiStatus(false), retry: false });
+  const storage = useQuery({ queryKey: ["storage"], queryFn: () => api.getStorage(), retry: false });
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -56,7 +57,7 @@ export default function SystemHealthPage() {
           size="sm"
           variant="outline"
           onClick={() => {
-            void health.refetch(); void ready.refetch(); void sources.refetch(); void stats.refetch(); void aiStatus.refetch();
+            void health.refetch(); void ready.refetch(); void sources.refetch(); void stats.refetch(); void aiStatus.refetch(); void storage.refetch();
           }}
         >
           <RefreshCw className="h-4 w-4 me-1" />
@@ -127,6 +128,23 @@ export default function SystemHealthPage() {
               </p>
             </Card>
           </div>
+
+          <Card className="p-4 space-y-3">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <Database className="h-4 w-4 text-primary" /> {t("storage_title")}
+            </h2>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+              <p>{t("storage_articles")}: <b>{storage.data ? storage.data.articles.toLocaleString() : "—"}</b></p>
+              <p>{t("storage_social")}: <b>{storage.data ? storage.data.social_posts.toLocaleString() : "—"}</b></p>
+              <p>{t("storage_media")}: <b>{storage.data ? storage.data.media_assets.toLocaleString() : "—"}</b></p>
+              <p>{t("storage_bookmarks")}: <b>{storage.data ? storage.data.bookmarks.toLocaleString() : "—"}</b></p>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {storage.data?.retention_enabled
+                ? `${t("storage_retention")}: ${storage.data.retention_max_age_days} ${t("storage_days")} · ${t("storage_cutoff")}: ${storage.data.retention_cutoff ? formatDate(storage.data.retention_cutoff, lang) : "—"}`
+                : t("storage_retentionOff")}
+            </p>
+          </Card>
 
           <Card className="p-4 space-y-3">
             <div className="flex flex-wrap items-center gap-2">

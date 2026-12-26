@@ -106,14 +106,14 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
     <img
       src={article.thumbnail_url}
       alt=""
-      className={grid ? "h-36 w-full rounded-t-md object-cover" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-md object-cover"}
+      className={grid ? "h-36 w-full rounded-t-2xl object-cover" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-xl object-cover"}
       loading="lazy"
     />
   ) : (
     <div
       className={cn(
         "flex flex-col items-center justify-center gap-1 bg-muted text-muted-foreground",
-        grid ? "h-36 w-full rounded-t-md" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-md",
+        grid ? "h-36 w-full rounded-t-2xl" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-xl",
       )}
       aria-hidden="true"
     >
@@ -221,7 +221,7 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
   const body = (
     <>
       <Link href={`/news/${article.id}`} className="block">
-        <h3 className="font-semibold leading-snug group-hover:text-primary line-clamp-2" dir="auto">
+        <h3 className="text-[15px] font-bold leading-snug group-hover:text-primary line-clamp-2" dir="auto">
           {displayTitle}
         </h3>
         {usingArTranslation && (
@@ -265,7 +265,7 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
   );
 
   const threatAccent = article.threat_level ? THREAT_ACCENT[article.threat_level.toUpperCase()] : undefined;
-  const cardCls = cn("group transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg hover:shadow-black/30 border-s-4", !threatAccent && "border-s-transparent", threatAccent);
+  const cardCls = cn("group surface-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg hover:shadow-black/30 border-s-4", !threatAccent && "border-s-transparent", threatAccent);
 
   if (grid) {
     return (

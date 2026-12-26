@@ -2,29 +2,41 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   Bell,
   BellRing,
+  Bookmark,
   BrainCircuit,
+  ClipboardList,
   Crosshair,
   Database,
+  FileJson,
+  FileText,
+  Globe,
   Globe2,
+  History,
+  Images,
   LayoutDashboard,
   LogOut,
+  Map as MapIcon,
   MapPin,
   Moon,
+  Network,
   Newspaper,
   PanelLeft,
   Radio,
+  Satellite,
   Search,
   Settings,
   Share2,
   ShieldAlert,
   Sun,
+  Tv,
   Users,
   Video,
+  Workflow,
   Zap,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,16 +56,24 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
     key: "nav_g_command_center",
     items: [
       { href: "/dashboard", key: "nav_dashboard_map", icon: LayoutDashboard },
+      { href: "/map", key: "nav_map", icon: MapIcon },
       { href: "/news", key: "nav_news", icon: Newspaper },
+      { href: "/news?bookmarks=1", key: "nav_bookmarks", icon: Bookmark },
       { href: "/breaking", key: "nav_breaking", icon: Zap },
+      { href: "/search", key: "nav_search", icon: Search },
     ],
   },
   {
     key: "nav_g_monitoring",
     items: [
+      { href: "/yemen", key: "nav_yemen", icon: MapPin },
+      { href: "/middle-east", key: "nav_middleEast", icon: Globe2 },
+      { href: "/world", key: "nav_world", icon: Globe },
       { href: "/cameras", key: "nav_cameras", icon: Video },
       { href: "/social", key: "nav_social", icon: Share2 },
-      { href: "/yemen", key: "nav_yemen", icon: MapPin },
+      { href: "/media", key: "nav_media", icon: Images },
+      { href: "/satellite", key: "nav_satellite", icon: Satellite },
+      { href: "/live", key: "nav_live_tv", icon: Tv },
     ],
   },
   {
@@ -62,24 +82,35 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
       { href: "/ai", key: "nav_ai", icon: BrainCircuit },
       { href: "/threats", key: "nav_threats", icon: ShieldAlert },
       { href: "/alerts", key: "nav_alerts", icon: BellRing },
+      { href: "/notifications", key: "nav_notifications", icon: Bell },
+      { href: "/reports", key: "nav_reports", icon: FileText },
+      { href: "/correlations", key: "nav_correlations", icon: Workflow },
+      { href: "/entities", key: "nav_entities", icon: Network },
+      { href: "/timeline", key: "nav_timeline", icon: History },
     ],
   },
   {
     key: "nav_g_sources",
     items: [
       { href: "/sources", key: "nav_sources", icon: Database },
+      { href: "/json-sources", key: "nav_json_sources", icon: FileJson },
     ],
   },
   {
     key: "nav_g_system",
     items: [
       { href: "/system-health", key: "nav_health", icon: Activity },
-      { href: "/settings", key: "nav_settings", icon: Settings },
       { href: "/admin/users", key: "nav_users", icon: Users },
+      { href: "/admin/audit", key: "nav_audit", icon: ClipboardList },
+      { href: "/settings", key: "nav_settings", icon: Settings },
     ],
   },
 ];
 const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
+/* Mobile bottom bar: the five primary surfaces, always one tap away. */
+const MOBILE_PRIMARY: NavItem[] = ["/dashboard", "/news", "/map", "/social", "/cameras"]
+  .map((href) => NAV.find((n) => n.href === href))
+  .filter((n): n is NavItem => Boolean(n));
 
 const BARE_PREFIXES = ["/login", "/register", "/forgot", "/change-password"];
 const STORAGE_COLLAPSED = "abbad-sidebar-collapsed";
@@ -118,20 +149,38 @@ function GlobalSearch() {
   const { t } = useI18n();
   const router = useRouter();
   const [value, setValue] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Ctrl/Cmd+K focuses the global search from anywhere (Batch 8).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <form
-      className="relative hidden md:block w-56 lg:w-72"
+      className="relative hidden w-56 transition-all duration-200 focus-within:w-80 md:block lg:w-72"
       onSubmit={(e) => { e.preventDefault(); const q = value.trim(); if (q) router.push(`/news?q=${encodeURIComponent(q)}`); }}
       role="search"
     >
       <Search className="absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
       <input
+        ref={inputRef}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder={t("top_search")}
-        className="h-9 w-full rounded-md border border-input bg-background/60 ps-9 pe-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-9 w-full rounded-full border border-input bg-background/60 ps-9 pe-14 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={t("top_search")}
       />
+      <kbd className="pointer-events-none absolute end-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[9px] font-semibold text-muted-foreground lg:inline-block" dir="ltr">
+        {t("ui_searchShortcut")}
+      </kbd>
     </form>
   );
 }
@@ -317,7 +366,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       title={collapsed && vertical ? t(key) : undefined}
       aria-current={isActive(href) ? "page" : undefined}
       className={cn(
-        "group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition-all duration-200 hover:translate-x-1",
+        "group relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm whitespace-nowrap transition-colors duration-200",
         isActive(href)
           ? "bg-gradient-to-r from-primary/20 via-primary/10 to-transparent text-primary font-semibold shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.35)]"
           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -336,7 +385,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <span className="font-mono text-[9px] tabular-nums text-primary/60" dir="ltr">{String(num).padStart(2, "0")}</span>
       )}
       <span className={cn(
-        "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+        "flex h-7 w-7 shrink-0 items-center justify-center rounded-xl transition-colors",
         isActive(href) ? "bg-primary text-primary-foreground shadow-lg shadow-primary/35" : "bg-accent/50 group-hover:bg-accent/80 group-hover:text-foreground",
       )}>
         <Icon className="h-4 w-4" />
@@ -385,6 +434,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       .find((n) => { const base = n.href.split("?")[0]; return base === "/dashboard" ? (pathname === "/dashboard" || pathname === "/") : pathname === base || pathname.startsWith(base + "/"); });
     return match ? t(match.key) : t("appName");
   })();
+  const activeGroup = NAV_GROUPS.find((g) => g.items.some((i) => isActive(i.href)));
 
   return (
     <div className="flex min-h-screen">
@@ -416,6 +466,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div className="flex-1 overflow-y-auto p-2.5">{navList(true)}</div>
         <div className="p-2.5 border-t border-primary/15 space-y-2">
+          {!collapsed && (
+            <div className="rounded-xl border border-border/60 bg-accent/30 px-2.5 py-2">
+              <p className="text-[10px] font-bold text-primary">{t("ui_free_tier")}</p>
+              <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">{t("ui_free_tier_note")}</p>
+            </div>
+          )}
           {!collapsed && userLabel && (
             <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-accent/30 px-2.5 py-2" title={userLabel}>
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xs font-bold uppercase ring-1 ring-primary/30">{userLabel.slice(0, 1)}</span>
@@ -452,13 +508,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
               <span className="font-bold tracking-tight">{t("appName")}</span>
             </div>
-            <div className="hidden md:flex items-center gap-3 min-w-0">
-              <span className="font-mono text-xs font-bold text-primary" dir="ltr">///</span>
-              <h1 className="text-base font-bold tracking-tight truncate text-foreground">{pageTitle}</h1>
-              <span className="hidden lg:inline text-xs text-muted-foreground truncate">{t("tagline")}</span>
+            <div className="hidden md:flex min-w-0 flex-col justify-center">
+              <span className="truncate text-[10px] leading-tight text-muted-foreground">
+                {t("appName")}{activeGroup ? ` / ${t(activeGroup.key)}` : ""}
+              </span>
+              <h1 className="truncate text-base font-bold leading-tight tracking-tight text-foreground">{pageTitle}</h1>
             </div>
             <GlobalSearch />
             <div className="flex items-center gap-1">
+              <Link href="/search" className="inline-flex h-9 w-9 items-center justify-center rounded-xl hover:bg-accent transition-colors md:hidden" title={t("nav_search")} aria-label={t("nav_search")}>
+                <Search className="h-4 w-4" />
+              </Link>
               <SystemHealthDot />
               <LiveBadge />
               <ThemeToggle />
@@ -485,8 +545,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Button>
             </div>
           </div>
-          {/* Mobile nav */}
-          <div className="md:hidden px-3 pb-2 border-t border-primary/10">{navList(false)}</div>
           <BreakingTicker />
         </header>
         <main className={cn("flex-1 p-4 lg:p-6", (pathname === "/" || pathname === "/dashboard" || pathname === "/map") && "p-0")}>
@@ -499,8 +557,35 @@ export function AppShell({ children }: { children: ReactNode }) {
             {children}
           </motion.div>
         </main>
+        <div className="h-16 md:hidden" aria-hidden="true" />
+        {/* Mobile primary navigation (Batch 8) */}
+        <nav
+          className="fixed inset-x-0 bottom-0 z-50 border-t border-primary/25 bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+          aria-label={t("appName")}
+        >
+          <div className="grid grid-cols-5">
+            {MOBILE_PRIMARY.map(({ href, key, icon: Icon }) => {
+              const active = isActive(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative flex flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium transition-colors",
+                    active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {active && <span className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-primary" aria-hidden="true" />}
+                  <Icon className="h-5 w-5" />
+                  <span className="max-w-full truncate">{t(key)}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
         {pathname !== "/dashboard" && (
-          <footer className="border-t border-primary/10 px-4 py-3 text-xs text-muted-foreground text-center">
+          <footer className="border-t border-primary/10 px-4 py-3 text-center text-xs text-muted-foreground">
             {t("appName")} — {t("tagline")}
           </footer>
         )}

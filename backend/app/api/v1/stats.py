@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from app.api.deps import require_permission
 from app.core.database import AsyncSessionLocal
 from app.db.models import Category, CollectionJob, Country, NewsArticle, NewsSource
+from app.services.retention import storage_summary
 
 router = APIRouter(prefix="/stats", tags=["stats"],
                    dependencies=[Depends(require_permission("stats:read"))])
@@ -82,3 +83,15 @@ async def dashboard_stats():
             "error_message": j.error_message,
         } for j in recent_jobs],
     }
+
+
+@router.get("/storage")
+async def storage_stats():
+    """Free-tier storage snapshot + retention config (Batch 11).
+
+    Same stats:read gate as the dashboard endpoint (router-level).
+    Row counts are exact COUNT(*)s — cheap at free-tier scale and
+    they are the operator's early warning before Neon fills up.
+    """
+    async with AsyncSessionLocal() as session:
+        return await storage_summary(session)

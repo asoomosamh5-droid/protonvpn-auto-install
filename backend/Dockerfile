@@ -1,5 +1,10 @@
 FROM python:3.10-slim
 
+# Free-tier image hygiene: unbuffered logs, no .pyc writes, and gcc
+# (install-time only) is purged in the same layer below so cold pulls
+# and memory footprint stay small on the 512MB Render free service.
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -8,7 +13,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && apt-get purge -y gcc > /dev/null 2>&1 \
+    && apt-get autoremove -y > /dev/null 2>&1; true
 
 COPY app ./app
 COPY alembic ./alembic

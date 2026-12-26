@@ -21,6 +21,9 @@ import {
   Users,
   Lock,
   Terminal,
+  MapPin,
+  Share2,
+  Video,
 } from "lucide-react";
 import { api, ApiError, type DashboardStats, type NewsArticle } from "@/lib/api";
 import { useI18n, type DictKey } from "@/lib/i18n";
@@ -354,15 +357,32 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen space-y-0">
       {/* Top Command Strip */}
-      <header className="sticky top-0 z-40 border-b border-border/40 bg-background/80 backdrop-blur-md px-4 py-2.5">
+      <header className="relative overflow-hidden border-b border-primary/25 bg-[radial-gradient(ellipse_70%_130%_at_85%_-30%,hsl(var(--primary)/0.18),transparent),linear-gradient(to_bottom,hsl(var(--card)/0.85),hsl(var(--background)/0.6))] px-4 py-3 backdrop-blur-md">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/40 shadow-lg shadow-primary/25">
               <ShieldAlert className="h-4.5 w-4.5 text-primary-foreground" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-bold tracking-tight text-sm text-foreground">{t("nav_dashboard_map")}</h1>
-              <p className="text-[9px] text-muted-foreground">{t("tagline")}</p>
+              <h1 className="font-bold tracking-tight text-foreground">{t("nav_dashboard_map")}</h1>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">{t("tagline")}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {([
+                  ["/map", "dash_openLiveMap", MapPin],
+                  ["/yemen", "dash_openYemen", MapPin],
+                  ["/cameras", "dash_openCameras", Video],
+                  ["/social", "dash_openSocial", Share2],
+                ] as [string, DictKey, typeof MapPin][]).map(([href, key, Icon]) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/20"
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {t(key)}
+                  </Link>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -394,7 +414,7 @@ export default function DashboardPage() {
         <span className="hud-label text-primary/80">{t("dash_quickLinks")}:</span>
         {([
           ["/events", "nav_events"], ["/timeline", "nav_timeline"], ["/entities", "nav_entities"],
-          ["/correlations", "nav_correlations"], ["/reports", "nav_reports"], ["/map", "nav_map"],
+          ["/correlations", "nav_correlations"], ["/reports", "nav_reports"], ["/map", "nav_map"], ["/live", "nav_live_tv"],
           ["/middle-east", "nav_middleEast"], ["/world", "nav_world"], ["/media", "nav_media"],
           ["/json-sources", "nav_json_sources"], ["/notifications", "nav_notifications"], ["/admin/audit", "nav_audit"],
         ] as [string, DictKey][]).map(([href, key]) => (
@@ -405,19 +425,19 @@ export default function DashboardPage() {
       </nav>
 
       {/* Main Workspace */}
-      <div className="grid grid-cols-[260px_minmax(0,1fr)_320px] gap-0 min-h-[calc(100vh-72px)]">
+      <div className="grid grid-cols-1 gap-3 p-3 lg:grid-cols-[260px_minmax(0,1fr)_300px] lg:p-4 xl:min-h-[calc(100vh-12rem)]">
         {/* LEFT — Live Intelligence Feed (compact rail) */}
-        <aside className="space-y-2 min-w-0 animate-fade-up">
+        <aside className="order-2 min-w-0 space-y-2 animate-fade-up lg:order-1">
           <IntelligenceFeed articles={latestNews} lang={lang} t={t} />
         </aside>
 
         {/* CENTER — Dominant Intelligence Map */}
-        <main className="min-w-0 flex-1 animate-fade-up" style={{ animationDelay: "80ms" }}>
+        <main className="order-1 min-w-0 animate-fade-up lg:order-2" style={{ animationDelay: "80ms" }}>
           <IntelMap />
         </main>
 
         {/* RIGHT — Compact Operational Status */}
-        <aside className="space-y-2 animate-fade-up" style={{ animationDelay: "160ms" }}>
+        <aside className="order-3 space-y-2 animate-fade-up" style={{ animationDelay: "160ms" }}>
           <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
         </aside>
       </div>

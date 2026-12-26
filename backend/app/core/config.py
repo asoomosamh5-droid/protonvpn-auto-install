@@ -1,10 +1,13 @@
 from typing import List
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8",
+                                      extra="ignore", populate_by_name=True)
 
     # Project
     project_name: str = "ABBAD INTEL"
@@ -29,6 +32,14 @@ class Settings(BaseSettings):
     postgres_user: str = "postgres"
     postgres_password: str = "postgres"
     postgres_db: str = "newsintel"
+    # Optional full external DATABASE_URL (e.g. a Neon pooled URL). When
+    # set it overrides the POSTGRES_* parts entirely — the free-tier
+    # longevity path, since Render's free Postgres is deleted after 30
+    # days. Set it only in the deployment environment, never in code.
+    database_url_override: str = Field(
+        default="",
+        validation_alias=AliasChoices("DATABASE_URL", "database_url_override"),
+    )
 
     # Redis
     redis_host: str = "localhost"
@@ -66,9 +77,14 @@ class Settings(BaseSettings):
     ai_worker_concurrency: int = 1
     ai_max_attempts: int = 3
     # Batch 5: automatic translation of collected news into Arabic.
-    auto_translate_enabled: bool = True
+    # OFF by default: on the Render free tier (512MB RAM, no practical
+    # Ollama, no API key) the sweep/enqueue machinery must cost nothing.
+    # The ingest hook and scheduler sweep both gate on this flag, and
+    # additionally no-op without a configured provider. Enable explicitly
+    # (AUTO_TRANSLATE_ENABLED=true) only after setting a provider key.
+    auto_translate_enabled: bool = False
     auto_translate_target_language: str = "ar"
-    auto_translate_sweep_limit: int = 50
+    auto_translate_sweep_limit: int = 15
     auto_translate_batch_size: int = 25
 
     # Collection scheduler
@@ -77,10 +93,21 @@ class Settings(BaseSettings):
 
     # DB connection pool (long-lived container: reuse connections instead
     # of NullPool's connect-per-session churn; pre-ping guards against
-    # stale sockets after recycle/idle periods).
-    db_pool_size: int = 10
-    db_max_overflow: int = 20
+    # stale sockets after recycle/idle periods). Free-tier sized: the
+    # Render free web service has 512MB RAM and the free Postgres is
+    # connection/memory constrained — 3+5 connections is ample for the
+    # sequential collector + API on a single instance. Raise via env
+    # (DB_POOL_SIZE/DB_MAX_OVERFLOW) only on larger plans.
+    db_pool_size: int = 3
+    db_max_overflow: int = 5
     db_pool_recycle: int = 1800
+    db_pool_timeout: int = 10
+    # Free-tier storage guardrail (Batch 10): purge un-bookmarked
+    # articles/social posts older than this many days, once a day in
+    # bounded batches. 0 disables retention entirely.
+    retention_max_age_days: int = 90
+    retention_batch_size: int = 1000
+    retention_max_batches: int = 5
 
     # --- Phase 7 hardening ---
     # Reject bodies larger than this (bytes) before routing.
@@ -99,8 +126,25 @@ class Settings(BaseSettings):
     rate_limit_expensive_per_minute: int = 30
     rate_limit_default_per_minute: int = 600
 
+    @staticmethod
+    def _retarget_scheme(url: str, scheme: str) -> str:
+        """Rewrite scheme + drop psycopg2/asyncpg-incompatible SSL params.
+
+        ``sslmode`` is a psycopg2/libpq knob; asyncpg rejects it in the
+        query string, so it is stripped for the async URL and ensured
+        for Neon on the sync (Alembic) URL instead.
+        """
+        parts = urlsplit(url.strip().strip("\"").strip("'"))
+        query = [(k, v) for k, v in parse_qsl(parts.query)
+                 if k.lower() not in ("sslmode", "ssl")]
+        return urlunsplit((scheme, parts.netloc, parts.path,
+                           urlencode(query), parts.fragment))
+
     @property
     def database_url(self) -> str:
+        override = (self.database_url_override or "").strip()
+        if override:
+            return self._retarget_scheme(override, "postgresql+asyncpg")
         return (
             f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
@@ -108,10 +152,24 @@ class Settings(BaseSettings):
 
     @property
     def sync_database_url(self) -> str:
+        override = (self.database_url_override or "").strip()
+        if override:
+            url = self._retarget_scheme(override, "postgresql+psycopg2")
+            host = (urlsplit(url).hostname or "").lower()
+            if "neon.tech" in host and "sslmode=" not in url:
+                url += ("&" if "?" in url else "?") + "sslmode=require"
+            return url
         return (
             f"postgresql+psycopg2://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
+
+    @property
+    def database_host(self) -> str:
+        """Hostname of the effective database (override-aware)."""
+        if (self.database_url_override or "").strip():
+            return (urlsplit(self.database_url).hostname or "").lower()
+        return (self.postgres_host or "").lower()
 
     @property
     def redis_url(self) -> str:
@@ -134,7 +192,8 @@ def validate_runtime_settings() -> list[str]:
     problems: list[str] = []
     if settings.secret_key == _DEV_SECRET or len(settings.secret_key or "") < 32:
         problems.append("SECRET_KEY is a default or shorter than 32 characters")
-    if settings.postgres_password in _DEV_DB_PASSWORDS:
+    if (not (settings.database_url_override or "").strip()
+            and settings.postgres_password in _DEV_DB_PASSWORDS):
         problems.append("POSTGRES_PASSWORD is a development default")
     if "*" in settings.backend_cors_origins:
         problems.append("CORS origins contain wildcard '*'")

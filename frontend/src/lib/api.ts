@@ -720,6 +720,19 @@ export interface Meta {
   sources: { id: number; name: string; type: string; is_active: boolean }[];
 }
 
+export interface StorageSummary {
+  articles: number;
+  social_posts: number;
+  media_assets: number;
+  bookmarks: number;
+  active_sources: number;
+  oldest_article_at: string | null;
+  newest_article_at: string | null;
+  retention_enabled: boolean;
+  retention_max_age_days: number;
+  retention_cutoff: string | null;
+}
+
 export interface DashboardStats {
   total_articles: number;
   breaking_articles: number;
@@ -757,6 +770,7 @@ export const api = {
   reviewArticle: (id: number, input: { verification_status?: string; manual_threat_score?: number; manual_threat_level?: string; clear_manual_threat?: boolean }) =>
     request<NewsArticle>(`/news/${id}/verification`, { method: "PATCH", body: JSON.stringify(input) }, true),
   getStats: () => request<DashboardStats>("/stats/dashboard"),
+  getStorage: () => request<StorageSummary>("/stats/storage"),
   getMeta: () => request<Meta>("/meta"),
   getSources: () => request<Source[]>("/sources"),
   getConnectors: () => request<{ connectors: string[] }>("/sources/connectors"),
