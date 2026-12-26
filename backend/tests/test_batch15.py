@@ -1,0 +1,60 @@
+"""Batch 15 (OPS WALL): Gotham/World-Monitor-style command mosaic —
+HUD panels with corner brackets, big central TAC MAP, intel rail
+with segmented filters, flash traffic, live broadcast switcher,
+real surveillance snapshots, indicator charts, DEFCON-style chip.
+
+Static-contract tests (isolated). Live proof is the production
+build + Jest run alongside this file.
+"""
+
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parent.parent
+FRONTEND = BACKEND.parent / "frontend"
+
+
+def _read(rel: str) -> str:
+    return (FRONTEND / rel).read_text(encoding="utf-8")
+
+
+def test_hud_utilities_and_glow():
+    css = _read("src/app/globals.css")
+    assert ".chamfer" in css
+    assert ".scanlines" in css
+    assert "hsl(var(--primary) / 0.22)" in css  # border-glow
+
+
+def test_defcon_style_readiness_chip():
+    shell = _read("src/components/layout/app-shell.tsx")
+    assert '"READY"' in shell
+    assert '"FAULT"' in shell
+    assert "tracking-[0.25em]" in shell
+
+
+def test_ops_wall_layout_and_panels():
+    dash = _read("src/app/dashboard/page.tsx")
+    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash
+    assert "function HudPanel" in dash
+    assert "mil-panel" in dash
+    assert "chamfer" in dash
+    assert "dash_flash" in dash
+    assert "dash_webcams" in dash
+    assert "dash_indicators" in dash
+
+
+def test_live_switcher_and_real_cameras():
+    dash = _read("src/app/dashboard/page.tsx")
+    assert "liveIdx" in dash
+    assert "youtube-nocookie.com/embed/live_stream" in dash
+    assert "getCameras({ enabled_only: true })" in dash
+    assert "source_url" in dash
+    assert "camTick" in dash  # cache-busted live snapshots
+
+
+def test_batch15_i18n_keys_bilingual():
+    i18n = _read("src/lib/i18n.tsx")
+    for key in ["dash_flash", "dash_webcams", "dash_indicators"]:
+        assert i18n.count(f"{key}:") >= 2, key
+    for value in ["البلاغات العاجلة", "كاميرات المراقبة", "المؤشرات والأنظمة"]:
+        assert f'"{value}"' in i18n, value
+    assert '"Flash Traffic"' in i18n

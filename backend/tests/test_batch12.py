@@ -47,8 +47,8 @@ def test_dashboard_yemen_spotlight_and_on_demand():
     assert 'region_class: "middle_east"' in dash
     assert 'region_class: "international"' in dash
     assert "listBookmarks" in dash
-    assert "xl:grid-cols-[minmax(0,1fr)_380px]" in dash  # Batch 13 rail
-    assert "dash_live_now" in dash
+    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash  # Batch 15 ops wall  # Batch 13 rail
+    assert "dash_webcams" in dash  # Batch 15 bottom mosaic
 
 
 def test_violet_identity_and_surfaces():
