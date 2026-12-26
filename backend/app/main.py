@@ -18,15 +18,20 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     from app.core.config import validate_runtime_settings
     for problem in validate_runtime_settings():
         logger.warning("insecure setting: %s", problem)
+    scheduler_started = False
     if settings.enable_scheduler:
         from app.services.scheduler import start_scheduler, stop_scheduler
         start_scheduler()
-        try:
-            yield
-        finally:
-            await stop_scheduler()
-    else:
+        scheduler_started = True
+    try:
         yield
+    finally:
+        if scheduler_started:
+            await stop_scheduler()
+        # Return pooled connections explicitly at shutdown — otherwise the
+        # GC reaps them and logs SAWarning noise on every redeploy.
+        from app.core.database import engine
+        await engine.dispose()
 
 
 app = FastAPI(title=settings.project_name, version=settings.version, lifespan=lifespan)
