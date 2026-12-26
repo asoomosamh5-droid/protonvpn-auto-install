@@ -34,10 +34,14 @@ export function BreakingTicker() {
   });
 
   const items = breaking.data?.items ?? [];
-  if (!enabled || items.length === 0) return null;
 
+  // All hooks must run unconditionally, above every early return —
+  // otherwise the hook count changes between renders when breaking
+  // items appear/disappear and React throws #310, blanking the shell.
   const [translating, setTranslating] = useState<Set<number>>(new Set());
   const [translations, setTranslations] = useState<Map<number, string>>(new Map());
+
+  if (!enabled || items.length === 0) return null;
 
   const handleTranslate = async (articleId: number, sourceLang: string | null | undefined) => {
     const src = sourceLang || "ar";
