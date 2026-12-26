@@ -1,0 +1,706 @@
+diff --git a/backend/tests/test_batch12.py b/backend/tests/test_batch12.py
+index 358cf70..e588fb1 100644
+--- a/backend/tests/test_batch12.py
++++ b/backend/tests/test_batch12.py
+@@ -47,8 +47,8 @@ def test_dashboard_yemen_spotlight_and_on_demand():
+     assert 'region_class: "middle_east"' in dash
+     assert 'region_class: "international"' in dash
+     assert "listBookmarks" in dash
+-    assert "xl:grid-cols-[minmax(0,1fr)_380px]" in dash  # Batch 13 rail
+-    assert "dash_live_now" in dash
++    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash  # Batch 15 ops wall  # Batch 13 rail
++    assert "dash_webcams" in dash  # Batch 15 bottom mosaic
+ 
+ 
+ def test_violet_identity_and_surfaces():
+diff --git a/backend/tests/test_batch13.py b/backend/tests/test_batch13.py
+index 2d07a5f..0ffc713 100644
+--- a/backend/tests/test_batch13.py
++++ b/backend/tests/test_batch13.py
+@@ -52,8 +52,8 @@ def test_dashboard_big_tac_map_and_segmented_filters():
+     assert "dash_open_tacmap" in dash
+     assert "dash_all_yemen" in dash
+     assert "grid-cols-3" in dash  # segmented filter control
+-    assert "max-h-[340px]" in dash  # scrollable intel list
+-    assert "xl:grid-cols-[minmax(0,1fr)_380px]" in dash
++    assert "overflow-y-auto" in dash  # scrollable intel list
++    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash  # Batch 15 ops wall
+ 
+ 
+ def test_flat_sharp_primitives():
+diff --git a/backend/tests/test_batch15.py b/backend/tests/test_batch15.py
+new file mode 100644
+index 0000000..48a9fd3
+--- /dev/null
++++ b/backend/tests/test_batch15.py
+@@ -0,0 +1,60 @@
++"""Batch 15 (OPS WALL): Gotham/World-Monitor-style command mosaic —
++HUD panels with corner brackets, big central TAC MAP, intel rail
++with segmented filters, flash traffic, live broadcast switcher,
++real surveillance snapshots, indicator charts, DEFCON-style chip.
++
++Static-contract tests (isolated). Live proof is the production
++build + Jest run alongside this file.
++"""
++
++from pathlib import Path
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_hud_utilities_and_glow():
++    css = _read("src/app/globals.css")
++    assert ".chamfer" in css
++    assert ".scanlines" in css
++    assert "hsl(var(--primary) / 0.22)" in css  # border-glow
++
++
++def test_defcon_style_readiness_chip():
++    shell = _read("src/components/layout/app-shell.tsx")
++    assert '"READY"' in shell
++    assert '"FAULT"' in shell
++    assert "tracking-[0.25em]" in shell
++
++
++def test_ops_wall_layout_and_panels():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash
++    assert "function HudPanel" in dash
++    assert "mil-panel" in dash
++    assert "chamfer" in dash
++    assert "dash_flash" in dash
++    assert "dash_webcams" in dash
++    assert "dash_indicators" in dash
++
++
++def test_live_switcher_and_real_cameras():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "liveIdx" in dash
++    assert "youtube-nocookie.com/embed/live_stream" in dash
++    assert "getCameras({ enabled_only: true })" in dash
++    assert "source_url" in dash
++    assert "camTick" in dash  # cache-busted live snapshots
++
++
++def test_batch15_i18n_keys_bilingual():
++    i18n = _read("src/lib/i18n.tsx")
++    for key in ["dash_flash", "dash_webcams", "dash_indicators"]:
++        assert i18n.count(f"{key}:") >= 2, key
++    for value in ["البلاغات العاجلة", "كاميرات المراقبة", "المؤشرات والأنظمة"]:
++        assert f'"{value}"' in i18n, value
++    assert '"Flash Traffic"' in i18n
+diff --git a/backend/tests/test_batch8_ui.py b/backend/tests/test_batch8_ui.py
+index 4eac5bc..4392211 100644
+--- a/backend/tests/test_batch8_ui.py
++++ b/backend/tests/test_batch8_ui.py
+@@ -69,7 +69,7 @@ def test_dashboard_is_responsive_with_map_first_on_mobile():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert "grid-cols-1" in dash
+     # Batch 13: tactical map-first grid supersedes Batch 12's rail.
+-    assert "xl:grid-cols-[minmax(0,1fr)_380px]" in dash
++    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash  # Batch 15 ops wall
+     assert "YEMEN OPS" in dash
+     assert 'country_code: "YE"' in dash
+     assert "is_breaking: true" in dash
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 67a3b81..9031b88 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useEffect, useState } from "react";
++import { useEffect, useState, type ReactNode } from "react";
+ import Link from "next/link";
+ import { useRouter } from "next/navigation";
+ import { useQueryClient } from "@tanstack/react-query";
+@@ -13,6 +13,7 @@ import {
+   Play,
+   Tv,
+   Users,
++  Video,
+   Zap,
+ } from "lucide-react";
+ 
+@@ -20,16 +21,17 @@ import { Badge } from "@/components/ui/badge";
+ import { IntelMap } from "@/components/feed/intel-map";
+ import { LIVE_CHANNELS } from "@/components/feed/live-tv";
+ import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+-import { api, ApiError, type DashboardStats, type NewsArticle } from "@/lib/api";
++import { api, ApiError, type CameraItem, type DashboardStats, type NewsArticle } from "@/lib/api";
+ import { useI18n, type DictKey } from "@/lib/i18n";
+ import { formatDate, formatNumber, timeAgo, type UiLang } from "@/lib/format";
+ import { cn } from "@/lib/utils";
+ 
+ /**
+- * Batch 13 (Gotham-grade tactical dashboard): Yemen situation bar,
+- * KPI data band, then the ops grid — a BIG interactive tactical map
+- * beside the intel rail (segmented on-demand filters + feed, live
+- * channels, system status). Sharp military panels throughout.
++ * Batch 15 — OPS WALL (inspired by Palantir Gotham / World Monitor
++ * command displays): Yemen theater bar, then a mosaic grid — intel
++ * feed rail, a BIG central tactical map, flash traffic + system
++ * status — and a bottom strip with live broadcast, real surveillance
++ * snapshots and indicator charts. HUD panels with corner brackets.
+  */
+ 
+ type FilterKey = "all" | "yemen" | "breaking" | "mideast" | "world" | "bookmarks";
+@@ -69,6 +71,46 @@ function countryLabel(a: NewsArticle, lang: UiLang): string | null {
+   return lang === "ar" ? a.country.name_ar || a.country.name_en : a.country.name_en;
+ }
+ 
++function HudPanel({
++  title,
++  kicker,
++  icon: Icon,
++  href,
++  className,
++  children,
++}: {
++  title: string;
++  kicker?: string;
++  icon: typeof Zap;
++  href?: string;
++  className?: string;
++  children: ReactNode;
++}) {
++  const { t } = useI18n();
++  return (
++    <section className={cn("surface-card mil-panel relative flex h-full flex-col", className)}>
++      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-primary/15 bg-primary/5 px-3 py-2">
++        <h2 className="flex min-w-0 items-center gap-2 text-[13px] font-black tracking-tight">
++          <Icon className="h-4 w-4 shrink-0 text-primary" />
++          <span className="truncate">{title}</span>
++          {kicker && (
++            <span className="hidden shrink-0 font-mono text-[8px] font-bold tracking-[0.3em] text-muted-foreground sm:inline" dir="ltr">
++              {kicker}
++            </span>
++          )}
++        </h2>
++        {href && (
++          <Link href={href} className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-primary hover:underline">
++            {t("all")}
++            <ArrowLeft className="h-3 w-3" />
++          </Link>
++        )}
++      </header>
++      {children}
++    </section>
++  );
++}
++
+ function NewsRow({ article, lang }: { article: NewsArticle; lang: UiLang }) {
+   const threat = article.threat_level;
+   const country = countryLabel(article, lang);
+@@ -76,7 +118,7 @@ function NewsRow({ article, lang }: { article: NewsArticle; lang: UiLang }) {
+     <Link
+       href={`/news/${article.id}`}
+       className={cn(
+-        "group -mx-2 flex items-start gap-2.5 rounded-[3px] border-s-2 border-transparent px-2 py-2.5 transition-colors hover:bg-primary/5",
++        "group -mx-1 flex items-start gap-2.5 rounded-[3px] border-s-2 border-transparent px-2 py-2.5 transition-colors hover:bg-primary/5",
+         threat === "CRITICAL" && "border-s-red-500",
+         threat === "HIGH" && "border-s-orange-400",
+         threat === "MEDIUM" && "border-s-amber-400",
+@@ -147,9 +189,9 @@ function OperationalStatus({
+   const pct = stats.total_sources ? Math.min(100, Math.round((activeSources / stats.total_sources) * 100)) : 0;
+ 
+   return (
+-    <section className="surface-card p-4">
++    <section className="surface-card mil-panel relative p-4">
+       <div className="mb-3 flex items-center justify-between">
+-        <h2 className="flex items-center gap-1.5 text-sm font-bold">
++        <h2 className="flex items-center gap-1.5 text-sm font-black">
+           <Activity className="h-4 w-4 text-primary" />
+           {t("health_title")}
+         </h2>
+@@ -186,21 +228,6 @@ function OperationalStatus({
+           </Badge>
+         </div>
+       </div>
+-      {stats.by_country.length > 0 && (
+-        <div className="mt-3 border-t border-border/50 pt-3">
+-          <p className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.25em] text-muted-foreground">{t("dash_byCountry")}</p>
+-          <div className="space-y-1">
+-            {stats.by_country.slice(0, 5).map((c) => (
+-              <div key={c.code} className="flex items-center justify-between text-[11px]">
+-                <span className="truncate text-muted-foreground" dir="auto">
+-                  {lang === "ar" && c.name_ar ? c.name_ar : c.name_en}
+-                </span>
+-                <span className="num font-mono text-foreground">{formatNumber(c.count, lang)}</span>
+-              </div>
+-            ))}
+-          </div>
+-        </div>
+-      )}
+     </section>
+   );
+ }
+@@ -218,6 +245,11 @@ export default function DashboardPage() {
+   const [newsLoading, setNewsLoading] = useState(true);
+   const [newsError, setNewsError] = useState(false);
+   const [reloadTick, setReloadTick] = useState(0);
++  const [flashNews, setFlashNews] = useState<NewsArticle[]>([]);
++  const [cameras, setCameras] = useState<CameraItem[]>([]);
++  const [camLoading, setCamLoading] = useState(true);
++  const [camTick, setCamTick] = useState(() => Date.now());
++  const [liveIdx, setLiveIdx] = useState(0);
+   const router = useRouter();
+   const queryClient = useQueryClient();
+ 
+@@ -280,6 +312,27 @@ export default function DashboardPage() {
+     return () => { cancelled = true; };
+   }, [filter, reloadTick]);
+ 
++  // Flash traffic rail (latest breaking).
++  useEffect(() => {
++    let cancelled = false;
++    fetchFilter("breaking")
++      .then((items) => { if (!cancelled) setFlashNews(items.slice(0, 6)); })
++      .catch(() => { /* rail stays empty silently */ });
++    return () => { cancelled = true; };
++  }, []);
++
++  // Surveillance snapshots (HK TD refreshes every ~2 min; bust the
++  // cache each minute so the mosaic visibly stays live).
++  useEffect(() => {
++    let cancelled = false;
++    api.getCameras({ enabled_only: true })
++      .then((r) => { if (!cancelled) setCameras((r.items ?? []).slice(0, 4)); })
++      .catch(() => { /* panel shows empty state */ })
++      .finally(() => { if (!cancelled) setCamLoading(false); });
++    const id = window.setInterval(() => setCamTick(Date.now()), 60000);
++    return () => { cancelled = true; window.clearInterval(id); };
++  }, []);
++
+   useEffect(() => {
+     if (error === "auth-required") router.replace("/login");
+   }, [error, router]);
+@@ -295,15 +348,18 @@ export default function DashboardPage() {
+ 
+   const activeCount = stats.sources.filter((s) => s.is_active && s.sync_status === "ok").length;
+   const heroTop = yemenHero[0];
+-  const kpis = [
+-    { label: t("dash_total"), value: formatNumber(stats.total_articles, lang), icon: Zap, accent: false },
+-    { label: t("dash_breaking"), value: formatNumber(stats.breaking_articles, lang), icon: Play, accent: true },
+-    { label: t("dash_activeSources"), value: `${activeCount}/${stats.total_sources}`, icon: Users, accent: false },
+-    { label: t("dash_lastSuccess"), value: stats.last_successful_collection ? timeAgo(stats.last_successful_collection, lang) : t("never"), icon: Activity, accent: false },
++  const liveCh = LIVE_CHANNELS[liveIdx] ?? LIVE_CHANNELS[0];
++  const countryMax = Math.max(1, ...stats.by_country.slice(0, 5).map((c) => c.count));
++  const bust = (u: string) => u + (u.includes("?") ? "&" : "?") + "v=" + camTick;
++  const kpiRows = [
++    { icon: Zap, label: t("dash_total"), value: formatNumber(stats.total_articles, lang) },
++    { icon: Play, label: t("dash_breaking"), value: formatNumber(stats.breaking_articles, lang) },
++    { icon: Users, label: t("dash_activeSources"), value: `${activeCount}/${stats.total_sources}` },
++    { icon: Activity, label: t("dash_lastSuccess"), value: stats.last_successful_collection ? timeAgo(stats.last_successful_collection, lang) : t("never") },
+   ];
+ 
+   return (
+-    <div className="mx-auto w-full max-w-[1600px] space-y-3 p-3 lg:p-4">
++    <div className="mx-auto w-full max-w-[1700px] space-y-3 p-3 lg:p-4">
+       {/* THEATER 01 — Yemen situation bar (first, always) */}
+       <section
+         className="hero-yemen surface-card relative overflow-hidden px-4 py-3.5 text-black sm:px-5"
+@@ -322,7 +378,7 @@ export default function DashboardPage() {
+               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-black/60">
+                 {heroTop.source && <span dir="auto">{heroTop.source.name}</span>}
+                 {heroTop.published_at && <span>{timeAgo(heroTop.published_at, lang)}</span>}
+-                {heroTop.is_breaking && <span className="font-bold text-destructive">FLASH</span>}
++                {heroTop.is_breaking && <span className="font-bold text-red-800">FLASH</span>}
+               </p>
+             </Link>
+           ) : (
+@@ -330,7 +386,7 @@ export default function DashboardPage() {
+           )}
+           <Link
+             href="/yemen"
+-            className="inline-flex items-center gap-1.5 rounded-[3px] bg-black px-4 py-2 text-sm font-black text-amber-300 transition-colors hover:bg-neutral-900"
++            className="chamfer inline-flex items-center gap-1.5 bg-black px-4 py-2 text-sm font-black text-amber-300 transition-colors hover:bg-neutral-900"
+           >
+             {t("dash_all_yemen")}
+             <ArrowLeft className="h-4 w-4" />
+@@ -351,29 +407,62 @@ export default function DashboardPage() {
+         )}
+       </section>
+ 
+-      {/* KPI data band */}
+-      <section className="grid grid-cols-2 gap-px overflow-hidden rounded-[4px] border border-border bg-border/70 lg:grid-cols-4" aria-label={t("nav_dashboard_map")}>
+-        {kpis.map((k) => (
+-          <div key={k.label} className="flex items-center justify-between gap-2 bg-card px-4 py-3">
+-            <div className="min-w-0">
+-              <p className="truncate font-mono text-[9px] font-bold uppercase tracking-[0.22em] text-muted-foreground">{k.label}</p>
+-              <p className="num mt-0.5 truncate text-xl font-black tracking-tight" dir="auto">{k.value}</p>
+-            </div>
+-            <k.icon className={cn("h-5 w-5 shrink-0", k.accent ? "text-amber-400" : "text-primary")} />
++      {/* OPS WALL GRID: intel rail | BIG tactical map | flash + status */}
++      <div className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
++        {/* START rail: on-demand intel feed */}
++        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className="order-2 xl:order-1">
++          <div className="grid grid-cols-3 gap-px border-b border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
++            {FILTERS.map((f) => {
++              const active = filter === f.key;
++              const yemenChip = f.key === "yemen";
++              return (
++                <button
++                  key={f.key}
++                  type="button"
++                  role="tab"
++                  aria-selected={active}
++                  onClick={() => setFilter(f.key)}
++                  className={cn(
++                    "px-2 py-2 text-[11px] font-bold transition-colors",
++                    active
++                      ? yemenChip
++                        ? "bg-amber-500 text-black"
++                        : "bg-primary text-primary-foreground"
++                      : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
++                  )}
++                >
++                  {t(f.label)}
++                </button>
++              );
++            })}
+           </div>
+-        ))}
+-      </section>
++          <div className="min-h-[280px] flex-1 overflow-y-auto px-2.5 py-1">
++            {newsLoading ? (
++              <LoadingState rows={5} />
++            ) : newsError ? (
++              <ErrorState onRetry={() => setReloadTick((n) => n + 1)} />
++            ) : news.length === 0 ? (
++              <EmptyState message={t("noResults")} />
++            ) : (
++              <div className="divide-y divide-border/50">
++                {news.map((a) => (
++                  <NewsRow key={a.id} article={a} lang={lang} />
++                ))}
++              </div>
++            )}
++          </div>
++        </HudPanel>
+ 
+-      {/* OPS GRID: big tactical map (wide) + intel rail */}
+-      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_380px]">
+-        <section className="surface-card min-w-0 overflow-hidden">
+-          <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
+-            <h2 className="flex items-center gap-2 text-sm font-black">
+-              <MapPin className="h-4 w-4 text-primary" />
+-              {t("nav_map")}
+-              <span className="hidden font-mono text-[9px] font-bold tracking-[0.3em] text-muted-foreground sm:inline" dir="ltr">TAC MAP // LIVE</span>
++        {/* CENTER: big tactical map */}
++        <section className="surface-card mil-panel order-1 min-w-0 overflow-hidden xl:order-2" aria-label={t("nav_map")}>
++          <div className="flex items-center justify-between gap-2 border-b border-primary/15 bg-primary/5 px-3 py-2">
++            <h2 className="flex min-w-0 items-center gap-2 text-sm font-black">
++              <MapPin className="h-4 w-4 shrink-0 text-primary" />
++              <span className="truncate">{t("nav_map")}</span>
++              <span className="hidden shrink-0 font-mono text-[9px] font-bold tracking-[0.3em] text-muted-foreground sm:inline" dir="ltr">TAC MAP // LIVE</span>
++              <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-red-500 shadow-[0_0_8px_hsl(358,78%,56%/0.9)]" aria-hidden="true" />
+             </h2>
+-            <Link href="/map" className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-primary hover:underline">
++            <Link href="/map" className="chamfer inline-flex shrink-0 items-center gap-1 bg-primary px-2.5 py-1 font-mono text-[10px] font-bold tracking-wider text-primary-foreground transition-colors hover:bg-primary/85">
+               {t("dash_open_tacmap")}
+               <ArrowLeft className="h-3 w-3" />
+             </Link>
+@@ -381,90 +470,135 @@ export default function DashboardPage() {
+           <IntelMap />
+         </section>
+ 
+-        <aside className="min-w-0 space-y-3">
+-          {/* Intel feed with segmented on-demand filters */}
+-          <section className="surface-card p-3.5">
+-            <div className="mb-2.5 flex items-center justify-between">
+-              <h2 className="flex items-center gap-1.5 text-sm font-black">
+-                <Newspaper className="h-4 w-4 text-primary" />
+-                {t("dash_on_demand")}
+-              </h2>
+-              <Link href="/news" className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-primary hover:underline">
+-                {t("all")}
+-                <ArrowLeft className="h-3 w-3" />
+-              </Link>
+-            </div>
+-            <div className="grid grid-cols-3 gap-px border border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
+-              {FILTERS.map((f) => {
+-                const active = filter === f.key;
+-                const yemenChip = f.key === "yemen";
+-                return (
+-                  <button
+-                    key={f.key}
+-                    type="button"
+-                    role="tab"
+-                    aria-selected={active}
+-                    onClick={() => setFilter(f.key)}
+-                    className={cn(
+-                      "bg-card px-2 py-2 text-[11px] font-bold transition-colors",
+-                      active
+-                        ? yemenChip
+-                          ? "bg-amber-500 text-black"
+-                          : "bg-primary text-primary-foreground"
+-                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
+-                    )}
+-                  >
+-                    {t(f.label)}
+-                  </button>
+-                );
+-              })}
+-            </div>
+-            <div className="mt-1.5 max-h-[340px] overflow-y-auto">
+-              {newsLoading ? (
+-                <LoadingState rows={5} />
+-              ) : newsError ? (
+-                <ErrorState onRetry={() => setReloadTick((n) => n + 1)} />
+-              ) : news.length === 0 ? (
++        {/* END rail: flash traffic + system status */}
++        <div className="order-3 flex flex-col gap-3">
++          <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking">
++            <div className="max-h-[240px] overflow-y-auto px-2.5 py-1">
++              {flashNews.length === 0 ? (
+                 <EmptyState message={t("noResults")} />
+               ) : (
+                 <div className="divide-y divide-border/50">
+-                  {news.map((a) => (
++                  {flashNews.map((a) => (
+                     <NewsRow key={a.id} article={a} lang={lang} />
+                   ))}
+                 </div>
+               )}
+             </div>
+-          </section>
++          </HudPanel>
++          <div className="mt-auto">
++            <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
++          </div>
++        </div>
++      </div>
+ 
+-          {/* Live channels */}
+-          <section className="surface-card p-3.5">
+-            <div className="mb-2.5 flex items-center justify-between">
+-              <h2 className="flex items-center gap-1.5 text-sm font-black">
+-                <Tv className="h-4 w-4 text-primary" />
+-                {t("dash_live_now")}
+-              </h2>
+-              <Link href="/live" className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-primary hover:underline">
+-                {t("all")}
+-                <ArrowLeft className="h-3 w-3" />
+-              </Link>
++      {/* BOTTOM MOSAIC: live broadcast | surveillance | indicators */}
++      <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-3">
++        <HudPanel title={t("nav_live_tv")} kicker="LIVE FEED" icon={Tv} href="/live">
++          <div className="p-3">
++            <div className="scanlines relative aspect-video w-full overflow-hidden rounded-[3px] border border-primary/20 bg-black">
++              <iframe
++                key={liveCh.channelId}
++                src={`https://www.youtube-nocookie.com/embed/live_stream?channel_id=${liveCh.channelId}&autoplay=0`}
++                title={liveCh.name}
++                loading="lazy"
++                allow="autoplay; encrypted-media; picture-in-picture"
++                allowFullScreen
++                className="absolute inset-0 h-full w-full"
++                referrerPolicy="strict-origin-when-cross-origin"
++              />
++              <span className="pointer-events-none absolute end-2 top-2 inline-flex items-center gap-1 bg-black/70 px-1.5 py-0.5 font-mono text-[8px] font-bold tracking-[0.25em] text-red-300" dir="ltr">
++                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
++                LIVE
++              </span>
+             </div>
+-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[3px] border border-border/70 bg-border/70">
+-              {LIVE_CHANNELS.slice(0, 4).map((ch) => (
+-                <Link key={ch.channelId} href="/live" className="group bg-card p-3 transition-colors hover:bg-primary/5">
+-                  <span className="flex items-center gap-1.5 text-[13px] font-bold">
+-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500 shadow-[0_0_8px_hsl(358,78%,56%/0.8)]" aria-hidden="true" />
+-                    <span className="truncate" dir="auto">{ch.name}</span>
+-                  </span>
+-                  {ch.latinName && (
+-                    <span className="mt-0.5 block truncate font-mono text-[9px] tracking-wider text-muted-foreground" dir="ltr">{ch.latinName}</span>
++            <div className="scrollbar-hide mt-2.5 flex gap-1.5 overflow-x-auto pb-0.5">
++              {LIVE_CHANNELS.map((ch, i) => (
++                <button
++                  key={ch.channelId}
++                  type="button"
++                  onClick={() => setLiveIdx(i)}
++                  aria-pressed={i === liveIdx}
++                  className={cn(
++                    "shrink-0 rounded-[2px] border px-2.5 py-1 text-[11px] font-bold transition-colors",
++                    i === liveIdx
++                      ? "border-primary bg-primary text-primary-foreground"
++                      : "border-border/70 text-muted-foreground hover:border-primary/50 hover:text-foreground",
+                   )}
++                >
++                  <span dir="auto">{ch.name}</span>
++                </button>
++              ))}
++            </div>
++            <p className="mt-1.5 flex items-center gap-2 font-mono text-[9px] tracking-[0.2em] text-muted-foreground">
++              <span dir="auto">{liveCh.name}</span>
++              {liveCh.latinName && <span dir="ltr">{"// " + liveCh.latinName.toUpperCase()}</span>}
++            </p>
++          </div>
++        </HudPanel>
++
++        <HudPanel title={t("dash_webcams")} kicker="SURVEILLANCE" icon={Video} href="/cameras">
++          {camLoading ? (
++            <div className="p-4"><LoadingState rows={2} /></div>
++          ) : cameras.length === 0 ? (
++            <div className="p-4"><EmptyState message={t("noResults")} /></div>
++          ) : (
++            <div className="grid grid-cols-2 gap-px bg-border/60">
++              {cameras.map((c) => (
++                <Link key={c.id} href="/cameras" className="group relative block bg-black" title={c.location_name || c.name}>
++                  {/* eslint-disable-next-line @next/next/no-img-element */}
++                  <img
++                    src={bust(c.source_url || "")}
++                    alt={c.name}
++                    loading="lazy"
++                    referrerPolicy="no-referrer"
++                    className="h-28 w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
++                  />
++                  <span className="absolute start-2 top-2 inline-flex items-center gap-1 bg-black/70 px-1.5 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-red-300" dir="ltr">
++                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
++                    LIVE
++                  </span>
++                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-2 pb-1.5 pt-5 text-[10px] font-bold text-white" dir="auto">
++                    <span className="line-clamp-1">{c.location_name || c.name}</span>
++                  </span>
+                 </Link>
+               ))}
+             </div>
+-          </section>
++          )}
++        </HudPanel>
+ 
+-          <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
+-        </aside>
++        <HudPanel title={t("dash_indicators")} kicker="INDICATORS" icon={Activity} href="/system-health">
++          <div className="space-y-3 p-3.5">
++            <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
++              {kpiRows.map((k) => (
++                <div key={k.label} className="flex items-center justify-between gap-2 border-b border-border/40 pb-1.5">
++                  <span className="flex min-w-0 items-center gap-1.5">
++                    <k.icon className="h-3.5 w-3.5 shrink-0 text-primary" />
++                    <span className="truncate font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-muted-foreground">{k.label}</span>
++                  </span>
++                  <span className="num shrink-0 text-base font-black tracking-tight" dir="auto">{k.value}</span>
++                </div>
++              ))}
++            </div>
++            {stats.by_country.length > 0 && (
++              <div>
++                <p className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.25em] text-muted-foreground">{t("dash_byCountry")}</p>
++                <div className="space-y-1.5">
++                  {stats.by_country.slice(0, 5).map((c) => (
++                    <div key={c.code} className="flex items-center gap-2 text-[11px]">
++                      <span className="w-24 shrink-0 truncate text-muted-foreground" dir="auto">
++                        {lang === "ar" && c.name_ar ? c.name_ar : c.name_en}
++                      </span>
++                      <span className="h-1.5 flex-1 overflow-hidden rounded-[2px] bg-accent/70" role="progressbar" aria-valuenow={Math.round((c.count / countryMax) * 100)} aria-valuemin={0} aria-valuemax={100}>
++                        <span className="block h-full rounded-[2px] bg-gradient-to-l from-primary to-primary/50" style={{ width: `${Math.max(4, Math.round((c.count / countryMax) * 100))}%` }} />
++                      </span>
++                      <span className="num w-10 shrink-0 text-end font-mono">{formatNumber(c.count, lang)}</span>
++                    </div>
++                  ))}
++                </div>
++              </div>
++            )}
++          </div>
++        </HudPanel>
+       </div>
+     </div>
+   );
+diff --git a/frontend/src/app/globals.css b/frontend/src/app/globals.css
+index c47ff24..e32364e 100644
+--- a/frontend/src/app/globals.css
++++ b/frontend/src/app/globals.css
+@@ -135,7 +135,7 @@
+     text-shadow: 0 0 16px hsl(var(--primary) / 0.45);
+   }
+   .border-glow {
+-    box-shadow: 0 0 24px hsl(var(--primary) / 0.14);
++    box-shadow: 0 0 20px hsl(var(--primary) / 0.22), inset 0 0 12px hsl(var(--primary) / 0.05);
+   }
+   /* HUD panel */
+   .hud-label {
+@@ -157,7 +157,7 @@
+     position: absolute;
+     width: 18px;
+     height: 18px;
+-    border-color: hsl(var(--primary) / 0.7);
++    border-color: hsl(var(--primary) / 0.9);
+     border-style: solid;
+     pointer-events: none;
+   }
+@@ -215,7 +215,7 @@
+     border-radius: 0.375rem;
+     border: 1px solid hsl(var(--border));
+     background: hsl(var(--card) / 0.92);
+-    box-shadow: 0 12px 32px -20px rgb(0 0 0 / 0.7);
++    box-shadow: 0 12px 32px -20px rgb(0 0 0 / 0.7), 0 0 18px -6px hsl(var(--primary) / 0.18);
+   }
+   /* Batch 12: Yemen spotlight hero + drawer motion */
+   .hero-yemen {
+@@ -227,6 +227,13 @@
+       inset 0 2px 0 hsl(43 93% 57% / 0.85),
+       0 18px 44px -26px hsl(43 93% 57% / 0.45);
+   }
++  /* Batch 15: sci-fi chamfered corners + scanline texture */
++  .chamfer {
++    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
++  }
++  .scanlines {
++    background-image: repeating-linear-gradient(0deg, hsl(var(--foreground) / 0.03) 0 1px, transparent 1px 3px);
++  }
+   .animate-drawer {
+     animation: drawer-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+   }
+diff --git a/frontend/src/components/layout/app-shell.tsx b/frontend/src/components/layout/app-shell.tsx
+index cb6fe69..3431e31 100644
+--- a/frontend/src/components/layout/app-shell.tsx
++++ b/frontend/src/components/layout/app-shell.tsx
+@@ -141,10 +141,16 @@ function TopbarClock() {
+ function SystemHealthDot() {
+   const health = useQuery({ queryKey: ["top-health"], queryFn: api.getHealth, refetchInterval: 30000, retry: false });
+   const ok = health.data?.status === "ok" || health.data?.status === "healthy";
++  const level = health.isError ? "FAULT" : ok ? "READY" : "CHECK";
++  const cls = health.isError
++    ? "border-red-600/40 bg-red-600/10 text-red-700 dark:border-red-400/50 dark:bg-red-400/10 dark:text-red-300"
++    : ok
++      ? "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:border-emerald-400/50 dark:bg-emerald-400/10 dark:text-emerald-300"
++      : "border-amber-600/40 bg-amber-600/10 text-amber-700 dark:border-amber-400/50 dark:bg-amber-400/10 dark:text-amber-300";
+   return (
+-    <Link href="/system-health" className="inline-flex items-center gap-1.5 text-xs" title={health.data?.status ?? ""}>
+-      <span className={cn("h-2 w-2 rounded-full shrink-0", health.isError ? "bg-destructive" : ok ? "bg-success" : "bg-warning animate-pulse")} />
+-      <span className="hidden lg:inline font-mono text-[10px] text-muted-foreground">{health.isError ? "ERR" : (health.data?.status ?? "…")}</span>
++    <Link href="/system-health" title={health.data?.status ?? ""} className={cn("inline-flex items-center gap-1.5 border px-2 py-1 font-mono text-[9px] font-bold tracking-[0.25em]", cls)}>
++      <span className={cn("h-1.5 w-1.5 rounded-full", health.isError ? "bg-red-500" : ok ? "bg-emerald-400 shadow-[0_0_8px_hsl(150,62%,48%/0.8)]" : "bg-amber-400 animate-pulse")} />
++      <span className="hidden sm:inline" dir="ltr">{level}</span>
+     </Link>
+   );
+ }
+diff --git a/frontend/src/lib/i18n.tsx b/frontend/src/lib/i18n.tsx
+index a0968c5..a659f90 100644
+--- a/frontend/src/lib/i18n.tsx
++++ b/frontend/src/lib/i18n.tsx
+@@ -650,6 +650,9 @@ const dict = {
+     dash_live_now: "قنوات مباشرة",
+     dash_open_tacmap: "فتح الخريطة التكتيكية",
+     dash_all_yemen: "كل تغطية اليمن",
++    dash_flash: "البلاغات العاجلة",
++    dash_webcams: "كاميرات المراقبة",
++    dash_indicators: "المؤشرات والأنظمة",
+     health_db: "قاعدة البيانات",
+     health_redis: "الذاكرة المؤقتة (Redis)",
+     health_healthy: "سليم",
+@@ -1430,6 +1433,9 @@ const dict = {
+     dash_live_now: "Live Channels",
+     dash_open_tacmap: "Open Tac Map",
+     dash_all_yemen: "All Yemen Coverage",
++    dash_flash: "Flash Traffic",
++    dash_webcams: "Live Webcams",
++    dash_indicators: "Indicators & Systems",
+     health_db: "Database",
+     health_redis: "Redis cache",
+     health_healthy: "Healthy",

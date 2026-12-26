@@ -53,7 +53,7 @@ def test_dashboard_big_tac_map_and_segmented_filters():
     assert "dash_all_yemen" in dash
     assert "grid-cols-3" in dash  # segmented filter control
     assert "overflow-y-auto" in dash  # scrollable intel list
-    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash  # Batch 15 ops wall
+    assert "xl:grid-cols-[320px_minmax(0,1fr)_300px]" in dash  # Batch 16 reference wall
 
 
 def test_flat_sharp_primitives():

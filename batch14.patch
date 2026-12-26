@@ -1,0 +1,210 @@
+diff --git a/backend/tests/test_batch14.py b/backend/tests/test_batch14.py
+new file mode 100644
+index 0000000..dbc3bf1
+--- /dev/null
++++ b/backend/tests/test_batch14.py
+@@ -0,0 +1,48 @@
++"""Batch 14: fixes from the user's own screenshot — keyless Esri
++basemaps (no more "API KEY REQUIRED" tiles), dark tactical theme
++reset, high-contrast light tokens, Yemen-default intel filter,
++solid amber theater bar, decluttered breaking ticker.
++
++Static-contract tests (isolated). Tile reachability was verified
++separately with curl (HTTP 200, no key) during development.
++"""
++
++from pathlib import Path
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_keyless_esri_basemaps():
++    m = _read("src/components/feed/intel-map.tsx")
++    assert "Canvas/World_Dark_Gray_Base" in m
++    assert "Canvas/World_Light_Gray_Base" in m
++    assert "basemaps.cartocdn.com/dark_all" not in m
++    assert "basemaps.cartocdn.com/light_all" not in m
++    # Satellite imagery + labels stay keyless Esri services.
++    assert "World_Imagery" in m
++
++
++def test_dark_tactical_default_theme_reset():
++    prov = _read("src/components/providers.tsx")
++    assert 'defaultTheme="dark"' in prov
++    assert 'storageKey="abbad-theme"' in prov
++    css = _read("src/app/globals.css")
++    # High-contrast "day ops" light borders (was washed-out 82%).
++    assert "--border: 220 18% 60%" in css
++
++
++def test_yemen_default_filter_and_solid_bar():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert 'useState<FilterKey>("yemen")' in dash
++    assert "#f59e0b" in dash  # solid amber theater bar gradient
++
++
++def test_ticker_decluttered():
++    ticker = _read("src/components/feed/breaking-ticker.tsx")
++    assert "text-muted-foreground italic" not in ticker
++    assert "ticker-track" in ticker
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index ac7fa56..67a3b81 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -213,7 +213,7 @@ export default function DashboardPage() {
+   const [ready, setReady] = useState<{ status: string; checks: { name: string; healthy: boolean; detail: string }[] } | null>(null);
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState<string | null>(null);
+-  const [filter, setFilter] = useState<FilterKey>("all");
++  const [filter, setFilter] = useState<FilterKey>("yemen");
+   const [news, setNews] = useState<NewsArticle[]>([]);
+   const [newsLoading, setNewsLoading] = useState(true);
+   const [newsError, setNewsError] = useState(false);
+@@ -305,40 +305,43 @@ export default function DashboardPage() {
+   return (
+     <div className="mx-auto w-full max-w-[1600px] space-y-3 p-3 lg:p-4">
+       {/* THEATER 01 — Yemen situation bar (first, always) */}
+-      <section className="hero-yemen surface-card relative overflow-hidden px-4 py-3.5 sm:px-5">
++      <section
++        className="hero-yemen surface-card relative overflow-hidden px-4 py-3.5 text-black sm:px-5"
++        style={{ background: "linear-gradient(100deg, #f59e0b, #fbbf24 55%, #f59e0b)" }}
++      >
+         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+           <div className="flex items-baseline gap-2.5">
+-            <span className="text-3xl font-black tracking-tight text-amber-300">{t("nav_yemen")}</span>
+-            <span className="font-mono text-[9px] font-bold tracking-[0.35em] text-amber-200/70" dir="ltr">YEMEN OPS</span>
++            <span className="text-3xl font-black tracking-tight text-black">{t("nav_yemen")}</span>
++            <span className="font-mono text-[9px] font-bold tracking-[0.35em] text-black/60" dir="ltr">YEMEN OPS</span>
+           </div>
+           {heroTop ? (
+             <Link href={`/news/${heroTop.id}`} className="group min-w-0 flex-1 basis-72">
+-              <p className="line-clamp-2 text-[15px] font-bold leading-snug group-hover:text-amber-200" dir="auto">
++              <p className="line-clamp-2 text-[15px] font-bold leading-snug group-hover:text-amber-900" dir="auto">
+                 {articleTitle(heroTop, lang)}
+               </p>
+-              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-muted-foreground">
++              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-black/60">
+                 {heroTop.source && <span dir="auto">{heroTop.source.name}</span>}
+                 {heroTop.published_at && <span>{timeAgo(heroTop.published_at, lang)}</span>}
+                 {heroTop.is_breaking && <span className="font-bold text-destructive">FLASH</span>}
+               </p>
+             </Link>
+           ) : (
+-            <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("dash_yemen_sub")}</p>
++            <p className="min-w-0 flex-1 text-sm text-black/70">{t("dash_yemen_sub")}</p>
+           )}
+           <Link
+             href="/yemen"
+-            className="inline-flex items-center gap-1.5 rounded-[3px] bg-amber-500 px-4 py-2 text-sm font-black text-black shadow-lg shadow-amber-500/25 transition-colors hover:bg-amber-400"
++            className="inline-flex items-center gap-1.5 rounded-[3px] bg-black px-4 py-2 text-sm font-black text-amber-300 transition-colors hover:bg-neutral-900"
+           >
+             {t("dash_all_yemen")}
+             <ArrowLeft className="h-4 w-4" />
+           </Link>
+         </div>
+         {yemenHero.length > 1 && (
+-          <div className="mt-3 hidden gap-2 border-t border-amber-400/20 pt-2.5 md:grid md:grid-cols-3">
++          <div className="mt-3 hidden gap-2 border-t border-black/20 pt-2.5 md:grid md:grid-cols-3">
+             {yemenHero.slice(1, 4).map((a) => (
+               <Link key={a.id} href={`/news/${a.id}`} className="group min-w-0">
+-                <p className="line-clamp-1 text-xs font-semibold group-hover:text-amber-200" dir="auto">{articleTitle(a, lang)}</p>
+-                <p className="num mt-0.5 font-mono text-[10px] text-muted-foreground">
++                <p className="line-clamp-1 text-xs font-semibold group-hover:text-amber-900" dir="auto">{articleTitle(a, lang)}</p>
++                <p className="num mt-0.5 font-mono text-[10px] text-black/60">
+                   {a.source?.name ? <span dir="auto">{a.source.name} · </span> : null}
+                   {a.published_at ? timeAgo(a.published_at, lang) : ""}
+                 </p>
+diff --git a/frontend/src/app/globals.css b/frontend/src/app/globals.css
+index 67d1573..c47ff24 100644
+--- a/frontend/src/app/globals.css
++++ b/frontend/src/app/globals.css
+@@ -39,19 +39,19 @@
+   }
+ 
+   .light {
+-    --background: 220 20% 94%;
++    --background: 220 20% 88%;
+     --foreground: 222 22% 14%;
+     --card: 0 0% 100%;
+     --card-foreground: 222 22% 14%;
+     --popover: 0 0% 100%;
+     --popover-foreground: 222 22% 14%;
+-    --primary: 200 95% 45%;
++    --primary: 200 95% 38%;
+     --primary-foreground: 0 0% 100%;
+-    --primary-glow: 200 95% 45% / 0.08;
++    --primary-glow: 200 95% 38% / 0.08;
+     --secondary: 220 14% 90%;
+     --secondary-foreground: 222 22% 14%;
+     --muted: 220 14% 88%;
+-    --muted-foreground: 220 9% 46%;
++    --muted-foreground: 220 15% 30%;
+     --accent: 220 14% 86%;
+     --accent-foreground: 222 22% 14%;
+     --destructive: 358 80% 50%;
+@@ -60,10 +60,10 @@
+     --warning-foreground: 0 0% 100%;
+     --success: 150 60% 38%;
+     --success-foreground: 0 0% 100%;
+-    --border: 220 13% 82%;
++    --border: 220 18% 60%;
+     --border-glass: 220 13% 82% / 0.5;
+-    --input: 220 13% 82%;
+-    --ring: 200 95% 45%;
++    --input: 220 18% 60%;
++    --ring: 200 95% 38%;
+   }
+ }
+ 
+diff --git a/frontend/src/components/feed/breaking-ticker.tsx b/frontend/src/components/feed/breaking-ticker.tsx
+index e94257f..b46b126 100644
+--- a/frontend/src/components/feed/breaking-ticker.tsx
++++ b/frontend/src/components/feed/breaking-ticker.tsx
+@@ -108,12 +108,6 @@ export function BreakingTicker() {
+                   <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
+                   <span dir="auto" className="max-w-md truncate" title={showOriginal ? a.title : undefined}>{mainTitle}</span>
+                 </Link>
+-                {showOriginal && (
+-                  <span dir="auto" className="max-w-md truncate text-[10px] text-muted-foreground italic" title={a.title}>
+-                    {a.title}
+-                    {translated ? ` · ${t("tr_translated")}` : ""}
+-                  </span>
+-                )}
+                 {!translated && !storedTitle && a.language && a.language !== targetLang && (
+                   <button
+                     type="button"
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index cbf2296..5ff2d2c 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -20,8 +20,10 @@ import { formatDate, formatNumber } from "@/lib/format";
+ const inputCls =
+   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+ const labelCls = "text-xs font-medium text-muted-foreground";
+-const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+-const LIGHT_TILE_URL = process.env.NEXT_PUBLIC_MAP_LIGHT_TILE_URL || "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
++// Batch 14: Esri official services (keyless, verified HTTP 200) —
++// Carto raster tiles began serving "API KEY REQUIRED" watermarks.
++const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
++const LIGHT_TILE_URL = process.env.NEXT_PUBLIC_MAP_LIGHT_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+ const SATELLITE_TILE_URL = process.env.NEXT_PUBLIC_MAP_SATELLITE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+ const SATELLITE_LABELS_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+ type BasemapKind = "satellite" | "dark" | "light";
+diff --git a/frontend/src/components/providers.tsx b/frontend/src/components/providers.tsx
+index 8316d7e..c8d65c8 100644
+--- a/frontend/src/components/providers.tsx
++++ b/frontend/src/components/providers.tsx
+@@ -36,7 +36,7 @@ export function Providers({ children }: { children: ReactNode }) {
+ 
+   return (
+     <QueryClientProvider client={queryClient}>
+-      <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
++      <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey="abbad-theme">
+         <LanguageProvider>{children}</LanguageProvider>
+       </ThemeProvider>
+     </QueryClientProvider>

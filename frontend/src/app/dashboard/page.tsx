@@ -48,7 +48,10 @@ const FILTERS: { key: FilterKey; label: DictKey }[] = [
 async function fetchFilter(f: FilterKey): Promise<NewsArticle[]> {
   switch (f) {
     case "yemen":
-      return (await api.getNews({ country_code: "YE", sort: "date_desc", size: 14 })).items ?? [];
+      const items = (await api.getNews({ country_code: "YE", region_class: "yemen", sort: "date_desc", size: 14 })).items ?? [];
+      // Client guard: the Yemen rail must never surface a non-Yemen item,
+      // even when a source was miscategorised at ingest time.
+      return items.filter((a) => !a.country || a.country.code?.toUpperCase() === "YE");
     case "breaking":
       return (await api.getNews({ is_breaking: true, sort: "date_desc", size: 14 })).items ?? [];
     case "mideast":
@@ -259,11 +262,11 @@ export default function DashboardPage() {
       try {
         const [s, y] = await Promise.all([
           api.getStats(),
-          api.getNews({ country_code: "YE", sort: "date_desc", size: 5 }).catch(() => null),
+          api.getNews({ country_code: "YE", region_class: "yemen", sort: "date_desc", size: 5 }).catch(() => null),
         ]);
         if (!cancelled) {
           setStats(s);
-          setYemenHero(y?.items ?? []);
+          setYemenHero((y?.items ?? []).filter((a) => !a.country || a.country.code?.toUpperCase() === "YE"));
         }
       } catch (e) {
         if (!cancelled) {
@@ -408,7 +411,7 @@ export default function DashboardPage() {
       </section>
 
       {/* OPS WALL GRID: intel rail | BIG tactical map | flash + status */}
-      <div className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-[320px_minmax(0,1fr)_300px]">
         {/* START rail: on-demand intel feed */}
         <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className="order-2 xl:order-1">
           <div className="grid grid-cols-3 gap-px border-b border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
@@ -467,13 +470,22 @@ export default function DashboardPage() {
               <ArrowLeft className="h-3 w-3" />
             </Link>
           </div>
-          <IntelMap />
+          <div className="h-[480px] xl:h-[560px]">
+            <IntelMap compact />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-primary/15 bg-primary/5 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#2dd4bf" }} />{t("nav_news")}</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#f59e0b" }} />{t("ai_events")}</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#a78bfa" }} />{t("nav_social")}</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#10b981" }} />{t("cam_cameras")}</span>
+            <span className="ms-auto hidden font-mono text-[9px] tracking-[0.2em] sm:inline" dir="ltr">ESRI DARK BASE // AUTO-REFRESH</span>
+          </div>
         </section>
 
         {/* END rail: flash traffic + system status */}
         <div className="order-3 flex flex-col gap-3">
-          <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking">
-            <div className="max-h-[240px] overflow-y-auto px-2.5 py-1">
+          <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking" className="min-h-[280px] flex-1">
+            <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1">
               {flashNews.length === 0 ? (
                 <EmptyState message={t("noResults")} />
               ) : (
@@ -485,7 +497,7 @@ export default function DashboardPage() {
               )}
             </div>
           </HudPanel>
-          <div className="mt-auto">
+          <div>
             <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
           </div>
         </div>
@@ -532,6 +544,14 @@ export default function DashboardPage() {
             <p className="mt-1.5 flex items-center gap-2 font-mono text-[9px] tracking-[0.2em] text-muted-foreground">
               <span dir="auto">{liveCh.name}</span>
               {liveCh.latinName && <span dir="ltr">{"// " + liveCh.latinName.toUpperCase()}</span>}
+              <a
+                href={`https://www.youtube.com/channel/${liveCh.channelId}/live`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ms-auto shrink-0 font-bold text-primary hover:underline"
+              >
+                {lang === "ar" ? "المصدر على يوتيوب" : "SOURCE ON YOUTUBE"}
+              </a>
             </p>
           </div>
         </HudPanel>

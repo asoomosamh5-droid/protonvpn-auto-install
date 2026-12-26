@@ -1,0 +1,1223 @@
+diff --git a/backend/tests/test_batch8_ui.py b/backend/tests/test_batch8_ui.py
+new file mode 100644
+index 0000000..16d0a19
+--- /dev/null
++++ b/backend/tests/test_batch8_ui.py
+@@ -0,0 +1,111 @@
++"""Batch 8: UI refresh — navigation coverage, mobile bottom bar,
++shared PageHeader adoption, responsive dashboard, i18n keys, and
++the unified surface styling.
++
++Static-contract tests (same style as batches 5-7): the real proof is
++`npm run build` + Jest, run alongside this file in CI/manual checks.
++Isolated — no DB, no network.
++"""
++
++from pathlib import Path
++
++FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_shell_exposes_all_core_sections():
++    shell = _read("src/components/layout/app-shell.tsx")
++    for href in [
++        "/dashboard", "/map", "/news", "/news?bookmarks=1", "/breaking",
++        "/search", "/yemen", "/middle-east", "/world", "/cameras",
++        "/social", "/media", "/satellite", "/ai", "/threats", "/alerts",
++        "/notifications", "/reports", "/correlations", "/entities",
++        "/timeline", "/sources", "/json-sources", "/system-health",
++        "/admin/users", "/admin/audit", "/settings",
++    ]:
++        assert f'href: "{href}"' in shell, href
++
++
++def test_mobile_bottom_navigation_and_search_shortcut():
++    shell = _read("src/components/layout/app-shell.tsx")
++    assert 'MOBILE_PRIMARY_HREFS' not in shell  # hrefs live in the map below
++    assert '["/dashboard", "/news", "/map", "/social", "/cameras"]' in shell
++    assert "fixed inset-x-0 bottom-0" in shell
++    assert "pb-[env(safe-area-inset-bottom)]" in shell
++    # Ctrl/Cmd+K focuses global search.
++    assert "ctrlKey" in shell and "metaKey" in shell
++    assert 'e.key.toLowerCase() === "k"' in shell
++    # Free-tier note + breadcrumb group label rendered.
++    assert 't("ui_free_tier")' in shell
++    assert "activeGroup" in shell
++
++
++def test_page_header_adopted_by_section_pages():
++    component = _read("src/components/ui/page-header.tsx")
++    assert "export function PageHeader" in component
++    for rel in [
++        "src/app/news/page.tsx",
++        "src/app/breaking/page.tsx",
++        "src/app/yemen/page.tsx",
++        "src/app/middle-east/page.tsx",
++        "src/app/world/page.tsx",
++        "src/app/events/page.tsx",
++        "src/app/cameras/page.tsx",
++        "src/app/search/page.tsx",
++        "src/app/satellite/page.tsx",
++    ]:
++        text = _read(rel)
++        assert "PageHeader" in text, rel
++        assert 'from "@/components/ui/page-header"' in text, rel
++
++
++def test_dashboard_is_responsive_with_map_first_on_mobile():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "grid-cols-1" in dash
++    assert "lg:grid-cols-[260px_minmax(0,1fr)_300px]" in dash
++    assert "order-1 min-w-0 animate-fade-up lg:order-2" in dash
++    # Quick actions to the three live surfaces + Yemen watch.
++    for key in ["dash_openLiveMap", "dash_openCameras", "dash_openSocial", "dash_openYemen"]:
++        assert f't("{key}")' in dash or f'"{key}"' in dash
++
++
++def test_new_i18n_keys_exist_in_both_languages():
++    i18n = _read("src/lib/i18n.tsx")
++    for key in [
++        "ui_free_tier", "ui_free_tier_note", "ui_searchShortcut",
++        "page_cameras_subtitle", "page_breaking_subtitle",
++        "page_yemen_subtitle", "page_middle_east_subtitle",
++        "page_world_subtitle", "page_search_subtitle",
++        "dash_openLiveMap", "dash_openCameras", "dash_openSocial",
++        "dash_openYemen",
++    ]:
++        assert i18n.count(f"{key}:") >= 2, key
++
++
++def test_unified_surface_and_reduced_motion_styles():
++    css = _read("src/app/globals.css")
++    assert ".surface-card" in css
++    assert ".chip" in css
++    assert "prefers-reduced-motion" in css
++    # Mobile map controls stay clear of the bottom navigation bar.
++    assert "maplibregl-ctrl-bottom-right" in css
++
++
++def test_feeds_use_surface_cards():
++    for rel in [
++        "src/components/feed/news-feed.tsx",
++        "src/components/feed/news-card.tsx",
++        "src/components/feed/social-feed.tsx",
++        "src/components/feed/states.tsx",
++    ]:
++        assert "surface-card" in _read(rel), rel
++
++
++def test_cameras_page_shows_source_names_and_stats():
++    page = _read("src/app/cameras/page.tsx")
++    assert "srcItems.find" in page
++    assert "page_cameras_subtitle" in page
++    assert 't("src_stateActive")' in page
+diff --git a/frontend/jest.config.js b/frontend/jest.config.js
+index 0e3aedd..e37b905 100644
+--- a/frontend/jest.config.js
++++ b/frontend/jest.config.js
+@@ -2,7 +2,7 @@
+ module.exports = {
+   testEnvironment: "jsdom",
+   transform: {
+-    "^.+\\.tsx?$": "ts-jest",
++    "^.+\\.tsx?$": ["ts-jest", { tsconfig: { jsx: "react-jsx" } }],
+   },
+   moduleNameMapper: {
+     "^@/(.*)$": "<rootDir>/src/$1",
+diff --git a/frontend/src/app/breaking/page.tsx b/frontend/src/app/breaking/page.tsx
+index 44ca2c0..cc2f219 100644
+--- a/frontend/src/app/breaking/page.tsx
++++ b/frontend/src/app/breaking/page.tsx
+@@ -1,17 +1,18 @@
+ "use client";
+ 
+ import { Suspense } from "react";
++import { Zap } from "lucide-react";
++
+ import { NewsFeed } from "@/components/feed/news-feed";
+ import { LoadingState } from "@/components/feed/states";
++import { PageHeader } from "@/components/ui/page-header";
+ import { useI18n } from "@/lib/i18n";
+ 
+ export default function BreakingPage() {
+   const { t } = useI18n();
+   return (
+-    <div className="space-y-4">
+-      <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-destructive">
+-        {t("nav_breaking")}
+-      </h1>
++    <div className="page-shell">
++      <PageHeader icon={Zap} tone="destructive" title={t("nav_breaking")} subtitle={t("page_breaking_subtitle")} />
+       <Suspense fallback={<LoadingState />}>
+         <NewsFeed presetBreaking />
+       </Suspense>
+diff --git a/frontend/src/app/cameras/page.tsx b/frontend/src/app/cameras/page.tsx
+index c5dfa19..8ef82f5 100644
+--- a/frontend/src/app/cameras/page.tsx
++++ b/frontend/src/app/cameras/page.tsx
+@@ -7,6 +7,7 @@ import { Play, Plus, Power, Trash2, Video } from "lucide-react";
+ import { Badge } from "@/components/ui/badge";
+ import { Button } from "@/components/ui/button";
+ import { Card } from "@/components/ui/card";
++import { PageHeader } from "@/components/ui/page-header";
+ import {
+   api,
+   type CameraItem,
+@@ -87,13 +88,32 @@ export default function CamerasPage() {
+ 
+   return (
+     <div className="space-y-4">
+-      <div className="flex flex-wrap items-center justify-between gap-2">
+-        <h1 className="text-2xl font-bold tracking-tight">{t("nav_cameras")}</h1>
+-        <div className="flex items-center gap-2">
+-          <Button size="sm" onClick={() => setOpenSource((v) => !v)}><Plus className="me-1 h-3.5 w-3.5" />{t("cam_addSource")}</Button>
+-          <Button size="sm" disabled={srcItems.length === 0} onClick={() => setOpenCamera((v) => !v)}><Video className="me-1 h-3.5 w-3.5" />{t("cam_addCamera")}</Button>
++      <PageHeader
++        icon={Video}
++        title={t("nav_cameras")}
++        subtitle={t("page_cameras_subtitle")}
++        actions={(
++          <>
++            <Button size="sm" onClick={() => setOpenSource((v) => !v)}><Plus className="me-1 h-3.5 w-3.5" />{t("cam_addSource")}</Button>
++            <Button size="sm" disabled={srcItems.length === 0} onClick={() => setOpenCamera((v) => !v)}><Video className="me-1 h-3.5 w-3.5" />{t("cam_addCamera")}</Button>
++          </>
++        )}
++      />
++
++      {(camItems.length > 0 || srcItems.length > 0) && (
++        <div className="grid gap-3 sm:grid-cols-3">
++          {[
++            { label: t("nav_cameras"), value: camItems.length },
++            { label: t("src_stateActive"), value: camItems.filter((c) => c.is_enabled).length },
++            { label: t("nav_sources"), value: srcItems.length },
++          ].map((stat) => (
++            <Card key={stat.label} className="surface-card p-4">
++              <p className="text-xs text-muted-foreground">{stat.label}</p>
++              <p className="num mt-1 font-mono text-2xl font-bold">{stat.value}</p>
++            </Card>
++          ))}
+         </div>
+-      </div>
++      )}
+ 
+       {notice && (
+         <Card className={cn("p-3 text-sm", notice.ok ? "border-emerald-500/50 text-emerald-400" : "border-destructive/60 text-destructive")}>
+@@ -103,7 +123,7 @@ export default function CamerasPage() {
+ 
+       {/* Add camera source */}
+       {openSource && (
+-        <Card className="p-4 space-y-3">
++        <Card className="surface-card p-4 space-y-3">
+           <h3 className="text-sm font-semibold">{t("cam_addSource")}</h3>
+           <div className="grid gap-3 sm:grid-cols-3">
+             <div className="space-y-1">
+@@ -132,7 +152,7 @@ export default function CamerasPage() {
+ 
+       {/* Add camera */}
+       {openCamera && (
+-        <Card className="p-4 space-y-3">
++        <Card className="surface-card p-4 space-y-3">
+           <h3 className="text-sm font-semibold">{t("cam_addCamera")}</h3>
+           <div className="grid gap-3 sm:grid-cols-3">
+             <div className="space-y-1">
+@@ -191,10 +211,10 @@ export default function CamerasPage() {
+       )}
+ 
+       {/* List */}
+-      <Card>
++      <Card className="surface-card overflow-hidden">
+         <div className="overflow-x-auto">
+-          <table className="w-full text-left text-sm">
+-            <thead className="bg-muted">
++          <table className="w-full text-start text-sm">
++            <thead className="bg-primary/5 text-xs uppercase tracking-wide text-muted-foreground">
+               <tr>
+                 <th className="p-3">#{t("id")}</th>
+                 <th className="p-3">{t("name")}</th>
+@@ -216,10 +236,10 @@ export default function CamerasPage() {
+                 </tr>
+               )}
+               {camItems.map((c) => (
+-                <tr key={c.id} className="border-b group">
++                <tr key={c.id} className="group border-b transition-colors last:border-b-0 hover:bg-accent/40">
+                   <td className="p-3 font-mono">{c.id}</td>
+                   <td className="p-3" dir="auto">{c.name}</td>
+-                  <td className="p-3 text-[11px] text-muted-foreground" dir="ltr">{c.source_id}</td>
++                  <td className="p-3 text-[11px] text-muted-foreground" dir="auto">{srcItems.find((x) => x.id === c.source_id)?.name ?? c.source_id}</td>
+                   <td className="p-3 text-[11px] text-muted-foreground">{c.content_type}</td>
+                   <td className="p-3">
+                     <Badge variant={c.is_enabled ? "default" : "outline"}>
+@@ -228,7 +248,7 @@ export default function CamerasPage() {
+                   </td>
+                   <td className="p-3">
+                     {c.source_url ? (
+-                      <img src={c.source_url} alt="" className="h-12 w-16 rounded object-cover border" loading="lazy" />
++                      <img src={c.source_url} alt="" className="h-12 w-16 rounded-lg object-cover border" loading="lazy" referrerPolicy="no-referrer" />
+                     ) : (
+                       <div className="h-12 w-16 rounded bg-muted flex items-center justify-center text-[10px] text-muted-foreground">{t("noPreview")}</div>
+                     )}
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 433960a..1665943 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -21,6 +21,9 @@ import {
+   Users,
+   Lock,
+   Terminal,
++  MapPin,
++  Share2,
++  Video,
+ } from "lucide-react";
+ import { api, ApiError, type DashboardStats, type NewsArticle } from "@/lib/api";
+ import { useI18n, type DictKey } from "@/lib/i18n";
+@@ -354,15 +357,32 @@ export default function DashboardPage() {
+   return (
+     <div className="min-h-screen space-y-0">
+       {/* Top Command Strip */}
+-      <header className="sticky top-0 z-40 border-b border-border/40 bg-background/80 backdrop-blur-md px-4 py-2.5">
++      <header className="relative overflow-hidden border-b border-primary/25 bg-[radial-gradient(ellipse_70%_130%_at_85%_-30%,hsl(var(--primary)/0.18),transparent),linear-gradient(to_bottom,hsl(var(--card)/0.85),hsl(var(--background)/0.6))] px-4 py-3 backdrop-blur-md">
+         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+           <div className="flex items-center gap-2.5">
+             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/40 shadow-lg shadow-primary/25">
+               <ShieldAlert className="h-4.5 w-4.5 text-primary-foreground" />
+             </div>
+             <div className="min-w-0">
+-              <h1 className="font-bold tracking-tight text-sm text-foreground">{t("nav_dashboard_map")}</h1>
+-              <p className="text-[9px] text-muted-foreground">{t("tagline")}</p>
++              <h1 className="font-bold tracking-tight text-foreground">{t("nav_dashboard_map")}</h1>
++              <p className="text-[11px] leading-relaxed text-muted-foreground">{t("tagline")}</p>
++              <div className="mt-2 flex flex-wrap items-center gap-1.5">
++                {([
++                  ["/map", "dash_openLiveMap", MapPin],
++                  ["/yemen", "dash_openYemen", MapPin],
++                  ["/cameras", "dash_openCameras", Video],
++                  ["/social", "dash_openSocial", Share2],
++                ] as [string, DictKey, typeof MapPin][]).map(([href, key, Icon]) => (
++                  <Link
++                    key={href}
++                    href={href}
++                    className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/20"
++                  >
++                    <Icon className="h-3.5 w-3.5" />
++                    {t(key)}
++                  </Link>
++                ))}
++              </div>
+             </div>
+           </div>
+ 
+@@ -405,19 +425,19 @@ export default function DashboardPage() {
+       </nav>
+ 
+       {/* Main Workspace */}
+-      <div className="grid grid-cols-[260px_minmax(0,1fr)_320px] gap-0 min-h-[calc(100vh-72px)]">
++      <div className="grid grid-cols-1 gap-3 p-3 lg:grid-cols-[260px_minmax(0,1fr)_300px] lg:p-4 xl:min-h-[calc(100vh-12rem)]">
+         {/* LEFT — Live Intelligence Feed (compact rail) */}
+-        <aside className="space-y-2 min-w-0 animate-fade-up">
++        <aside className="order-2 min-w-0 space-y-2 animate-fade-up lg:order-1">
+           <IntelligenceFeed articles={latestNews} lang={lang} t={t} />
+         </aside>
+ 
+         {/* CENTER — Dominant Intelligence Map */}
+-        <main className="min-w-0 flex-1 animate-fade-up" style={{ animationDelay: "80ms" }}>
++        <main className="order-1 min-w-0 animate-fade-up lg:order-2" style={{ animationDelay: "80ms" }}>
+           <IntelMap />
+         </main>
+ 
+         {/* RIGHT — Compact Operational Status */}
+-        <aside className="space-y-2 animate-fade-up" style={{ animationDelay: "160ms" }}>
++        <aside className="order-3 space-y-2 animate-fade-up" style={{ animationDelay: "160ms" }}>
+           <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
+         </aside>
+       </div>
+diff --git a/frontend/src/app/events/page.tsx b/frontend/src/app/events/page.tsx
+index 1e76211..0c69752 100644
+--- a/frontend/src/app/events/page.tsx
++++ b/frontend/src/app/events/page.tsx
+@@ -1,15 +1,18 @@
+ "use client";
+ 
+ import { Suspense } from "react";
++import { History } from "lucide-react";
++
+ import { EventTimeline } from "@/components/feed/event-timeline";
+ import { LoadingState } from "@/components/feed/states";
++import { PageHeader } from "@/components/ui/page-header";
+ import { useI18n } from "@/lib/i18n";
+ 
+ export default function EventsPage() {
+   const { t } = useI18n();
+   return (
+-    <div className="space-y-4">
+-      <h1 className="text-2xl font-bold tracking-tight">{t("nav_events")}</h1>
++    <div className="page-shell">
++      <PageHeader icon={History} title={t("nav_events")} subtitle={t("tagline")} />
+       <Suspense fallback={<LoadingState />}>
+         <EventTimeline />
+       </Suspense>
+diff --git a/frontend/src/app/globals.css b/frontend/src/app/globals.css
+index 30f4427..2cb244c 100644
+--- a/frontend/src/app/globals.css
++++ b/frontend/src/app/globals.css
+@@ -210,6 +210,64 @@
+     background-clip: text;
+     color: transparent;
+   }
++  /* Batch 8: unified modern surfaces used across pages/cards */
++  .surface-card {
++    border-radius: 1rem;
++    border: 1px solid hsl(var(--border) / 0.7);
++    background: hsl(var(--card) / 0.82);
++    box-shadow: 0 1px 2px rgb(0 0 0 / 0.22), 0 18px 44px -26px rgb(0 0 0 / 0.6);
++    backdrop-filter: blur(14px) saturate(130%);
++  }
++  .page-shell {
++    margin-inline: auto;
++    width: 100%;
++    max-width: 110rem;
++    display: flex;
++    flex-direction: column;
++    gap: 1rem;
++  }
++  .chip {
++    display: inline-flex;
++    align-items: center;
++    gap: 0.375rem;
++    border-radius: 999px;
++    border: 1px solid hsl(var(--primary) / 0.3);
++    background: hsl(var(--primary) / 0.1);
++    padding: 0.25rem 0.625rem;
++    font-size: 11px;
++    font-weight: 600;
++    color: hsl(var(--primary));
++  }
++  .meta-text {
++    font-size: 11px;
++    line-height: 1.5;
++    color: hsl(var(--muted-foreground));
++  }
++  .num {
++    font-variant-numeric: tabular-nums;
++  }
++  /* MapLibre chrome polish */
++  .maplibregl-ctrl-group {
++    border-radius: 12px;
++    overflow: hidden;
++    box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
++  }
++  /* Keep map controls clear of the mobile bottom navigation */
++  @media (max-width: 767px) {
++    .maplibregl-ctrl-bottom-right,
++    .maplibregl-ctrl-bottom-left {
++      bottom: 4.75rem;
++    }
++    .maplibregl-ctrl-attrib {
++      margin-bottom: 3.5rem;
++    }
++  }
++  @media (prefers-reduced-motion: reduce) {
++    .ticker-track,
++    .animate-fade-up {
++      animation: none !important;
++    }
++  }
+   /* Subtle lift on hover for interactive cards */
+   .lift-hover {
+     transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.2s ease;
+diff --git a/frontend/src/app/middle-east/page.tsx b/frontend/src/app/middle-east/page.tsx
+index 2b5fc09..8e9d4d9 100644
+--- a/frontend/src/app/middle-east/page.tsx
++++ b/frontend/src/app/middle-east/page.tsx
+@@ -1,15 +1,18 @@
+ "use client";
+ 
+ import { Suspense } from "react";
++import { Globe2 } from "lucide-react";
++
+ import { NewsFeed } from "@/components/feed/news-feed";
+ import { LoadingState } from "@/components/feed/states";
++import { PageHeader } from "@/components/ui/page-header";
+ import { useI18n } from "@/lib/i18n";
+ 
+ export default function Page() {
+   const { t } = useI18n();
+   return (
+-    <div className="space-y-4">
+-      <h1 className="text-2xl font-bold tracking-tight">{t("nav_middleEast")}</h1>
++    <div className="page-shell">
++      <PageHeader icon={Globe2} title={t("nav_middleEast")} subtitle={t("page_middle_east_subtitle")} />
+       <Suspense fallback={<LoadingState />}>
+         <NewsFeed preset={{ region_class: "middle_east" }} />
+       </Suspense>
+diff --git a/frontend/src/app/news/page.tsx b/frontend/src/app/news/page.tsx
+index 16525c9..40a34f4 100644
+--- a/frontend/src/app/news/page.tsx
++++ b/frontend/src/app/news/page.tsx
+@@ -1,15 +1,18 @@
+ "use client";
+ 
+ import { Suspense } from "react";
++import { Newspaper } from "lucide-react";
++
+ import { NewsFeed } from "@/components/feed/news-feed";
+ import { LoadingState } from "@/components/feed/states";
++import { PageHeader } from "@/components/ui/page-header";
+ import { useI18n } from "@/lib/i18n";
+ 
+ export default function NewsPage() {
+   const { t } = useI18n();
+   return (
+-    <div className="space-y-4">
+-      <h1 className="text-2xl font-bold tracking-tight">{t("nav_news")}</h1>
++    <div className="page-shell">
++      <PageHeader icon={Newspaper} title={t("nav_news")} subtitle={t("tagline")} />
+       <Suspense fallback={<LoadingState />}>
+         <NewsFeed />
+       </Suspense>
+diff --git a/frontend/src/app/satellite/page.tsx b/frontend/src/app/satellite/page.tsx
+index 5ba322f..1220a0f 100644
+--- a/frontend/src/app/satellite/page.tsx
++++ b/frontend/src/app/satellite/page.tsx
+@@ -1,6 +1,9 @@
+ "use client";
+ 
++import { Satellite } from "lucide-react";
++
+ import { LoadingState } from "@/components/feed/states";
++import { PageHeader } from "@/components/ui/page-header";
+ import { Card } from "@/components/ui/card";
+ import { api, type SatelliteSceneItem } from "@/lib/api";
+ import { useI18n } from "@/lib/i18n";
+@@ -20,15 +23,20 @@ export default function SatellitePage() {
+   }, []);
+ 
+   if (loading) return <LoadingState rows={5} />;
+-  if (error) return <p className="text-destructive">{error}</p>;
++  if (error) return (
++    <div className="page-shell">
++      <PageHeader icon={Satellite} title={t("nav_satellite")} subtitle={t("tagline")} />
++      <p className="surface-card border-destructive/50 p-4 text-sm text-destructive" role="alert">{error}</p>
++    </div>
++  );
+ 
+   return (
+-    <div className="space-y-4">
+-      <h1 className="text-2xl font-bold tracking-tight">{t("nav_satellite")}</h1>
+-      <Card>
++    <div className="page-shell">
++      <PageHeader icon={Satellite} title={t("nav_satellite")} subtitle={t("tagline")} />
++      <Card className="surface-card overflow-hidden">
+         <div className="overflow-x-auto">
+-          <table className="w-full text-left">
+-            <thead className="bg-muted">
++          <table className="w-full text-start">
++            <thead className="bg-primary/5 text-xs uppercase tracking-wide text-muted-foreground">
+               <tr>
+                 <th className="p-3">ID</th>
+                 <th className="p-3">{t("sat_provider")}</th>
+@@ -40,7 +48,7 @@ export default function SatellitePage() {
+             </thead>
+             <tbody>
+               {scenes.map((s) => (
+-                <tr key={s.id} className="border-b">
++                <tr key={s.id} className="border-b transition-colors last:border-b-0 hover:bg-accent/40">
+                   <td className="p-3">{s.id}</td>
+                   <td className="p-3">{s.provider_id ?? "-"}</td>
+                   <td className="p-3">{s.satellite_name ?? "-"}</td>
+diff --git a/frontend/src/app/search/page.tsx b/frontend/src/app/search/page.tsx
+index ca5ee81..0e9bafa 100644
+--- a/frontend/src/app/search/page.tsx
++++ b/frontend/src/app/search/page.tsx
+@@ -1,5 +1,8 @@
+ "use client";
+ 
++import { Search } from "lucide-react";
++
++import { PageHeader } from "@/components/ui/page-header";
+ import { api, type AiSearchItem } from "@/lib/api";
+ import { useState, useEffect } from "react";
+ import { useI18n } from "@/lib/i18n";
+@@ -37,19 +40,20 @@ export default function SearchPage() {
+   };
+ 
+   return (
+-    <div className="space-y-4 max-w-4xl mx-auto">
+-      <h1 className="text-2xl font-bold tracking-tight">{t("nav_search")}</h1>
+-      <div className="card space-y-3 p-4">
++    <div className="page-shell max-w-4xl">
++      <PageHeader icon={Search} title={t("nav_search")} subtitle={t("page_search_subtitle")} />
++      <div className="surface-card space-y-3 rounded-2xl p-4">
+         <input
+           value={query}
+           onChange={(e) => setQuery(e.target.value)}
+           placeholder={t("searchPlaceholder")}
+-          className="border rounded p-2 w-full"
++          dir="auto"
++          className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+         />
+         <select
+           value={scope}
+           onChange={handleScopeChange}
+-          className="border rounded p-1"
++          className="h-10 rounded-xl border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+         >
+           <option value="all">{t("all")}</option>
+           <option value="articles">{t("scope_articles")}</option>
+@@ -68,7 +72,7 @@ export default function SearchPage() {
+       {loading && <p className="mt-2 text-muted-foreground">{t("loading")}</p>}
+ 
+       {results.length > 0 && (
+-        <div className="mt-4 p-3 bg-muted rounded">
++        <div className="surface-card mt-4 rounded-2xl p-4">
+           <h2 className="font-semibold mb-2">{t("results")}</h2>
+           <p className="text-sm text-muted-foreground mb-3">
+             {t("page")} {page} {t("of")} {Math.ceil(results.length / size)}
+@@ -87,7 +91,7 @@ export default function SearchPage() {
+       )}
+ 
+       {!loading && results.length === 0 && !error && query.trim() && (
+-        <div className="mt-4 p-3 bg-muted rounded">
++        <div className="surface-card mt-4 rounded-2xl p-4">
+           <p className="text-sm text-muted-foreground">{t("noResults")}</p>
+         </div>
+       )}
+diff --git a/frontend/src/app/world/page.tsx b/frontend/src/app/world/page.tsx
+index 7831828..eb98c03 100644
+--- a/frontend/src/app/world/page.tsx
++++ b/frontend/src/app/world/page.tsx
+@@ -1,15 +1,18 @@
+ "use client";
+ 
+ import { Suspense } from "react";
++import { Globe } from "lucide-react";
++
+ import { NewsFeed } from "@/components/feed/news-feed";
+ import { LoadingState } from "@/components/feed/states";
++import { PageHeader } from "@/components/ui/page-header";
+ import { useI18n } from "@/lib/i18n";
+ 
+ export default function Page() {
+   const { t } = useI18n();
+   return (
+-    <div className="space-y-4">
+-      <h1 className="text-2xl font-bold tracking-tight">{t("nav_world")}</h1>
++    <div className="page-shell">
++      <PageHeader icon={Globe} title={t("nav_world")} subtitle={t("page_world_subtitle")} />
+       <Suspense fallback={<LoadingState />}>
+         <NewsFeed preset={{ sort: "fetched_desc" }} />
+       </Suspense>
+diff --git a/frontend/src/app/yemen/page.tsx b/frontend/src/app/yemen/page.tsx
+index 8124169..f85ed2e 100644
+--- a/frontend/src/app/yemen/page.tsx
++++ b/frontend/src/app/yemen/page.tsx
+@@ -1,15 +1,18 @@
+ "use client";
+ 
+ import { Suspense } from "react";
++import { MapPin } from "lucide-react";
++
+ import { NewsFeed } from "@/components/feed/news-feed";
+ import { LoadingState } from "@/components/feed/states";
++import { PageHeader } from "@/components/ui/page-header";
+ import { useI18n } from "@/lib/i18n";
+ 
+ export default function Page() {
+   const { t } = useI18n();
+   return (
+-    <div className="space-y-4">
+-      <h1 className="text-2xl font-bold tracking-tight">{t("nav_yemen")}</h1>
++    <div className="page-shell">
++      <PageHeader icon={MapPin} title={t("nav_yemen")} subtitle={t("page_yemen_subtitle")} />
+       <Suspense fallback={<LoadingState />}>
+         <NewsFeed preset={{ country_code: "YE" }} />
+       </Suspense>
+diff --git a/frontend/src/components/feed/news-card.tsx b/frontend/src/components/feed/news-card.tsx
+index b6e05d0..2c731d1 100644
+--- a/frontend/src/components/feed/news-card.tsx
++++ b/frontend/src/components/feed/news-card.tsx
+@@ -106,14 +106,14 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
+     <img
+       src={article.thumbnail_url}
+       alt=""
+-      className={grid ? "h-36 w-full rounded-t-md object-cover" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-md object-cover"}
++      className={grid ? "h-36 w-full rounded-t-2xl object-cover" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-xl object-cover"}
+       loading="lazy"
+     />
+   ) : (
+     <div
+       className={cn(
+         "flex flex-col items-center justify-center gap-1 bg-muted text-muted-foreground",
+-        grid ? "h-36 w-full rounded-t-md" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-md",
++        grid ? "h-36 w-full rounded-t-2xl" : "h-24 w-32 sm:h-28 sm:w-44 shrink-0 rounded-xl",
+       )}
+       aria-hidden="true"
+     >
+@@ -221,7 +221,7 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
+   const body = (
+     <>
+       <Link href={`/news/${article.id}`} className="block">
+-        <h3 className="font-semibold leading-snug group-hover:text-primary line-clamp-2" dir="auto">
++        <h3 className="text-[15px] font-bold leading-snug group-hover:text-primary line-clamp-2" dir="auto">
+           {displayTitle}
+         </h3>
+         {usingArTranslation && (
+@@ -265,7 +265,7 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
+   );
+ 
+   const threatAccent = article.threat_level ? THREAT_ACCENT[article.threat_level.toUpperCase()] : undefined;
+-  const cardCls = cn("group transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg hover:shadow-black/30 border-s-4", !threatAccent && "border-s-transparent", threatAccent);
++  const cardCls = cn("group surface-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg hover:shadow-black/30 border-s-4", !threatAccent && "border-s-transparent", threatAccent);
+ 
+   if (grid) {
+     return (
+diff --git a/frontend/src/components/feed/news-feed.tsx b/frontend/src/components/feed/news-feed.tsx
+index b0ffd8a..5c26745 100644
+--- a/frontend/src/components/feed/news-feed.tsx
++++ b/frontend/src/components/feed/news-feed.tsx
+@@ -226,7 +226,7 @@ export function NewsFeed({
+ 
+   return (
+     <div className="space-y-4">
+-      <Card className="p-4">
++      <Card className="surface-card p-4">
+         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+           <div className="space-y-1 sm:col-span-2 lg:col-span-4">
+             <label className={labelCls} htmlFor="news-search">{t("searchPlaceholder")}</label>
+@@ -385,7 +385,7 @@ export function NewsFeed({
+                 key={`${chip.label}-${i}`}
+                 type="button"
+                 onClick={chip.clear}
+-                className="inline-flex items-center gap-1 rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs hover:bg-primary/25"
++                className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/25"
+               >
+                 <span dir="auto">{chip.label}</span>
+                 <X className="h-3 w-3" />
+@@ -404,7 +404,7 @@ export function NewsFeed({
+       ) : (
+         <>
+           {view === "grid" ? (
+-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
++            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+               {items.map((a) => (
+                 <NewsCard key={a.id} article={a} layout="grid" />
+               ))}
+@@ -418,7 +418,7 @@ export function NewsFeed({
+           )}
+           <div ref={sentinelRef} aria-hidden="true" />
+           <div className="flex flex-col items-center gap-2 pt-4 text-center">
+-            <p className="text-xs text-muted-foreground">
++            <p className="text-xs text-muted-foreground" aria-live="polite">
+               {t("news_showing")} {formatNumber(items.length, lang)} {t("news_of")} {formatNumber(totalResults, lang)}
+             </p>
+             {news.hasNextPage ? (
+diff --git a/frontend/src/components/feed/social-feed.tsx b/frontend/src/components/feed/social-feed.tsx
+index 70f84c9..8de73a4 100644
+--- a/frontend/src/components/feed/social-feed.tsx
++++ b/frontend/src/components/feed/social-feed.tsx
+@@ -19,6 +19,16 @@ const inputCls =
+ const labelCls = "text-xs font-medium text-muted-foreground";
+ const PLATFORMS = ["x", "reddit", "youtube", "telegram", "meta", "tiktok"];
+ 
++/* Batch 8: recognizable platform identity in every post card. */
++const PLATFORM_META: Record<string, { label: string; cls: string; dot: string }> = {
++  x: { label: "X", cls: "border-foreground/30 bg-foreground/10 text-foreground", dot: "bg-foreground" },
++  telegram: { label: "Telegram", cls: "border-sky-400/40 bg-sky-400/10 text-sky-400", dot: "bg-sky-400" },
++  youtube: { label: "YouTube", cls: "border-red-400/40 bg-red-400/10 text-red-400", dot: "bg-red-400" },
++  reddit: { label: "Reddit", cls: "border-orange-400/40 bg-orange-400/10 text-orange-400", dot: "bg-orange-400" },
++  meta: { label: "Meta", cls: "border-blue-400/40 bg-blue-400/10 text-blue-400", dot: "bg-blue-400" },
++  tiktok: { label: "TikTok", cls: "border-pink-400/40 bg-pink-400/10 text-pink-400", dot: "bg-pink-400" },
++};
++
+ function engagementText(post: SocialPost, lang: "ar" | "en"): string {
+   const e = post.engagement || {};
+   const parts: string[] = [];
+@@ -38,17 +48,18 @@ export function SocialPostCard({ post, onSelect }: { post: SocialPost; onSelect:
+   const { t, lang } = useI18n();
+   const eng = engagementText(post, lang);
+   const thumb = post.platform === "youtube" ? post.media_urls?.[0] : undefined;
++  const pm = PLATFORM_META[post.platform] ?? { label: post.platform, cls: "", dot: "bg-muted-foreground" };
+   return (
+-    <Card className="p-4 space-y-2">
++    <Card className="surface-card lift-hover p-4 space-y-2">
+       <div className="flex flex-wrap items-center gap-1.5 text-xs">
+-        <Badge>{post.platform}</Badge>
++        <Badge variant="outline" className={cn("gap-1.5", pm.cls)}><span className={cn("h-1.5 w-1.5 rounded-full", pm.dot)} aria-hidden="true" />{pm.label}</Badge>
+         <span className="font-semibold" dir="auto">{post.account_name}</span>
+         {post.language && <Badge variant="outline">{post.language.toUpperCase()}</Badge>}
+         <span className="ms-auto text-muted-foreground">{formatDate(post.published_at, lang)}</span>
+       </div>
+       {thumb && (
+         // eslint-disable-next-line @next/next/no-img-element
+-        <img src={thumb} alt="" className="max-h-56 w-full rounded-md object-cover" loading="lazy" />
++        <img src={thumb} alt="" className="max-h-56 w-full rounded-xl object-cover" loading="lazy" />
+       )}
+       <p className="text-sm whitespace-pre-wrap line-clamp-4" dir="auto">{post.post_text}</p>
+       {!!post.hashtags?.length && (
+@@ -62,7 +73,7 @@ export function SocialPostCard({ post, onSelect }: { post: SocialPost; onSelect:
+         <div className="flex flex-wrap gap-2">
+           {post.media_urls.slice(0, 4).map((u) => (
+             // eslint-disable-next-line @next/next/no-img-element
+-            <img key={u} src={u} alt="" className="h-20 w-28 rounded-md object-cover" loading="lazy" />
++            <img key={u} src={u} alt="" className="h-20 w-28 rounded-xl object-cover" loading="lazy" />
+           ))}
+         </div>
+       )}
+@@ -162,7 +173,7 @@ export function SocialFeed() {
+             { label: t("soc_24h"), value: stats.data.collected_24h },
+             { label: t("soc_accounts"), value: stats.data.distinct_accounts },
+           ].map((s) => (
+-            <Card key={s.label} className="p-4">
++            <Card key={s.label} className="surface-card p-4">
+               <p className="text-xs text-muted-foreground">{s.label}</p>
+               <p className="text-2xl font-bold">{num(s.value)}</p>
+             </Card>
+@@ -190,7 +201,7 @@ export function SocialFeed() {
+         </div>
+       </Card>
+ 
+-      <Card className="p-4">
++      <Card className="surface-card p-4">
+         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+           <div className="space-y-1 sm:col-span-2 lg:col-span-4">
+             <label className={labelCls} htmlFor="soc-search">{t("soc_searchPh")}</label>
+diff --git a/frontend/src/components/feed/states.tsx b/frontend/src/components/feed/states.tsx
+index 389d4e2..5e8fa5e 100644
+--- a/frontend/src/components/feed/states.tsx
++++ b/frontend/src/components/feed/states.tsx
+@@ -1,5 +1,7 @@
+ "use client";
+ 
++import { SearchX, ShieldAlert } from "lucide-react";
++
+ import { Button } from "@/components/ui/button";
+ import { Card } from "@/components/ui/card";
+ import { useI18n } from "@/lib/i18n";
+@@ -26,7 +28,8 @@ export function LoadingState({ rows = 5 }: { rows?: number }) {
+ export function ErrorState({ onRetry }: { onRetry?: () => void }) {
+   const { t } = useI18n();
+   return (
+-    <Card className="p-8 text-center space-y-3">
++    <Card className="surface-card p-8 text-center space-y-3">
++      <ShieldAlert className="mx-auto h-8 w-8 text-destructive/70" aria-hidden="true" />
+       <p className="text-destructive font-semibold">{t("errorTitle")}</p>
+       <p className="text-sm text-muted-foreground">{t("loading")}</p>
+       {onRetry && (
+@@ -41,7 +44,8 @@ export function ErrorState({ onRetry }: { onRetry?: () => void }) {
+ export function EmptyState({ message }: { message?: string }) {
+   const { t } = useI18n();
+   return (
+-    <Card className="p-8 text-center text-muted-foreground">
++    <Card className="surface-card border-dashed p-8 text-center text-muted-foreground">
++      <SearchX className="mx-auto mb-2 h-8 w-8 text-primary/40" aria-hidden="true" />
+       {message ?? t("empty")}
+     </Card>
+   );
+diff --git a/frontend/src/components/layout/app-shell.tsx b/frontend/src/components/layout/app-shell.tsx
+index 73589a7..f6fc43f 100644
+--- a/frontend/src/components/layout/app-shell.tsx
++++ b/frontend/src/components/layout/app-shell.tsx
+@@ -2,22 +2,32 @@
+ 
+ import Link from "next/link";
+ import { usePathname, useRouter } from "next/navigation";
+-import { useEffect, useState, type ReactNode } from "react";
++import { useEffect, useRef, useState, type ReactNode } from "react";
+ import {
+   Activity,
+   Bell,
+   BellRing,
++  Bookmark,
+   BrainCircuit,
++  ClipboardList,
+   Crosshair,
+   Database,
++  FileJson,
++  FileText,
++  Globe,
+   Globe2,
++  History,
++  Images,
+   LayoutDashboard,
+   LogOut,
++  Map as MapIcon,
+   MapPin,
+   Moon,
++  Network,
+   Newspaper,
+   PanelLeft,
+   Radio,
++  Satellite,
+   Search,
+   Settings,
+   Share2,
+@@ -25,6 +35,7 @@ import {
+   Sun,
+   Users,
+   Video,
++  Workflow,
+   Zap,
+ } from "lucide-react";
+ import { useQuery, useQueryClient } from "@tanstack/react-query";
+@@ -44,16 +55,23 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
+     key: "nav_g_command_center",
+     items: [
+       { href: "/dashboard", key: "nav_dashboard_map", icon: LayoutDashboard },
++      { href: "/map", key: "nav_map", icon: MapIcon },
+       { href: "/news", key: "nav_news", icon: Newspaper },
++      { href: "/news?bookmarks=1", key: "nav_bookmarks", icon: Bookmark },
+       { href: "/breaking", key: "nav_breaking", icon: Zap },
++      { href: "/search", key: "nav_search", icon: Search },
+     ],
+   },
+   {
+     key: "nav_g_monitoring",
+     items: [
++      { href: "/yemen", key: "nav_yemen", icon: MapPin },
++      { href: "/middle-east", key: "nav_middleEast", icon: Globe2 },
++      { href: "/world", key: "nav_world", icon: Globe },
+       { href: "/cameras", key: "nav_cameras", icon: Video },
+       { href: "/social", key: "nav_social", icon: Share2 },
+-      { href: "/yemen", key: "nav_yemen", icon: MapPin },
++      { href: "/media", key: "nav_media", icon: Images },
++      { href: "/satellite", key: "nav_satellite", icon: Satellite },
+     ],
+   },
+   {
+@@ -62,24 +80,35 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
+       { href: "/ai", key: "nav_ai", icon: BrainCircuit },
+       { href: "/threats", key: "nav_threats", icon: ShieldAlert },
+       { href: "/alerts", key: "nav_alerts", icon: BellRing },
++      { href: "/notifications", key: "nav_notifications", icon: Bell },
++      { href: "/reports", key: "nav_reports", icon: FileText },
++      { href: "/correlations", key: "nav_correlations", icon: Workflow },
++      { href: "/entities", key: "nav_entities", icon: Network },
++      { href: "/timeline", key: "nav_timeline", icon: History },
+     ],
+   },
+   {
+     key: "nav_g_sources",
+     items: [
+       { href: "/sources", key: "nav_sources", icon: Database },
++      { href: "/json-sources", key: "nav_json_sources", icon: FileJson },
+     ],
+   },
+   {
+     key: "nav_g_system",
+     items: [
+       { href: "/system-health", key: "nav_health", icon: Activity },
+-      { href: "/settings", key: "nav_settings", icon: Settings },
+       { href: "/admin/users", key: "nav_users", icon: Users },
++      { href: "/admin/audit", key: "nav_audit", icon: ClipboardList },
++      { href: "/settings", key: "nav_settings", icon: Settings },
+     ],
+   },
+ ];
+ const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
++/* Mobile bottom bar: the five primary surfaces, always one tap away. */
++const MOBILE_PRIMARY: NavItem[] = ["/dashboard", "/news", "/map", "/social", "/cameras"]
++  .map((href) => NAV.find((n) => n.href === href))
++  .filter((n): n is NavItem => Boolean(n));
+ 
+ const BARE_PREFIXES = ["/login", "/register", "/forgot", "/change-password"];
+ const STORAGE_COLLAPSED = "abbad-sidebar-collapsed";
+@@ -118,20 +147,38 @@ function GlobalSearch() {
+   const { t } = useI18n();
+   const router = useRouter();
+   const [value, setValue] = useState("");
++  const inputRef = useRef<HTMLInputElement>(null);
++
++  // Ctrl/Cmd+K focuses the global search from anywhere (Batch 8).
++  useEffect(() => {
++    const onKey = (e: KeyboardEvent) => {
++      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
++        e.preventDefault();
++        inputRef.current?.focus();
++      }
++    };
++    window.addEventListener("keydown", onKey);
++    return () => window.removeEventListener("keydown", onKey);
++  }, []);
++
+   return (
+     <form
+-      className="relative hidden md:block w-56 lg:w-72"
++      className="relative hidden w-56 transition-all duration-200 focus-within:w-80 md:block lg:w-72"
+       onSubmit={(e) => { e.preventDefault(); const q = value.trim(); if (q) router.push(`/news?q=${encodeURIComponent(q)}`); }}
+       role="search"
+     >
+       <Search className="absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+       <input
++        ref={inputRef}
+         value={value}
+         onChange={(e) => setValue(e.target.value)}
+         placeholder={t("top_search")}
+-        className="h-9 w-full rounded-md border border-input bg-background/60 ps-9 pe-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
++        className="h-9 w-full rounded-full border border-input bg-background/60 ps-9 pe-14 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+         aria-label={t("top_search")}
+       />
++      <kbd className="pointer-events-none absolute end-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[9px] font-semibold text-muted-foreground lg:inline-block" dir="ltr">
++        {t("ui_searchShortcut")}
++      </kbd>
+     </form>
+   );
+ }
+@@ -317,7 +364,7 @@ export function AppShell({ children }: { children: ReactNode }) {
+       title={collapsed && vertical ? t(key) : undefined}
+       aria-current={isActive(href) ? "page" : undefined}
+       className={cn(
+-        "group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition-all duration-200 hover:translate-x-1",
++        "group relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm whitespace-nowrap transition-colors duration-200",
+         isActive(href)
+           ? "bg-gradient-to-r from-primary/20 via-primary/10 to-transparent text-primary font-semibold shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.35)]"
+           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+@@ -336,7 +383,7 @@ export function AppShell({ children }: { children: ReactNode }) {
+         <span className="font-mono text-[9px] tabular-nums text-primary/60" dir="ltr">{String(num).padStart(2, "0")}</span>
+       )}
+       <span className={cn(
+-        "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
++        "flex h-7 w-7 shrink-0 items-center justify-center rounded-xl transition-colors",
+         isActive(href) ? "bg-primary text-primary-foreground shadow-lg shadow-primary/35" : "bg-accent/50 group-hover:bg-accent/80 group-hover:text-foreground",
+       )}>
+         <Icon className="h-4 w-4" />
+@@ -385,6 +432,7 @@ export function AppShell({ children }: { children: ReactNode }) {
+       .find((n) => { const base = n.href.split("?")[0]; return base === "/dashboard" ? (pathname === "/dashboard" || pathname === "/") : pathname === base || pathname.startsWith(base + "/"); });
+     return match ? t(match.key) : t("appName");
+   })();
++  const activeGroup = NAV_GROUPS.find((g) => g.items.some((i) => isActive(i.href)));
+ 
+   return (
+     <div className="flex min-h-screen">
+@@ -416,6 +464,12 @@ export function AppShell({ children }: { children: ReactNode }) {
+         </div>
+         <div className="flex-1 overflow-y-auto p-2.5">{navList(true)}</div>
+         <div className="p-2.5 border-t border-primary/15 space-y-2">
++          {!collapsed && (
++            <div className="rounded-xl border border-border/60 bg-accent/30 px-2.5 py-2">
++              <p className="text-[10px] font-bold text-primary">{t("ui_free_tier")}</p>
++              <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">{t("ui_free_tier_note")}</p>
++            </div>
++          )}
+           {!collapsed && userLabel && (
+             <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-accent/30 px-2.5 py-2" title={userLabel}>
+               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xs font-bold uppercase ring-1 ring-primary/30">{userLabel.slice(0, 1)}</span>
+@@ -452,13 +506,17 @@ export function AppShell({ children }: { children: ReactNode }) {
+               </span>
+               <span className="font-bold tracking-tight">{t("appName")}</span>
+             </div>
+-            <div className="hidden md:flex items-center gap-3 min-w-0">
+-              <span className="font-mono text-xs font-bold text-primary" dir="ltr">///</span>
+-              <h1 className="text-base font-bold tracking-tight truncate text-foreground">{pageTitle}</h1>
+-              <span className="hidden lg:inline text-xs text-muted-foreground truncate">{t("tagline")}</span>
++            <div className="hidden md:flex min-w-0 flex-col justify-center">
++              <span className="truncate text-[10px] leading-tight text-muted-foreground">
++                {t("appName")}{activeGroup ? ` / ${t(activeGroup.key)}` : ""}
++              </span>
++              <h1 className="truncate text-base font-bold leading-tight tracking-tight text-foreground">{pageTitle}</h1>
+             </div>
+             <GlobalSearch />
+             <div className="flex items-center gap-1">
++              <Link href="/search" className="inline-flex h-9 w-9 items-center justify-center rounded-xl hover:bg-accent transition-colors md:hidden" title={t("nav_search")} aria-label={t("nav_search")}>
++                <Search className="h-4 w-4" />
++              </Link>
+               <SystemHealthDot />
+               <LiveBadge />
+               <ThemeToggle />
+@@ -485,8 +543,6 @@ export function AppShell({ children }: { children: ReactNode }) {
+               </Button>
+             </div>
+           </div>
+-          {/* Mobile nav */}
+-          <div className="md:hidden px-3 pb-2 border-t border-primary/10">{navList(false)}</div>
+           <BreakingTicker />
+         </header>
+         <main className={cn("flex-1 p-4 lg:p-6", (pathname === "/" || pathname === "/dashboard" || pathname === "/map") && "p-0")}>
+@@ -499,8 +555,35 @@ export function AppShell({ children }: { children: ReactNode }) {
+             {children}
+           </motion.div>
+         </main>
++        <div className="h-16 md:hidden" aria-hidden="true" />
++        {/* Mobile primary navigation (Batch 8) */}
++        <nav
++          className="fixed inset-x-0 bottom-0 z-50 border-t border-primary/25 bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
++          aria-label={t("appName")}
++        >
++          <div className="grid grid-cols-5">
++            {MOBILE_PRIMARY.map(({ href, key, icon: Icon }) => {
++              const active = isActive(href);
++              return (
++                <Link
++                  key={href}
++                  href={href}
++                  aria-current={active ? "page" : undefined}
++                  className={cn(
++                    "relative flex flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium transition-colors",
++                    active ? "text-primary" : "text-muted-foreground hover:text-foreground",
++                  )}
++                >
++                  {active && <span className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-primary" aria-hidden="true" />}
++                  <Icon className="h-5 w-5" />
++                  <span className="max-w-full truncate">{t(key)}</span>
++                </Link>
++              );
++            })}
++          </div>
++        </nav>
+         {pathname !== "/dashboard" && (
+-          <footer className="border-t border-primary/10 px-4 py-3 text-xs text-muted-foreground text-center">
++          <footer className="border-t border-primary/10 px-4 py-3 text-center text-xs text-muted-foreground">
+             {t("appName")} — {t("tagline")}
+           </footer>
+         )}
+diff --git a/frontend/src/components/ui/__tests__/page-header.test.tsx b/frontend/src/components/ui/__tests__/page-header.test.tsx
+new file mode 100644
+index 0000000..cd335d0
+--- /dev/null
++++ b/frontend/src/components/ui/__tests__/page-header.test.tsx
+@@ -0,0 +1,33 @@
++/**
++ * @jest-environment node
++ */
++import { renderToStaticMarkup } from "react-dom/server";
++import { Search } from "lucide-react";
++
++import { PageHeader } from "../page-header";
++
++describe("PageHeader (Batch 8)", () => {
++  it("renders title, subtitle and icon", () => {
++    const html = renderToStaticMarkup(
++      <PageHeader icon={Search} title="العنوان" subtitle="وصف قصير" />,
++    );
++    expect(html).toContain("العنوان");
++    expect(html).toContain("وصف قصير");
++    expect(html).toContain("<h1");
++    expect(html).toContain("<svg");
++  });
++
++  it("renders actions when provided", () => {
++    const html = renderToStaticMarkup(
++      <PageHeader title="T" actions={<button type="button">Go</button>} />,
++    );
++    expect(html).toContain("Go");
++  });
++
++  it("applies destructive tone classes", () => {
++    const html = renderToStaticMarkup(
++      <PageHeader title="Breaking" tone="destructive" />,
++    );
++    expect(html).toContain("text-destructive");
++  });
++});
+diff --git a/frontend/src/components/ui/page-header.tsx b/frontend/src/components/ui/page-header.tsx
+new file mode 100644
+index 0000000..0e1b29b
+--- /dev/null
++++ b/frontend/src/components/ui/page-header.tsx
+@@ -0,0 +1,60 @@
++import type { LucideIcon } from "lucide-react";
++import type { ReactNode } from "react";
++
++import { cn } from "@/lib/utils";
++
++/**
++ * Batch 8: one consistent page header for every section — icon chip,
++ * balanced title, muted subtitle and optional actions. Titles stay
++ * localized by callers via the i18n dictionary.
++ */
++export function PageHeader({
++  title,
++  subtitle,
++  icon: Icon,
++  actions,
++  tone = "default",
++  className,
++}: {
++  title: string;
++  subtitle?: string;
++  icon?: LucideIcon;
++  actions?: ReactNode;
++  tone?: "default" | "destructive";
++  className?: string;
++}) {
++  return (
++    <div className={cn("flex flex-wrap items-start justify-between gap-3", className)}>
++      <div className="flex min-w-0 items-start gap-3">
++        {Icon && (
++          <span
++            className={cn(
++              "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border shadow-sm",
++              tone === "destructive"
++                ? "border-destructive/40 bg-destructive/10 text-destructive"
++                : "border-primary/30 bg-primary/10 text-primary",
++            )}
++          >
++            <Icon className="h-5 w-5" />
++          </span>
++        )}
++        <div className="min-w-0">
++          <h1
++            className={cn(
++              "text-balance text-2xl font-extrabold tracking-tight",
++              tone === "destructive" && "text-destructive",
++            )}
++          >
++            {title}
++          </h1>
++          {subtitle && (
++            <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
++              {subtitle}
++            </p>
++          )}
++        </div>
++      </div>
++      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
++    </div>
++  );
++}
+diff --git a/frontend/src/lib/i18n.tsx b/frontend/src/lib/i18n.tsx
+index f8eef6d..53b94f3 100644
+--- a/frontend/src/lib/i18n.tsx
++++ b/frontend/src/lib/i18n.tsx
+@@ -98,6 +98,19 @@ const dict = {
+     nav_g_monitoring: "الرصد الميداني",
+     nav_dashboard_map: "لوحة القيادة والخريطة",
+     dash_quickLinks: "وصول سريع",
++    ui_free_tier: "وضع الخطة المجانية",
++    ui_free_tier_note: "مضبوط لذاكرة 512MB — قاعدة خارجية دائمة عند ضبط DATABASE_URL",
++    ui_searchShortcut: "Ctrl+K",
++    page_cameras_subtitle: "صور دورية حقيقية من مصادر مفتوحة موثّقة، تتجدد لدى المزوّد كل دقيقتين تقريباً",
++    page_breaking_subtitle: "آخر الأخبار العاجلة مرتبة زمنياً من شبكة المصادر",
++    page_yemen_subtitle: "رصد ميداني مركّز على اليمن: عدن وصنعاء وبقية المحافظات",
++    page_middle_east_subtitle: "تغطية الشرق الأوسط والمنطقة العربية من المصادر الموثّقة",
++    page_world_subtitle: "آخر أخبار العالم من شبكة المصادر العالمية",
++    page_search_subtitle: "ابحث عبر المقالات والمنشورات والكيانات والأحداث والمواقع في مكان واحد",
++    dash_openLiveMap: "الخريطة الحية",
++    dash_openCameras: "الكاميرات",
++    dash_openSocial: "رصد المنصات",
++    dash_openYemen: "رصد اليمن",
+     news_showing: "عرض",
+     news_of: "من",
+     news_loadMore: "تحميل المزيد",
+@@ -848,6 +861,19 @@ const dict = {
+     nav_g_monitoring: "Field Monitoring",
+     nav_dashboard_map: "Dashboard & Map",
+     dash_quickLinks: "Quick access",
++    ui_free_tier: "Free-tier mode",
++    ui_free_tier_note: "Tuned for 512MB RAM — persistent external DB when DATABASE_URL is set",
++    ui_searchShortcut: "Ctrl+K",
++    page_cameras_subtitle: "Real periodic snapshots from verified open-data sources, refreshed by the provider about every two minutes",
++    page_breaking_subtitle: "The latest breaking news, newest first, from the source network",
++    page_yemen_subtitle: "Field monitoring focused on Yemen: Aden, Sanaa and the governorates",
++    page_middle_east_subtitle: "Middle East and Arab world coverage from verified sources",
++    page_world_subtitle: "Latest world news from the global source network",
++    page_search_subtitle: "Search articles, posts, entities, events and locations in one place",
++    dash_openLiveMap: "Live map",
++    dash_openCameras: "Cameras",
++    dash_openSocial: "Platform monitoring",
++    dash_openYemen: "Yemen watch",
+     news_showing: "Showing",
+     news_of: "of",
+     news_loadMore: "Load more",

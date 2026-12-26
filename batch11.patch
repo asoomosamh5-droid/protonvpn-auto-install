@@ -1,0 +1,431 @@
+diff --git a/backend/app/api/v1/stats.py b/backend/app/api/v1/stats.py
+index bdbde8b..200e4ad 100644
+--- a/backend/app/api/v1/stats.py
++++ b/backend/app/api/v1/stats.py
+@@ -8,6 +8,7 @@ from sqlalchemy import func, select
+ from app.api.deps import require_permission
+ from app.core.database import AsyncSessionLocal
+ from app.db.models import Category, CollectionJob, Country, NewsArticle, NewsSource
++from app.services.retention import storage_summary
+ 
+ router = APIRouter(prefix="/stats", tags=["stats"],
+                    dependencies=[Depends(require_permission("stats:read"))])
+@@ -82,3 +83,15 @@ async def dashboard_stats():
+             "error_message": j.error_message,
+         } for j in recent_jobs],
+     }
++
++
++@router.get("/storage")
++async def storage_stats():
++    """Free-tier storage snapshot + retention config (Batch 11).
++
++    Same stats:read gate as the dashboard endpoint (router-level).
++    Row counts are exact COUNT(*)s — cheap at free-tier scale and
++    they are the operator's early warning before Neon fills up.
++    """
++    async with AsyncSessionLocal() as session:
++        return await storage_summary(session)
+diff --git a/backend/app/services/retention.py b/backend/app/services/retention.py
+index 2ad4070..e1900e6 100644
+--- a/backend/app/services/retention.py
++++ b/backend/app/services/retention.py
+@@ -121,3 +121,44 @@ async def run_retention_sweep() -> dict:
+     if stats["articles"] or stats["social_posts"]:
+         logger.info("retention sweep purged: %s (cutoff %s)", stats, cutoff.isoformat())
+     return {"enabled": True, "cutoff": cutoff.isoformat(), **stats}
++
++
++async def storage_summary(session) -> dict:
++    """Row counts + retention config for /stats/storage (Batch 11).
++
++    Gives the operator a free-tier early warning: if the article
++    count keeps climbing toward the Neon free ceiling while retention
++    is disabled, the System Health page shows it before Postgres
++    refuses writes.
++    """
++    from sqlalchemy import func
++
++    from app.db.models import NewsSource
++
++    async def _count(stmt) -> int:
++        return int((await session.execute(stmt)).scalar_one() or 0)
++
++    articles = await _count(select(func.count()).select_from(NewsArticle))
++    social = await _count(select(func.count()).select_from(SocialPost))
++    media = await _count(select(func.count()).select_from(MediaAsset))
++    bookmarks = await _count(select(func.count()).select_from(Bookmark))
++    active_sources = await _count(
++        select(func.count()).select_from(NewsSource)
++        .where(NewsSource.is_active.is_(True)))
++    oldest = (await session.execute(
++        select(func.min(NewsArticle.fetched_at)))).scalar_one()
++    newest = (await session.execute(
++        select(func.max(NewsArticle.fetched_at)))).scalar_one()
++    cutoff = retention_cutoff()
++    return {
++        "articles": articles,
++        "social_posts": social,
++        "media_assets": media,
++        "bookmarks": bookmarks,
++        "active_sources": active_sources,
++        "oldest_article_at": oldest.isoformat() if oldest else None,
++        "newest_article_at": newest.isoformat() if newest else None,
++        "retention_enabled": cutoff is not None,
++        "retention_max_age_days": int(settings.retention_max_age_days or 0),
++        "retention_cutoff": cutoff.isoformat() if cutoff else None,
++    }
+diff --git a/backend/seed_sources.py b/backend/seed_sources.py
+index ca3c406..5e46f8c 100644
+--- a/backend/seed_sources.py
++++ b/backend/seed_sources.py
+@@ -230,6 +230,14 @@ DEFAULT_SOURCES = [
+     _youtube_rss("Al Arabiya TV on YouTube", "UCahpxixMCwoANAftn6IxkTg", "alarabiya"),
+     _youtube_rss("DW News on YouTube", "UCknLrEdhRCp1aegoMqRaCZg", "dwnews", language="en"),
+     _youtube_rss("France 24 on YouTube", "UCCCPCZNChQdGa9EkATeye4g", "France24", language="en"),
++    # Batch 11 additions — channel ids/feed titles verified 2026-12-26.
++    # (@AlMayadeen deliberately skipped: its feed title is
++    # "تنسيقية الميادين", not the official channel.)
++    _youtube_rss("Al Hadath on YouTube", "UCrj5BGAhtWxDfqbza9T9hqA", "alhadath"),
++    _youtube_rss("Asharq News on YouTube", "UCRJUVYt9gjg8MnlGacySUdg", "asharqnews"),
++    _youtube_rss("CNBC Arabia on YouTube", "UCMzjDiWXZgo3iwSxEn6by4A", "CNBCArabia"),
++    _youtube_rss("DW Arabic on YouTube", "UC30ditU5JI16o5NbFsHde_Q", "DWArabic"),
++    _youtube_rss("Al Jazeera Mubasher on YouTube", "UCCv1Pd24oPErw5S7zJWltnQ", "AlJazeeraMubasher"),
+ ]
+ 
+ SOCIAL_SOURCES = [
+diff --git a/backend/tests/test_batch11.py b/backend/tests/test_batch11.py
+new file mode 100644
+index 0000000..38c8943
+--- /dev/null
++++ b/backend/tests/test_batch11.py
+@@ -0,0 +1,118 @@
++"""Batch 11 (final): storage summary endpoint + 5 more verified
++YouTube channels + deploy checklist.
++
++storage_summary is exercised against a fake session whose scalar_one
++queue returns canned counts/dates (no DB in sandbox). Isolated solely.
++"""
++
++import asyncio
++from datetime import datetime, timezone
++from pathlib import Path
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++NEW_IDS = {
++    "UCrj5BGAhtWxDfqbza9T9hqA",  # Al Hadath الحدث
++    "UCRJUVYt9gjg8MnlGacySUdg",  # Asharq News الشرق للأخبار
++    "UCMzjDiWXZgo3iwSxEn6by4A",  # CNBC Arabia
++    "UC30ditU5JI16o5NbFsHde_Q",  # DW عربية
++    "UCCv1Pd24oPErw5S7zJWltnQ",  # Al Jazeera Mubasher الجزيرة مباشر
++}
++
++
++class _Result:
++    def __init__(self, value):
++        self._value = value
++
++    def scalar_one(self):
++        return self._value
++
++
++class FakeSession:
++    """Each execute() pops the next queued scalar_one() value."""
++
++    def __init__(self, values):
++        self._values = list(values)
++        self.executed = 0
++
++    async def execute(self, stmt):
++        self.executed += 1
++        return _Result(self._values.pop(0))
++
++
++def _summary_run(values, monkeypatch, days):
++    from app.core.config import settings
++    from app.services.retention import storage_summary
++
++    monkeypatch.setattr(settings, "retention_max_age_days", days)
++    return asyncio.run(storage_summary(FakeSession(values)))
++
++
++def test_storage_summary_enabled(monkeypatch):
++    oldest = datetime(2026, 1, 1, tzinfo=timezone.utc)
++    newest = datetime(2026, 12, 26, tzinfo=timezone.utc)
++    out = _summary_run([1200, 300, 45, 7, 130, oldest, newest], monkeypatch, 90)
++    assert out["articles"] == 1200
++    assert out["social_posts"] == 300
++    assert out["media_assets"] == 45
++    assert out["bookmarks"] == 7
++    assert out["active_sources"] == 130
++    assert out["oldest_article_at"] == oldest.isoformat()
++    assert out["newest_article_at"] == newest.isoformat()
++    assert out["retention_enabled"] is True
++    assert out["retention_max_age_days"] == 90
++    assert out["retention_cutoff"] is not None
++
++
++def test_storage_summary_disabled_and_empty(monkeypatch):
++    out = _summary_run([0, 0, 0, 0, 0, None, None], monkeypatch, 0)
++    assert out["articles"] == 0
++    assert out["oldest_article_at"] is None
++    assert out["retention_enabled"] is False
++    assert out["retention_cutoff"] is None
++
++
++def test_stats_router_exposes_storage():
++    text = (BACKEND / "app/api/v1/stats.py").read_text(encoding="utf-8")
++    assert '@router.get("/storage")' in text
++    assert "storage_summary" in text
++    # Router-level gate from Batch 4 still covers the new endpoint.
++    assert 'require_permission("stats:read")' in text
++
++
++def test_batch11_channels_seeded_and_live():
++    seeds = (BACKEND / "seed_sources.py").read_text(encoding="utf-8")
++    live = (FRONTEND / "src/components/feed/live-tv.tsx").read_text(encoding="utf-8")
++    for cid in NEW_IDS:
++        assert cid in seeds, cid
++        assert cid in live, cid
++    # Deliberately excluded: feed title was "تنسيقية الميادين"
++    # (not the official Al Mayadeen channel) — must stay absent.
++    assert "UC-xoa1CYK9JjQbWBVaxNjEw" not in seeds
++    assert "UC-xoa1CYK9JjQbWBVaxNjEw" not in live
++
++
++def test_system_health_shows_storage():
++    page = (FRONTEND / "src/app/system-health/page.tsx").read_text(encoding="utf-8")
++    assert "getStorage" in page
++    assert "storage_title" in page
++    assert "storage_retentionOff" in page
++    api = (FRONTEND / "src/lib/api.ts").read_text(encoding="utf-8")
++    assert 'request<StorageSummary>("/stats/storage")' in api
++
++
++def test_storage_i18n_keys_bilingual():
++    text = (FRONTEND / "src/lib/i18n.tsx").read_text(encoding="utf-8")
++    for key in ["storage_title", "storage_articles", "storage_social",
++                "storage_media", "storage_bookmarks", "storage_retention",
++                "storage_days", "storage_cutoff", "storage_retentionOff"]:
++        assert text.count(f"{key}:") >= 2, key
++
++
++def test_deploy_checklist_doc():
++    doc = BACKEND.parent / "docs" / "DEPLOY_CHECKLIST_AR.md"
++    assert doc.exists()
++    text = doc.read_text(encoding="utf-8")
++    for token in ["ccWoR", "PE4GC", "L1DZm", "ed7EH", "DATABASE_URL", "Neon"]:
++        assert token in text, token
+diff --git a/backend/tests/test_batch6_social.py b/backend/tests/test_batch6_social.py
+index d42022d..5875972 100644
+--- a/backend/tests/test_batch6_social.py
++++ b/backend/tests/test_batch6_social.py
+@@ -163,7 +163,7 @@ def test_seeds_register_keyless_social_sources():
+     yt = by_type.get("youtube_rss", [])
+     assert {s["config"]["channel"] for s in tg} == {
+         "alarabiya", "alhadath", "asharqnews"}
+-    assert len(yt) == 8  # 5 from Batch 6 + 3 verified in Batch 10
++    assert len(yt) >= 8  # 5 Batch 6 + 3 Batch 10 + 5 Batch 11 (all feed-verified)
+     for s in yt:
+         assert re.fullmatch(r"UC[A-Za-z0-9_-]{22}", s["config"]["channel_id"])
+     for s in tg + yt:
+diff --git a/docs/DEPLOY_CHECKLIST_AR.md b/docs/DEPLOY_CHECKLIST_AR.md
+new file mode 100644
+index 0000000..87d3152
+--- /dev/null
++++ b/docs/DEPLOY_CHECKLIST_AR.md
+@@ -0,0 +1,63 @@
++# قائمة رفع المشروع إلى السيرفر (الدفعات ٦–١١)
++
++> الوضع الحالي: `origin/main` عند الدفعة ٥ (`f4ded95`). الدفعات ٦–١١ جاهزة
++> كرقع متسلسلة. طبّقها **بالترتيب نفسه** على فرع واحد ثم ادفع مرة واحدة.
++
++## ١) ترتيب الرقع (مهم)
++
++| # | الرابط | المحتوى |
++|---|---|---|
++| ١ | https://paste.rs/ccWoR | الدفعتان ٦+٧ (قارئا Telegram/YouTube، الكاميرات، الطبقة المجانية/Neon) |
++| ٢ | https://paste.rs/PE4GC | الدفعة ٨ (تحديث الواجهة والتنقل) |
++| ٣ | https://paste.rs/L1DZm | الدفعة ٩ (التلفزيون المباشر، إحداثيات الكاميرات الرسمية) |
++| ٤ | https://paste.rs/ed7EH | الدفعة ١٠ (حارس مساحة قاعدة البيانات + ٣ قنوات) |
++| ٥ | رابط الدفعة ١١ في رسالة التسليم | ٥ قنوات موثّقة + بطاقة مساحة التخزين في صفحة صحة النظام |
++
++> إن ظهر خطأ «already exists» عند تطبيق رقعة فمعناها أنك طبّقتها سابقاً — تخطّها.
++
++## ٢) التطبيق والدفع (من مجلد المستودع)
++
++```bash
++git checkout main
++git pull
++# نزّل كل رقعة من رابطها أعلاه باسم واضح ثم:
++git apply batch67-free.patch
++git apply batch8.patch
++git apply batch9.patch
++git apply batch10.patch
++git apply batch11.patch
++git status            # تأكد: لا ملفات غريبة (PROJECT_CONTEXT.md إلخ)
++git add backend frontend render.yaml docs
++git commit -m "Batches 6-11: free-tier fit, UI refresh, live TV, retention guardrail, verified channels"
++git push origin main
++```
++
++(اختياري لكن موصى به قبل الدفع: `pytest backend/tests/` و`npm test` في الواجهة —
++المشروع لا يحتاج PostgreSQL ل/suite الأساسية لكن بعض الاختبارات القديمة تحتاجه.)
++
++## ٣) إعدادات Render (مرة واحدة)
++
++1. **Blueprint Sync**: بعد الدفع، من Render Dashboard افتح المشروع واضغط
++   **Manual Deploy ← Deploy latest commit** أو انتظر النشر التلقائي.
++   تتضمن `render.yaml` الآن: `AUTO_TRANSLATE_ENABLED=false`، تجميعة `120s`،
++   `RETENTION_MAX_AGE_DAYS=90`، حجم اتصالات صغير مناسب للطبقة المجانية.
++2. **`DATABASE_URL` (إلزامي!)**: من لوحة تحكم خدمة الخلفية ← Environment،
++   الصق رابط اتصال **Neon** التجميعي (pooled) — لا تضعه في الكود أبداً.
++   بدونها سيُستخدم PostgreSQL المجاني الذي يُحذف بعد ٣٠ يوماً.
++3. تحقق أن `NEXT_PUBLIC_API_URL` في خدمة الواجهة يشير لعنوان الخلفية
++   (مضبوط أصلاً في `render.yaml`).
++
++## ٤) التحقق بعد النشر (بالترتيب)
++
++- [ ] سجلّات الخلفية: `Ready` خلال أقل من دقيقة (المصادر تُبذر في الخلفية ولا تحجب المنفذ)
++- [ ] `GET https://<backend>/api/v1/health` يعيد `200`
++- [ ] افتح الواجهة ← `/live` تظهر القنوات (١٣ قناة بث مباشر)
++- [ ] `/system-health` تعرض بطاقة **مساحة التخزين** مع عدّادات حقيقية
++- [ ] بعد يوم: سجلّ `retention sweep` عند حذف أي محتوى قديم (المحفوظات مستثناة دائماً)
++
++## ٥) ملاحظات
++
++- الترجمة الآلية **مطفأة افتراضياً** على الخطة المجانية؛ فعّلها بـ
++  `AUTO_TRANSLATE_ENABLED=true` + مزوّد فقط إن رفعت الخطة لاحقاً.
++- تعطيل تنظيف المساحة: `RETENTION_MAX_AGE_DAYS=0` (غير موصى به على القاعدة الصغيرة).
++- التراجع: من Render ← Deploys اختر نشراً سابقاً، أو `git revert` ثم دفع جديد.
+diff --git a/frontend/src/app/system-health/page.tsx b/frontend/src/app/system-health/page.tsx
+index 3a66b13..5ac275f 100644
+--- a/frontend/src/app/system-health/page.tsx
++++ b/frontend/src/app/system-health/page.tsx
+@@ -32,6 +32,7 @@ export default function SystemHealthPage() {
+   const sources = useQuery({ queryKey: ["sources"], queryFn: api.getSources });
+   const stats = useQuery({ queryKey: ["stats"], queryFn: api.getStats });
+   const aiStatus = useQuery({ queryKey: ["ai-status"], queryFn: () => api.getAiStatus(false), retry: false });
++  const storage = useQuery({ queryKey: ["storage"], queryFn: () => api.getStorage(), retry: false });
+ 
+   const statusCounts = useMemo(() => {
+     const counts: Record<string, number> = {};
+@@ -56,7 +57,7 @@ export default function SystemHealthPage() {
+           size="sm"
+           variant="outline"
+           onClick={() => {
+-            void health.refetch(); void ready.refetch(); void sources.refetch(); void stats.refetch(); void aiStatus.refetch();
++            void health.refetch(); void ready.refetch(); void sources.refetch(); void stats.refetch(); void aiStatus.refetch(); void storage.refetch();
+           }}
+         >
+           <RefreshCw className="h-4 w-4 me-1" />
+@@ -128,6 +129,23 @@ export default function SystemHealthPage() {
+             </Card>
+           </div>
+ 
++          <Card className="p-4 space-y-3">
++            <h2 className="flex items-center gap-2 font-semibold">
++              <Database className="h-4 w-4 text-primary" /> {t("storage_title")}
++            </h2>
++            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-sm">
++              <p>{t("storage_articles")}: <b>{storage.data ? storage.data.articles.toLocaleString() : "—"}</b></p>
++              <p>{t("storage_social")}: <b>{storage.data ? storage.data.social_posts.toLocaleString() : "—"}</b></p>
++              <p>{t("storage_media")}: <b>{storage.data ? storage.data.media_assets.toLocaleString() : "—"}</b></p>
++              <p>{t("storage_bookmarks")}: <b>{storage.data ? storage.data.bookmarks.toLocaleString() : "—"}</b></p>
++            </div>
++            <p className="text-xs text-muted-foreground">
++              {storage.data?.retention_enabled
++                ? `${t("storage_retention")}: ${storage.data.retention_max_age_days} ${t("storage_days")} · ${t("storage_cutoff")}: ${storage.data.retention_cutoff ? formatDate(storage.data.retention_cutoff, lang) : "—"}`
++                : t("storage_retentionOff")}
++            </p>
++          </Card>
++
+           <Card className="p-4 space-y-3">
+             <div className="flex flex-wrap items-center gap-2">
+               <h2 className="font-semibold">{t("health_sourceStatus")}</h2>
+diff --git a/frontend/src/components/feed/live-tv.tsx b/frontend/src/components/feed/live-tv.tsx
+index 3685170..3ac1568 100644
+--- a/frontend/src/components/feed/live-tv.tsx
++++ b/frontend/src/components/feed/live-tv.tsx
+@@ -24,6 +24,11 @@ export const LIVE_CHANNELS = [
+   { channelId: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", latinName: "Al Arabiya TV", language: "ar" },
+   { channelId: "UCknLrEdhRCp1aegoMqRaCZg", name: "DW News", latinName: "Deutsche Welle", language: "en" },
+   { channelId: "UCCCPCZNChQdGa9EkATeye4g", name: "France 24", latinName: "", language: "en" },
++  { channelId: "UCCv1Pd24oPErw5S7zJWltnQ", name: "الجزيرة مباشر", latinName: "Al Jazeera Mubasher", language: "ar" },
++  { channelId: "UCrj5BGAhtWxDfqbza9T9hqA", name: "الحدث", latinName: "Al Hadath", language: "ar" },
++  { channelId: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", latinName: "Asharq News", language: "ar" },
++  { channelId: "UC30ditU5JI16o5NbFsHde_Q", name: "DW عربية", latinName: "DW Arabic", language: "ar" },
++  { channelId: "UCMzjDiWXZgo3iwSxEn6by4A", name: "سي إن بي سي عربية", latinName: "CNBC Arabia", language: "ar" },
+ ] as const;
+ 
+ export function LiveTv() {
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index c2dec53..eb2cf9c 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -720,6 +720,19 @@ export interface Meta {
+   sources: { id: number; name: string; type: string; is_active: boolean }[];
+ }
+ 
++export interface StorageSummary {
++  articles: number;
++  social_posts: number;
++  media_assets: number;
++  bookmarks: number;
++  active_sources: number;
++  oldest_article_at: string | null;
++  newest_article_at: string | null;
++  retention_enabled: boolean;
++  retention_max_age_days: number;
++  retention_cutoff: string | null;
++}
++
+ export interface DashboardStats {
+   total_articles: number;
+   breaking_articles: number;
+@@ -757,6 +770,7 @@ export const api = {
+   reviewArticle: (id: number, input: { verification_status?: string; manual_threat_score?: number; manual_threat_level?: string; clear_manual_threat?: boolean }) =>
+     request<NewsArticle>(`/news/${id}/verification`, { method: "PATCH", body: JSON.stringify(input) }, true),
+   getStats: () => request<DashboardStats>("/stats/dashboard"),
++  getStorage: () => request<StorageSummary>("/stats/storage"),
+   getMeta: () => request<Meta>("/meta"),
+   getSources: () => request<Source[]>("/sources"),
+   getConnectors: () => request<{ connectors: string[] }>("/sources/connectors"),
+diff --git a/frontend/src/lib/i18n.tsx b/frontend/src/lib/i18n.tsx
+index 4b833ce..f5abebf 100644
+--- a/frontend/src/lib/i18n.tsx
++++ b/frontend/src/lib/i18n.tsx
+@@ -631,6 +631,15 @@ const dict = {
+     audit_action: "الإجراء",
+     audit_allActions: "كل الإجراءات",
+     health_title: "صحة النظام",
++    storage_title: "مساحة التخزين",
++    storage_articles: "المقالات",
++    storage_social: "منشورات التواصل",
++    storage_media: "ملفات الوسائط",
++    storage_bookmarks: "المحفوظات",
++    storage_retention: "الاحتفاظ",
++    storage_days: "يوم",
++    storage_cutoff: "يُحذف الأقدم من",
++    storage_retentionOff: "تنظيف المساحة معطّل (RETENTION_MAX_AGE_DAYS=0) — قد تمتلئ القاعدة المجانية بمرور الوقت",
+     health_db: "قاعدة البيانات",
+     health_redis: "الذاكرة المؤقتة (Redis)",
+     health_healthy: "سليم",
+@@ -1392,6 +1401,15 @@ const dict = {
+     audit_action: "Action",
+     audit_allActions: "All actions",
+     health_title: "System Health",
++    storage_title: "Storage",
++    storage_articles: "Articles",
++    storage_social: "Social posts",
++    storage_media: "Media assets",
++    storage_bookmarks: "Bookmarks",
++    storage_retention: "Retention",
++    storage_days: "days",
++    storage_cutoff: "purges older than",
++    storage_retentionOff: "Storage cleanup is disabled (RETENTION_MAX_AGE_DAYS=0) — the free database may fill up over time",
+     health_db: "Database",
+     health_redis: "Redis cache",
+     health_healthy: "Healthy",

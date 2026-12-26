@@ -1,0 +1,1372 @@
+diff --git a/backend/Dockerfile b/backend/Dockerfile
+index d7f61be..54d3823 100644
+--- a/backend/Dockerfile
++++ b/backend/Dockerfile
+@@ -1,5 +1,10 @@
+ FROM python:3.10-slim
+ 
++# Free-tier image hygiene: unbuffered logs, no .pyc writes, and gcc
++# (install-time only) is purged in the same layer below so cold pulls
++# and memory footprint stay small on the 512MB Render free service.
++ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
++
+ WORKDIR /app
+ 
+ RUN apt-get update && apt-get install -y --no-install-recommends \
+@@ -8,7 +13,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
+ 
+ COPY requirements.txt .
+ 
+-RUN pip install --no-cache-dir -r requirements.txt
++RUN pip install --no-cache-dir -r requirements.txt \
++    && apt-get purge -y gcc > /dev/null 2>&1 \
++    && apt-get autoremove -y > /dev/null 2>&1; true
+ 
+ COPY app ./app
+ COPY alembic ./alembic
+diff --git a/backend/app/connectors/__init__.py b/backend/app/connectors/__init__.py
+index f5fba2a..17afaf4 100644
+--- a/backend/app/connectors/__init__.py
++++ b/backend/app/connectors/__init__.py
+@@ -1,6 +1,6 @@
+ """Connector registry: importing this package registers all connectors."""
+ from .base import BaseConnector, ConnectorConfig, ConnectorNotConfiguredError, ConnectorRegistry
+-from . import gdelt, newsapi, rss, reddit, telegram, tiktok, x, youtube, meta, json  # noqa: F401  (registration side-effects)
++from . import gdelt, json, meta, newsapi, reddit, rss, telegram, telegram_web, tiktok, x, youtube, youtube_rss  # noqa: F401  (registration side-effects)  # noqa: F401  (registration side-effects)
+ 
+ __all__ = [
+     "BaseConnector",
+diff --git a/backend/app/connectors/telegram_web.py b/backend/app/connectors/telegram_web.py
+new file mode 100644
+index 0000000..1fed161
+--- /dev/null
++++ b/backend/app/connectors/telegram_web.py
+@@ -0,0 +1,212 @@
++"""Telegram public channels via the t.me/s web preview (no token).
++
++Reads only channels whose owner enabled the public preview page
++(https://t.me/s/<channel>); private/restricted channels return no
++posts and are reported as NOT CONFIGURED — restrictions are never
++bypassed. Posts are normalized onto the same 'telegram' platform
++surface as the Bot API connector (platform_id namespaced
++'web:<channel>:<post_id>' so dedup keys never collide).
++
++config: channel (required handle, '@' optional), limit, language, country.
++"""
++
++import re
++from html.parser import HTMLParser
++from typing import Optional
++
++import httpx
++
++from app.core.logging import get_logger
++from app.services.normalize import normalize_social
++from .base import BaseConnector, ConnectorNotConfiguredError, ConnectorRegistry
++
++logger = get_logger(__name__)
++
++_CHANNEL_RE = re.compile(r"^[A-Za-z0-9_]{3,32}$")
++_BG_URL_RE = re.compile(r"url\(['\"]?([^'\")]+)['\"]?\)")
++_UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
++                    "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
++
++
++class _TelegramPreviewParser(HTMLParser):
++    """Extract posts from a public t.me/s/<channel> preview page.
++
++    Deliberately forgiving: Telegram markup evolves, so a block that
++    lacks a data-post id or any content is skipped rather than failing
++    the whole page.
++    """
++
++    def __init__(self) -> None:
++        super().__init__(convert_charrefs=True)
++        self.posts: list[dict] = []
++        self._cur: Optional[dict] = None
++        self._div_depth = 0
++        self._capture: Optional[str] = None
++        self._capture_depth = 0
++        self._buf: list[str] = []
++        self._in_date_link = False
++
++    def _start_capture(self, kind: str) -> None:
++        self._capture = kind
++        self._capture_depth = self._div_depth
++        self._buf = []
++
++    def _finish_capture(self) -> None:
++        text = "".join(self._buf).strip()
++        if self._cur is not None and text:
++            if self._capture == "text":
++                self._cur["text"] = text
++            elif self._capture == "author":
++                self._cur["author"] = text
++            elif self._capture == "views":
++                self._cur["views"] = text
++        self._capture = None
++        self._buf = []
++
++    def _emit(self) -> None:
++        post = self._cur
++        self._cur = None
++        self._capture = None
++        self._buf = []
++        self._in_date_link = False
++        if post and post.get("data_post"):
++            self.posts.append(post)
++
++    def handle_starttag(self, tag, attrs):
++        a = dict(attrs)
++        cls = (a.get("class") or "").split()
++        if tag == "div" and "data-post" in a and self._cur is None:
++            self._cur = {"data_post": a.get("data-post", ""), "text": "",
++                         "author": "", "views": "", "media": [],
++                         "datetime": None, "url": None}
++            self._div_depth = 1
++            return
++        if self._cur is None:
++            return
++        if tag == "div":
++            self._div_depth += 1
++            if "tgme_widget_message_text" in cls:
++                self._start_capture("text")
++            if "tgme_widget_message_photo_wrap" in cls:
++                m = _BG_URL_RE.search(a.get("style") or "")
++                if m:
++                    self._cur["media"].append(m.group(1))
++        elif tag == "br" and self._capture == "text":
++            self._buf.append("\n")
++        elif tag == "a":
++            if "tgme_widget_message_date" in cls:
++                self._in_date_link = True
++                self._cur["url"] = a.get("href")
++            elif "tgme_widget_message_owner_name" in cls:
++                self._start_capture("author")
++            elif "tgme_widget_message_video_thumb" in cls:
++                m = _BG_URL_RE.search(a.get("style") or "")
++                if m:
++                    self._cur["media"].append(m.group(1))
++        elif tag == "span" and "tgme_widget_message_views" in cls:
++            self._start_capture("views")
++        elif tag == "time" and self._in_date_link:
++            self._cur["datetime"] = a.get("datetime")
++
++    def handle_endtag(self, tag):
++        if self._cur is None:
++            return
++        if tag == "a":
++            if self._capture == "author":
++                self._finish_capture()
++            self._in_date_link = False
++        elif tag == "span" and self._capture == "views":
++            self._finish_capture()
++        if tag == "div":
++            if self._capture == "text" and self._div_depth == self._capture_depth:
++                self._finish_capture()
++            self._div_depth -= 1
++            if self._div_depth == 0:
++                self._emit()
++
++    def handle_data(self, data):
++        if self._capture and self._cur is not None:
++            self._buf.append(data)
++
++
++def parse_telegram_preview(html_text: str) -> list[dict]:
++    """Parse a t.me/s preview page into raw post dicts (oldest first)."""
++    parser = _TelegramPreviewParser()
++    parser.feed(html_text or "")
++    parser.close()
++    return parser.posts
++
++
++class TelegramWebConnector(BaseConnector):
++    """Keyless reader for public Telegram channels (t.me/s preview)."""
++
++    def _channel(self) -> str:
++        cfg = self.config.config or {}
++        channel = str(cfg.get("channel") or "").strip().lstrip("@")
++        if not _CHANNEL_RE.match(channel):
++            raise ConnectorNotConfiguredError(
++                f"telegram_web requires a valid channel handle, got {channel!r}")
++        return channel
++
++    async def fetch(self):
++        channel = self._channel()
++        url = f"https://t.me/s/{channel}"
++        async with httpx.AsyncClient(timeout=self.config.timeout,
++                                     follow_redirects=True) as client:
++            resp = await client.get(url, headers=_UA)
++        if resp.status_code == 404:
++            raise ConnectorNotConfiguredError(
++                f"Telegram channel @{channel} not found (no public preview page)")
++        resp.raise_for_status()
++        posts = parse_telegram_preview(resp.text)
++        if not posts:
++            raise ConnectorNotConfiguredError(
++                f"Telegram channel @{channel} returned no public posts "
++                "(preview disabled or channel restricted)")
++        logger.info("telegram_web fetched channel=%s posts=%s", channel, len(posts))
++        return posts
++
++    async def normalize(self, raw_data):
++        cfg = self.config.config or {}
++        channel = self._channel()
++        limit = int(cfg.get("limit", 25))
++        out = []
++        for post in (raw_data or [])[-limit:]:
++            data_post = post.get("data_post") or ""
++            post_id = data_post.rsplit("/", 1)[-1] if "/" in data_post else data_post
++            if not post_id:
++                continue
++            text = (post.get("text") or "").strip()
++            raw = {
++                "platform_id": f"web:{channel}:{post_id}",
++                "account_name": post.get("author") or channel,
++                "account_id": channel,
++                "post_text": text,
++                "url": post.get("url") or f"https://t.me/{channel}/{post_id}",
++                "published_at": post.get("datetime"),
++                "engagement": {"views": post["views"]} if post.get("views") else {},
++                "hashtags": [w[1:].strip(".,!?;:") for w in text.split()
++                             if w.startswith("#") and len(w) > 1],
++                "media_urls": post.get("media") or [],
++            }
++            n = normalize_social(raw, platform="telegram",
++                                 source_language=cfg.get("language"),
++                                 country_code=cfg.get("country"))
++            if n:
++                out.append(n)
++        return out
++
++    async def health_check(self) -> bool:
++        try:
++            channel = self._channel()
++        except ConnectorNotConfiguredError:
++            return False
++        try:
++            async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
++                r = await client.get(f"https://t.me/s/{channel}", headers=_UA)
++            return r.status_code == 200 and "tgme_widget_message" in r.text
++        except Exception:
++            return False
++
++
++ConnectorRegistry.register("telegram_web", TelegramWebConnector)
+diff --git a/backend/app/connectors/youtube_rss.py b/backend/app/connectors/youtube_rss.py
+new file mode 100644
+index 0000000..5ef6da8
+--- /dev/null
++++ b/backend/app/connectors/youtube_rss.py
+@@ -0,0 +1,187 @@
++"""YouTube public channels via the no-key RSS feed (videos.xml).
++
++Resolves @handles to channel ids from the public channel page and
++reads https://www.youtube.com/feeds/videos.xml?channel_id=<id> —
++fully public, no API key, no account. Entries map onto youtube
++SocialPost rows (the watch page becomes the video media asset).
++
++config: handle (e.g. '@AJArabic'), channel_id (preferred when known),
++        limit, language, country.
++"""
++
++import re
++from typing import Optional
++from urllib.parse import quote
++
++import feedparser
++import httpx
++
++from app.core.logging import get_logger
++from app.core.url_security import fetch_bytes_safely
++from app.services.normalize import normalize_social
++from .base import BaseConnector, ConnectorNotConfiguredError, ConnectorRegistry
++
++logger = get_logger(__name__)
++
++_CHANNEL_ID_RE = re.compile(r"UC[A-Za-z0-9_-]{22}")
++_VIDEO_ID_RE = re.compile(r"^[\w-]{11}$")
++_VIDEO_LIVE_RE = re.compile(r'"isLive"\s*:\s*true')
++_FEED_UA = {"User-Agent": "Mozilla/5.0 (compatible; NewsIntelPro/0.1; RSS reader)"}
++_PAGE_UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
++                          "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
++
++
++class YouTubeRssConnector(BaseConnector):
++    """Keyless reader for public YouTube channels (RSS feed)."""
++
++    def _channel_id(self) -> Optional[str]:
++        cfg = self.config.config or {}
++        cid = str(cfg.get("channel_id") or "").strip()
++        return cid if _CHANNEL_ID_RE.fullmatch(cid) else None
++
++    def _handle(self) -> Optional[str]:
++        cfg = self.config.config or {}
++        h = str(cfg.get("handle") or "").strip().lstrip("@")
++        return h or None
++
++    async def _resolve_channel(self) -> str:
++        cid = self._channel_id()
++        if cid:
++            return cid
++        handle = self._handle()
++        if not handle:
++            raise ConnectorNotConfiguredError(
++                "youtube_rss requires config.channel_id or config.handle")
++        url = f"https://www.youtube.com/@{quote(handle)}"
++        async with httpx.AsyncClient(timeout=self.config.timeout,
++                                     follow_redirects=True) as client:
++            resp = await client.get(url, headers=_PAGE_UA)
++        if resp.status_code == 404:
++            raise ConnectorNotConfiguredError(
++                f"YouTube handle @{handle} not found")
++        resp.raise_for_status()
++        text = resp.text or ""
++        # The page carries many UC… strings (related channels, scripts);
++        # only the canonical link / og:url identify THIS channel.
++        m = (re.search(r'rel="canonical" href="https://www\.youtube\.com/channel/(UC[A-Za-z0-9_-]{22})"', text)
++             or re.search(r'property="og:url" content="https://www\.youtube\.com/channel/(UC[A-Za-z0-9_-]{22})"', text)
++             or re.search(r'"channelId"\s*:\s*"(UC[A-Za-z0-9_-]{22})"', text)
++             or _CHANNEL_ID_RE.search(text))
++        if not m:
++            raise ConnectorNotConfiguredError(
++                f"could not resolve channel id for @{handle} from its channel page")
++        cid = m.group(1) if m.groups() else m.group(0)
++        logger.info("youtube_rss resolved handle=%s channel_id=%s", handle, cid)
++        return cid
++
++    async def _prefetch_live(self, channel_id: str) -> dict:
++        """Best-effort live map (video_id -> is_live) from the channel page.
++
++        RSS entries alone do not reliably carry live status; the
++        channel page JSON pairs videoId with isLive. One extra fetch,
++        zero hard dependency: any failure yields an empty map.
++        """
++        handle = self._handle()
++        if not handle:
++            return {}
++        try:
++            async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
++                resp = await client.get(
++                    f"https://www.youtube.com/@{quote(handle)}", headers=_PAGE_UA)
++            text = resp.text or ""
++        except Exception:
++            return {}
++        live: dict[str, bool] = {}
++        for m in re.finditer(r'"videoId"\s*:\s*"([\w-]{11})"', text):
++            window = text[m.start():m.start() + 600]
++            live[m.group(1)] = bool(_VIDEO_LIVE_RE.search(window))
++        return live
++
++    async def fetch(self):
++        channel_id = await self._resolve_channel()
++        feed_url = (f"https://www.youtube.com/feeds/videos.xml"
++                    f"?channel_id={quote(channel_id)}")
++        content = await fetch_bytes_safely(feed_url, timeout=self.config.timeout,
++                                           headers=_FEED_UA)
++        parsed = feedparser.parse(content)
++        entries = list(getattr(parsed, "entries", []) or [])
++        if not entries:
++            raise ConnectorNotConfiguredError(
++                f"YouTube channel {channel_id} RSS feed returned no entries")
++        items = []
++        for e in entries:
++            pub = (
++                getattr(e, "published_parsed", None)
++                or getattr(e, "updated_parsed", None)
++            )
++            published_at = None
++            if pub:
++                import calendar
++                from datetime import datetime, timezone
++                published_at = datetime.fromtimestamp(
++                    calendar.timegm(pub), tz=timezone.utc).isoformat()
++            items.append({
++                "title": getattr(e, "title", "") or "",
++                "url": getattr(e, "link", "") or "",
++                "guid": getattr(e, "id", "") or "",
++                "author": getattr(e, "author", "") or "",
++                "published_at": published_at,
++            })
++        live_map = await self._prefetch_live(channel_id)
++        logger.info("youtube_rss channel=%s entries=%s", channel_id, len(items))
++        return {"items": items, "live_map": live_map, "channel_id": channel_id}
++
++    async def normalize(self, raw_data):
++        cfg = self.config.config or {}
++        limit = int(cfg.get("limit", 25))
++        items = (raw_data or {}).get("items") or []
++        live_map = (raw_data or {}).get("live_map") or {}
++        channel_id = (raw_data or {}).get("channel_id") or self._channel_id() or ""
++        out = []
++        for e in items[:limit]:
++            link = (e.get("url") or "").strip()
++            guid = (e.get("guid") or "").strip()
++            # YouTube feed ids are "yt:video:<11-char id>"; only that
++            # shape (or a watch?v= link) may yield a platform_id.
++            vid = guid[len("yt:video:"):].strip() if guid.startswith("yt:video:") else ""
++            if not _VIDEO_ID_RE.match(vid):
++                m = re.search(r"[?&]v=([\w-]{11})", link)
++                vid = m.group(1) if m else ""
++            if not vid:
++                continue
++            url = link or f"https://www.youtube.com/watch?v={vid}"
++            raw = {
++                "platform_id": vid,
++                "account_name": e.get("author") or channel_id,
++                "account_id": channel_id,
++                "post_text": (e.get("title") or "").strip(),
++                "url": url,
++                "published_at": e.get("published_at"),
++                "engagement": {},
++                "hashtags": [],
++                "media_urls": [f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"],
++            }
++            n = normalize_social(raw, platform="youtube",
++                                 source_language=cfg.get("language"),
++                                 country_code=cfg.get("country"))
++            if n:
++                n["is_live"] = bool(live_map.get(vid, False))
++                out.append(n)
++        return out
++
++    async def health_check(self) -> bool:
++        try:
++            cid = await self._resolve_channel()
++        except Exception:
++            return False
++        try:
++            async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
++                r = await client.get(
++                    f"https://www.youtube.com/feeds/videos.xml?channel_id={cid}",
++                    headers=_FEED_UA)
++            return r.status_code == 200 and "<feed" in r.text[:2000]
++        except Exception:
++            return False
++
++
++ConnectorRegistry.register("youtube_rss", YouTubeRssConnector)
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index cd55258..c1ca100 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -1,10 +1,13 @@
+ from typing import List
++from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+ 
++from pydantic import AliasChoices, Field
+ from pydantic_settings import BaseSettings, SettingsConfigDict
+ 
+ 
+ class Settings(BaseSettings):
+-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
++    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8",
++                                      extra="ignore", populate_by_name=True)
+ 
+     # Project
+     project_name: str = "ABBAD INTEL"
+@@ -29,6 +32,14 @@ class Settings(BaseSettings):
+     postgres_user: str = "postgres"
+     postgres_password: str = "postgres"
+     postgres_db: str = "newsintel"
++    # Optional full external DATABASE_URL (e.g. a Neon pooled URL). When
++    # set it overrides the POSTGRES_* parts entirely — the free-tier
++    # longevity path, since Render's free Postgres is deleted after 30
++    # days. Set it only in the deployment environment, never in code.
++    database_url_override: str = Field(
++        default="",
++        validation_alias=AliasChoices("DATABASE_URL", "database_url_override"),
++    )
+ 
+     # Redis
+     redis_host: str = "localhost"
+@@ -66,9 +77,14 @@ class Settings(BaseSettings):
+     ai_worker_concurrency: int = 1
+     ai_max_attempts: int = 3
+     # Batch 5: automatic translation of collected news into Arabic.
+-    auto_translate_enabled: bool = True
++    # OFF by default: on the Render free tier (512MB RAM, no practical
++    # Ollama, no API key) the sweep/enqueue machinery must cost nothing.
++    # The ingest hook and scheduler sweep both gate on this flag, and
++    # additionally no-op without a configured provider. Enable explicitly
++    # (AUTO_TRANSLATE_ENABLED=true) only after setting a provider key.
++    auto_translate_enabled: bool = False
+     auto_translate_target_language: str = "ar"
+-    auto_translate_sweep_limit: int = 50
++    auto_translate_sweep_limit: int = 15
+     auto_translate_batch_size: int = 25
+ 
+     # Collection scheduler
+@@ -77,10 +93,15 @@ class Settings(BaseSettings):
+ 
+     # DB connection pool (long-lived container: reuse connections instead
+     # of NullPool's connect-per-session churn; pre-ping guards against
+-    # stale sockets after recycle/idle periods).
+-    db_pool_size: int = 10
+-    db_max_overflow: int = 20
++    # stale sockets after recycle/idle periods). Free-tier sized: the
++    # Render free web service has 512MB RAM and the free Postgres is
++    # connection/memory constrained — 3+5 connections is ample for the
++    # sequential collector + API on a single instance. Raise via env
++    # (DB_POOL_SIZE/DB_MAX_OVERFLOW) only on larger plans.
++    db_pool_size: int = 3
++    db_max_overflow: int = 5
+     db_pool_recycle: int = 1800
++    db_pool_timeout: int = 10
+ 
+     # --- Phase 7 hardening ---
+     # Reject bodies larger than this (bytes) before routing.
+@@ -99,8 +120,25 @@ class Settings(BaseSettings):
+     rate_limit_expensive_per_minute: int = 30
+     rate_limit_default_per_minute: int = 600
+ 
++    @staticmethod
++    def _retarget_scheme(url: str, scheme: str) -> str:
++        """Rewrite scheme + drop psycopg2/asyncpg-incompatible SSL params.
++
++        ``sslmode`` is a psycopg2/libpq knob; asyncpg rejects it in the
++        query string, so it is stripped for the async URL and ensured
++        for Neon on the sync (Alembic) URL instead.
++        """
++        parts = urlsplit(url.strip().strip("\"").strip("'"))
++        query = [(k, v) for k, v in parse_qsl(parts.query)
++                 if k.lower() not in ("sslmode", "ssl")]
++        return urlunsplit((scheme, parts.netloc, parts.path,
++                           urlencode(query), parts.fragment))
++
+     @property
+     def database_url(self) -> str:
++        override = (self.database_url_override or "").strip()
++        if override:
++            return self._retarget_scheme(override, "postgresql+asyncpg")
+         return (
+             f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
+             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+@@ -108,11 +146,25 @@ class Settings(BaseSettings):
+ 
+     @property
+     def sync_database_url(self) -> str:
++        override = (self.database_url_override or "").strip()
++        if override:
++            url = self._retarget_scheme(override, "postgresql+psycopg2")
++            host = (urlsplit(url).hostname or "").lower()
++            if "neon.tech" in host and "sslmode=" not in url:
++                url += ("&" if "?" in url else "?") + "sslmode=require"
++            return url
+         return (
+             f"postgresql+psycopg2://{self.postgres_user}:{self.postgres_password}"
+             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+         )
+ 
++    @property
++    def database_host(self) -> str:
++        """Hostname of the effective database (override-aware)."""
++        if (self.database_url_override or "").strip():
++            return (urlsplit(self.database_url).hostname or "").lower()
++        return (self.postgres_host or "").lower()
++
+     @property
+     def redis_url(self) -> str:
+         return f"redis://:{self.redis_password}@{self.redis_host}:{self.redis_port}/0"
+@@ -134,7 +186,8 @@ def validate_runtime_settings() -> list[str]:
+     problems: list[str] = []
+     if settings.secret_key == _DEV_SECRET or len(settings.secret_key or "") < 32:
+         problems.append("SECRET_KEY is a default or shorter than 32 characters")
+-    if settings.postgres_password in _DEV_DB_PASSWORDS:
++    if (not (settings.database_url_override or "").strip()
++            and settings.postgres_password in _DEV_DB_PASSWORDS):
+         problems.append("POSTGRES_PASSWORD is a development default")
+     if "*" in settings.backend_cors_origins:
+         problems.append("CORS origins contain wildcard '*'")
+diff --git a/backend/app/core/database.py b/backend/app/core/database.py
+index a309c5c..801e215 100644
+--- a/backend/app/core/database.py
++++ b/backend/app/core/database.py
+@@ -1,4 +1,5 @@
+ from typing import AsyncGenerator
++from urllib.parse import urlsplit
+ 
+ from sqlalchemy import text
+ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+@@ -6,6 +7,25 @@ from sqlalchemy.pool import AsyncAdaptedQueuePool
+ 
+ from app.core.config import settings
+ 
++
++def _asyncpg_connect_args(url: str) -> dict:
++    """Free-tier / external-Postgres connection tweaks for asyncpg.
++
++    - Neon hosts require TLS: ``ssl=True``.
++    - PgBouncer in transaction mode (Neon's ``-pooler`` endpoint)
++      cannot prepare statements server-side across clients, so the
++      asyncpg prepared-statement cache is disabled there — otherwise
++      intermittent "prepared statement does not exist" errors appear.
++    Render-internal and local hosts need neither.
++    """
++    host = (urlsplit(url).hostname or "").lower()
++    args: dict = {}
++    if "neon.tech" in host:
++        args["ssl"] = True
++    if "-pooler" in host or "pgbouncer" in host:
++        args["statement_cache_size"] = 0
++    return args
++
+ # AsyncAdaptedQueuePool (was NullPool): the backend is a long-lived
+ # process, so connections are pooled and reused instead of paying a
+ # fresh connect/handshake per session. pool_pre_ping protects against
+@@ -18,7 +38,9 @@ engine = create_async_engine(
+     pool_size=settings.db_pool_size,
+     max_overflow=settings.db_max_overflow,
+     pool_recycle=settings.db_pool_recycle,
++    pool_timeout=settings.db_pool_timeout,
+     pool_pre_ping=True,
++    connect_args=_asyncpg_connect_args(settings.database_url),
+ )
+ 
+ AsyncSessionLocal = async_sessionmaker(
+diff --git a/backend/seed_sources.py b/backend/seed_sources.py
+index 7fd1e89..c0a4fab 100644
+--- a/backend/seed_sources.py
++++ b/backend/seed_sources.py
+@@ -5,7 +5,10 @@ inserted when absent, and config/url/language/interval reconciled
+ to the defaults below when present (is_active is never touched, so
+ an operator-disabled source stays disabled).
+ 
+-Social sources are seeded DISABLED (is_active=False) as templates:
++Keyless public social readers (telegram_web / youtube_rss) are
++managed ACTIVE sources like RSS — no credential exists to add.
++
++Credentialed social sources are seeded DISABLED (is_active=False) as templates:
+ every social connector requires an operator API credential from
+ environment variables (X_BEARER_TOKEN, REDDIT_CLIENT_ID/SECRET,
+ TELEGRAM_BOT_TOKEN, YOUTUBE_API_KEY). Add the key in the deployment
+@@ -42,6 +45,36 @@ def _rss(name: str, url: str, language: str, interval: int = 900, limit: int = 2
+     }
+ 
+ 
++def _telegram_web(name: str, channel: str, language: str = "ar", interval: int = 900):
++    """Keyless public Telegram channel (t.me/s preview page)."""
++    return {
++        "name": name,
++        "type": "telegram_web",
++        "url": f"https://t.me/s/{channel}",
++        "language": language,
++        "is_active": True,
++        "collect_interval_seconds": interval,
++        "config": {"channel": channel, "language": language, "limit": 25},
++    }
++
++
++def _youtube_rss(name: str, channel_id: str, handle: str | None = None,
++                 language: str = "ar", interval: int = 1800):
++    """Keyless public YouTube channel RSS feed (videos.xml)."""
++    cfg = {"channel_id": channel_id, "language": language, "limit": 25}
++    if handle:
++        cfg["handle"] = handle
++    return {
++        "name": name,
++        "type": "youtube_rss",
++        "url": f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}",
++        "language": language,
++        "is_active": True,
++        "collect_interval_seconds": interval,
++        "config": cfg,
++    }
++
++
+ # All managed news sources — credential-free RSS/GDELT connectors.
+ # URLs are real public feeds as published by each outlet at time of
+ # seeding. If a feed URL changes, the operator can edit the source in
+@@ -180,6 +213,19 @@ DEFAULT_SOURCES = [
+     _rss("Philippine Daily Inquirer", "https://newsinfo.inquirer.net/rss", "en"),
+     _rss("Antara", "https://www.antaranews.com/feed", "id"),
+     _rss("Kompas", "https://nasional.kompas.com/rss", "id"),
++    # ---------------- Social: public Telegram channels (no key) ----------------
++    # Verified live 2026-12-26: public preview pages with same-day posts.
++    _telegram_web("Al Arabiya on Telegram", "alarabiya"),
++    _telegram_web("Al Hadath on Telegram", "alhadath"),
++    _telegram_web("Asharq News on Telegram", "asharqnews"),
++    # ---------------- Social: public YouTube channels (no key) ----------------
++    # Channel ids verified against each feed's published title 2026-12-26.
++    _youtube_rss("Al Jazeera Net on YouTube", "UC7nv41HpN5wqwjC2EQykymQ", "AJArabic"),
++    _youtube_rss("Al Jazeera on YouTube", "UCfiwzLy-8yKzIbsmZTzxDgw"),
++    _youtube_rss("Sky News Arabia on YouTube", "UCIJXOvggjKtCagMfxvcCzAA", "skynewsarabia"),
++    _youtube_rss("BBC News Arabic on YouTube", "UCelk6aHijZq-GJBBB9YpReA", "BBCNewsArabic"),
++    _youtube_rss("Al Jazeera English on YouTube", "UCNye-wNBqNL5ZzHSJj3l8Bg",
++                 "aljazeeraenglish", language="en"),
+ ]
+ 
+ SOCIAL_SOURCES = [
+@@ -223,68 +269,52 @@ SOCIAL_SOURCES = [
+ 
+ CAMERA_SOURCES = [
+     {
+-        "name": "UK Traffic Cameras",
+-        "provider": "uk-traffic",
+-        "base_url": "https://trafficengland.com",
+-        "is_enabled": True,
+-    },
+-    {
+-        "name": "US Traffic Cameras",
+-        "provider": "us-traffic",
+-        "base_url": "https://www.511.org",
++        # Hong Kong Transport Department open data: official public CCTV
++        # snapshot JPEGs, refreshed every 2 minutes (DATA.GOV.HK dataset
++        # "Traffic snapshot images"). Verified live JPEGs 2026-12-26.
++        "name": "Hong Kong Traffic Cameras (TD)",
++        "provider": "hk-td",
++        "base_url": "https://tdcctv.data.one.gov.hk",
+         "is_enabled": True,
+     },
+ ]
+ 
+-CAMERAS = [
+-    # UK Traffic Cameras (source index 0)
+-    {
+-        "source_name": "UK Traffic Cameras",
+-        "provider_camera_id": "uk-m25-j10",
+-        "name": "M25 Junction 10 (Surrey)",
+-        "source_url": "https://trafficengland.com/camera/m25-j10-snapshot.jpg",
+-        "content_type": "snapshot",
+-        "camera_type": "traffic",
+-        "location_name": "M25 J10, Surrey, England",
+-        "country_code": "GB",
+-        "region": "South East",
+-    },
+-    {
+-        "source_name": "UK Traffic Cameras",
+-        "provider_camera_id": "uk-m6-j8",
+-        "name": "M6 Junction 8 (Birmingham)",
+-        "source_url": "https://trafficengland.com/camera/m6-j8-snapshot.jpg",
+-        "content_type": "snapshot",
+-        "camera_type": "traffic",
+-        "location_name": "M6 J8, Birmingham, England",
+-        "country_code": "GB",
+-        "region": "West Midlands",
+-    },
+-    # US Traffic Cameras (source index 1)
+-    {
+-        "source_name": "US Traffic Cameras",
+-        "provider_camera_id": "us-101-sf",
+-        "name": "US-101 San Francisco",
+-        "source_url": "https://www.511.org/camera/us-101-sf-snapshot.jpg",
+-        "content_type": "snapshot",
+-        "camera_type": "traffic",
+-        "location_name": "US-101, San Francisco, CA",
+-        "country_code": "US",
+-        "region": "California",
+-    },
+-    {
+-        "source_name": "US Traffic Cameras",
+-        "provider_camera_id": "us-405-la",
+-        "name": "I-405 Los Angeles",
+-        "source_url": "https://www.511.org/camera/i-405-la-snapshot.jpg",
++def _hk_cam(key: str, road: str, region: str) -> dict:
++    return {
++        "source_name": "Hong Kong Traffic Cameras (TD)",
++        "provider_camera_id": f"hk-{key.lower()}",
++        "name": f"{road} [{key}]",
++        "source_url": f"https://tdcctv.data.one.gov.hk/{key}.JPG",
+         "content_type": "snapshot",
+         "camera_type": "traffic",
+-        "location_name": "I-405, Los Angeles, CA",
+-        "country_code": "US",
+-        "region": "California",
+-    },
++        "location_name": f"{road}, Hong Kong",
++        "country_code": "HK",
++        "region": region,
++    }
++
++
++CAMERAS = [
++    _hk_cam("SM936F", "Cheung Pei Shan Road", "Sham Shui Po"),
++    _hk_cam("TC101F", "Cheung Tsing Bridge", "Kwai Tsing"),
++    _hk_cam("TW109F", "Castle Peak Road near Wo Yi Hop Road", "Tsuen Wan"),
++    _hk_cam("TW102F", "Kwai Chung Road near Container Terminal", "Kwai Tsing"),
++    _hk_cam("TW108F", "Kwai Chung Road near Kwai Hing MTR Station", "Kwai Tsing"),
++    _hk_cam("TW105F", "Cheung Tsing Highway near Kam Chuk Kok", "Kwai Tsing"),
++    _hk_cam("TW116F", "Texaco Road Flyover near Sha Tsui Road", "Tsuen Wan"),
++    _hk_cam("TW121F", "Cheung Tsing Highway / Cheung Tsing Tunnel", "Kwai Tsing"),
++    _hk_cam("H429F", "Aberdeen Praya Road near Fish Market", "Hong Kong Island"),
++    _hk_cam("ST715F", "Sha Lek Highway near Prince Wales Hospital", "Sha Tin"),
++    _hk_cam("TC104F", "Tsing Kwai Highway near Container Port 4", "Kwai Tsing"),
+ ]
+ 
++# Starter fixtures from earlier batches pointed at invented snapshot
++# URLs (trafficengland.com / 511.org paths that never existed, HTTP
++# 404). On every seed run these four rows are disabled and their URL
++# cleared so the cameras page stops rendering broken images. Rows an
++# operator created themselves (different ids) are never touched.
++LEGACY_DEAD_CAMERA_IDS = ("uk-m25-j10", "uk-m6-j8", "us-101-sf", "us-405-la")
++
++
+ _RECONCILED_FIELDS = ("url", "language", "config", "collect_interval_seconds")
+ 
+ 
+@@ -332,7 +362,27 @@ async def _seed_cameras(session) -> tuple[int, int]:
+             created += 1
+             print(f"seed_cameras: created camera name={cam['name']} source={cam['source_name']}")
+         else:
+-            print(f"seed_cameras: camera exists id={existing.id} name={cam['name']}")
++            # Reconcile the snapshot URL of seeded starter cameras so a
++            # corrected endpoint reaches existing databases (operator
++            # edits to other fields are left alone).
++            if existing.source_url != cam["source_url"]:
++                existing.source_url = cam["source_url"]
++                updated += 1
++                print(f"seed_cameras: reconciled source_url camera id={existing.id} name={cam['name']}")
++            else:
++                print(f"seed_cameras: camera exists id={existing.id} name={cam['name']}")
++
++    # Disable the retired fabricated starter fixtures (see
++    # LEGACY_DEAD_CAMERA_IDS): clear their dead URL and turn them off.
++    for dead_id in LEGACY_DEAD_CAMERA_IDS:
++        row = (await session.execute(
++            select(Camera).where(Camera.provider_camera_id == dead_id)
++        )).scalar_one_or_none()
++        if row is not None and (row.source_url is not None or row.is_enabled):
++            row.source_url = None
++            row.is_enabled = False
++            updated += 1
++            print(f"seed_cameras: retired dead starter camera id={row.id} provider_camera_id={dead_id}")
+     return created, updated
+ 
+ 
+diff --git a/backend/tests/test_batch5_pipeline.py b/backend/tests/test_batch5_pipeline.py
+index a90f2f0..2ebcb2a 100644
+--- a/backend/tests/test_batch5_pipeline.py
++++ b/backend/tests/test_batch5_pipeline.py
+@@ -65,7 +65,7 @@ def test_gazetteer_short_name_boundaries():
+ 
+ def test_seed_sources_integrity():
+     text = (BACKEND / "seed_sources.py").read_text(encoding="utf-8")
+-    entries = re.findall(r'_rss\(\s*"([^"]+)",\s*"([^"]+)",\s*"([a-z]+)"', text)
++    entries = re.findall(r'(?<![A-Za-z0-9_])_rss\(\s*"([^"]+)",\s*"([^"]+)",\s*"([a-z]+)"', text)
+     assert len(entries) >= 100
+     urls = [u for _, u, _ in entries]
+     assert len(urls) == len(set(urls)), "duplicate feed urls in seed"
+diff --git a/backend/tests/test_batch6_social.py b/backend/tests/test_batch6_social.py
+new file mode 100644
+index 0000000..9ac19cf
+--- /dev/null
++++ b/backend/tests/test_batch6_social.py
+@@ -0,0 +1,190 @@
++"""Batch 6: keyless public social readers (telegram_web, youtube_rss),
++Hong Kong traffic camera seeds, legacy dead-camera retirement.
++
++Isolated tests only — no DB, no network. Live verification was done
++against the real endpoints on 2026-12-26 (see seed comments).
++"""
++
++import asyncio
++import importlib.util
++import re
++from pathlib import Path
++
++import pytest
++
++BACKEND = Path(__file__).resolve().parent.parent
++
++TG_FIXTURE = """
++<div class="tgme_widget_message" data-post="alarabiya/172957">
++  <div class="tgme_widget_message_bubble">
++    <div class="tgme_widget_message_author"><a class="tgme_widget_message_owner_name" href="https://t.me/Alarabiya"><span dir="auto">العربية</span></a></div>
++    <div class="tgme_widget_message_text js-message_text" dir="auto">خبر عاجل من صنعاء #اليمن<br>تفاصيل إضافية</div>
++    <a class="tgme_widget_message_date" href="https://t.me/alarabiya/172957"><time datetime="2026-12-26T13:41:22+00:00"></time></a>
++    <span class="tgme_widget_message_views">12.3K</span>
++  </div>
++</div>
++<div class="tgme_widget_message" data-post="alarabiya/172958">
++  <div class="tgme_widget_message_bubble">
++    <div class="tgme_widget_message_photo_wrap" style="background-image:url('https://cdn4.telesco.pe/file/abc.jpg')"></div>
++    <div class="tgme_widget_message_text js-message_text" dir="auto">صورة من الميدان</div>
++    <a class="tgme_widget_message_date" href="https://t.me/alarabiya/172958"><time datetime="2026-12-26T13:47:05+00:00"></time></a>
++  </div>
++</div>
++"""
++
++
++def _load_seed_sources():
++    spec = importlib.util.spec_from_file_location(
++        "seed_sources_b6", BACKEND / "seed_sources.py")
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    return mod
++
++
++def test_telegram_preview_parser_extracts_posts():
++    from app.connectors.telegram_web import parse_telegram_preview
++
++    posts = parse_telegram_preview(TG_FIXTURE)
++    assert len(posts) == 2
++    first, second = posts
++    assert first["data_post"] == "alarabiya/172957"
++    assert "خبر عاجل من صنعاء" in first["text"]
++    assert "#اليمن" in first["text"]
++    assert first["author"] == "العربية"
++    assert first["views"] == "12.3K"
++    assert first["datetime"] == "2026-12-26T13:41:22+00:00"
++    assert first["url"] == "https://t.me/alarabiya/172957"
++    assert second["media"] == ["https://cdn4.telesco.pe/file/abc.jpg"]
++
++
++def test_telegram_preview_parser_tolerates_garbage():
++    from app.connectors.telegram_web import parse_telegram_preview
++
++    assert parse_telegram_preview("") == []
++    assert parse_telegram_preview("<html><body>no posts</body></html>") == []
++    assert parse_telegram_preview(None) == []
++
++
++def test_telegram_web_normalize_shape():
++    import app.connectors  # noqa: F401 - registration side-effects
++    from app.connectors import ConnectorConfig, ConnectorRegistry
++    from app.connectors.telegram_web import parse_telegram_preview
++
++    cls = ConnectorRegistry.get("telegram_web")
++    assert cls is not None
++    conn = cls(ConnectorConfig(name="t", type="telegram_web", enabled=True,
++                               config={"channel": "alarabiya", "language": "ar"},
++                               credentials=None))
++    raw = parse_telegram_preview(TG_FIXTURE)
++    items = asyncio.run(conn.normalize(raw))
++    assert len(items) == 2
++    first = items[0]
++    assert first["kind"] == "social"
++    assert first["platform"] == "telegram"
++    assert first["platform_id"] == "web:alarabiya:172957"
++    assert first["account_id"] == "alarabiya"
++    assert first["url"] == "https://t.me/alarabiya/172957"
++    assert first["published_at"] is not None
++    assert first["engagement"] == {"views": "12.3K"}
++    assert "اليمن" in first["hashtags"]
++
++
++def test_telegram_web_rejects_bad_handle():
++    import app.connectors  # noqa: F401
++    from app.connectors import ConnectorConfig, ConnectorNotConfiguredError, ConnectorRegistry
++
++    cls = ConnectorRegistry.get("telegram_web")
++    conn = cls(ConnectorConfig(name="t", type="telegram_web", enabled=True,
++                               config={"channel": "bad handle!"},
++                               credentials=None))
++    with pytest.raises(ConnectorNotConfiguredError):
++        asyncio.run(conn.normalize([]))
++
++
++def test_youtube_rss_normalize_shape_and_live_flag():
++    import app.connectors  # noqa: F401
++    from app.connectors import ConnectorConfig, ConnectorRegistry
++
++    cls = ConnectorRegistry.get("youtube_rss")
++    assert cls is not None
++    conn = cls(ConnectorConfig(
++        name="y", type="youtube_rss", enabled=True,
++        config={"channel_id": "UC7nv41HpN5wqwjC2EQykymQ", "language": "ar"},
++        credentials=None))
++    raw = {
++        "channel_id": "UC7nv41HpN5wqwjC2EQykymQ",
++        "live_map": {"dQw4w9WgXcQ": True},
++        "items": [
++            {"title": "عنوان الفيديو", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
++             "guid": "yt:video:dQw4w9WgXcQ", "author": "الجزيرة نت",
++             "published_at": "2026-12-26T10:00:00+00:00"},
++            {"title": "خبر آخر", "url": "",
++             "guid": "yt:video:abcDEF12345", "author": "",
++             "published_at": None},
++            {"title": "بلا معرف", "url": "https://example.com/x",
++             "guid": "not-a-video", "author": "", "published_at": None},
++        ],
++    }
++    items = asyncio.run(conn.normalize(raw))
++    # Third item has no video id anywhere and must be skipped.
++    assert len(items) == 2
++    live_item, plain_item = items
++    assert live_item["platform"] == "youtube"
++    assert live_item["platform_id"] == "dQw4w9WgXcQ"
++    assert live_item["is_live"] is True
++    assert live_item["media_urls"] == ["https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"]
++    assert plain_item["platform_id"] == "abcDEF12345"
++    assert plain_item["url"] == "https://www.youtube.com/watch?v=abcDEF12345"
++    assert plain_item["is_live"] is False
++
++
++def test_youtube_rss_requires_channel_id_or_handle():
++    import app.connectors  # noqa: F401
++    from app.connectors import ConnectorConfig, ConnectorRegistry
++
++    cls = ConnectorRegistry.get("youtube_rss")
++    conn = cls(ConnectorConfig(name="y", type="youtube_rss", enabled=True,
++                               config={}, credentials=None))
++    assert conn._channel_id() is None
++    assert conn._handle() is None
++    bad = cls(ConnectorConfig(name="y", type="youtube_rss", enabled=True,
++                              config={"channel_id": "not-a-channel"},
++                              credentials=None))
++    assert bad._channel_id() is None
++
++
++def test_seeds_register_keyless_social_sources():
++    mod = _load_seed_sources()
++    by_type = {}
++    for src in mod.DEFAULT_SOURCES:
++        by_type.setdefault(src["type"], []).append(src)
++
++    tg = by_type.get("telegram_web", [])
++    yt = by_type.get("youtube_rss", [])
++    assert {s["config"]["channel"] for s in tg} == {
++        "alarabiya", "alhadath", "asharqnews"}
++    assert len(yt) == 5
++    for s in yt:
++        assert re.fullmatch(r"UC[A-Za-z0-9_-]{22}", s["config"]["channel_id"])
++    for s in tg + yt:
++        assert s["is_active"] is True
++
++    # Seeder matches existing rows BY NAME: a name clash with an RSS
++    # source would silently repoint that row. Names must be unique.
++    names = [s["name"] for s in mod.DEFAULT_SOURCES]
++    assert len(names) == len(set(names))
++
++
++def test_seeds_cameras_are_verified_hk_and_legacy_retired():
++    mod = _load_seed_sources()
++    assert [s["provider"] for s in mod.CAMERA_SOURCES] == ["hk-td"]
++    assert len(mod.CAMERAS) == 11
++    for cam in mod.CAMERAS:
++        assert cam["source_url"].startswith("https://tdcctv.data.one.gov.hk/")
++        assert cam["source_url"].endswith(".JPG")
++        assert cam["country_code"] == "HK"
++        assert cam["content_type"] == "snapshot"
++    cam_ids = {c["provider_camera_id"] for c in mod.CAMERAS}
++    assert set(mod.LEGACY_DEAD_CAMERA_IDS).isdisjoint(cam_ids)
++    assert set(mod.LEGACY_DEAD_CAMERA_IDS) == {
++        "uk-m25-j10", "uk-m6-j8", "us-101-sf", "us-405-la"}
+diff --git a/backend/tests/test_batch7_freetier.py b/backend/tests/test_batch7_freetier.py
+new file mode 100644
+index 0000000..26f4c5a
+--- /dev/null
++++ b/backend/tests/test_batch7_freetier.py
+@@ -0,0 +1,132 @@
++"""Batch 7: Render free-tier fit.
++
++- Small DB pool defaults (512MB service / constrained free Postgres).
++- Auto-translation OFF by default (no provider fits the free tier;
++  ingest enqueue + sweep both hard-gate on the flag).
++- DATABASE_URL override (Neon path) with scheme retargeting, sslmode
++  handling, pooler prepared-statement disablement.
++- Standalone frontend image + slim backend image + render.yaml tuning.
++
++Isolated tests only — no DB, no network.
++"""
++
++import asyncio
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++
++BACKEND = Path(__file__).resolve().parent.parent
++REPO = BACKEND.parent
++
++
++def test_free_tier_pool_defaults():
++    from app.core.config import Settings
++
++    fields = Settings.model_fields
++    assert fields["db_pool_size"].default == 3
++    assert fields["db_max_overflow"].default == 5
++    assert fields["db_pool_timeout"].default == 10
++
++
++def test_auto_translate_off_by_default():
++    from app.core.config import Settings
++
++    fields = Settings.model_fields
++    assert fields["auto_translate_enabled"].default is False
++    assert fields["auto_translate_sweep_limit"].default == 15
++
++
++def test_auto_translation_enqueue_hard_gated_when_disabled():
++    from app.ai.jobs import enqueue_auto_translation
++    from app.core.config import settings
++
++    assert settings.auto_translate_enabled is False
++    # Session is never touched when disabled — None proves the gate order.
++    article = SimpleNamespace(id=1, language="en", title="News", summary="")
++    assert asyncio.run(enqueue_auto_translation(None, article)) is False
++
++
++def test_database_url_override_retargets_schemes():
++    from app.core.config import Settings
++
++    s = Settings(DATABASE_URL=(
++        "postgres://user:pass@ep-x-pooler.eu-central-1.aws.neon.tech/appdb"
++        "?sslmode=require"))
++    assert s.database_url == (
++        "postgresql+asyncpg://user:pass@"
++        "ep-x-pooler.eu-central-1.aws.neon.tech/appdb")
++    assert s.sync_database_url == (
++        "postgresql+psycopg2://user:pass@"
++        "ep-x-pooler.eu-central-1.aws.neon.tech/appdb?sslmode=require")
++    assert s.database_host == "ep-x-pooler.eu-central-1.aws.neon.tech"
++
++
++def test_database_url_override_non_neon_gets_no_forced_sslmode():
++    from app.core.config import Settings
++
++    s = Settings(DATABASE_URL="postgresql://user:pass@db.internal:5432/appdb")
++    assert s.database_url.startswith("postgresql+asyncpg://")
++    assert s.sync_database_url.startswith("postgresql+psycopg2://")
++    assert "sslmode" not in s.sync_database_url
++    assert s.database_host == "db.internal"
++
++
++def test_built_url_unchanged_without_override():
++    from app.core.config import Settings
++
++    s = Settings(database_url_override="",
++                 postgres_host="dbpg.example.com", postgres_port=5433,
++                 postgres_user="u", postgres_password="p", postgres_db="d")
++    assert s.database_url == "postgresql+asyncpg://u:p@dbpg.example.com:5433/d"
++    assert s.database_host == "dbpg.example.com"
++
++
++def test_validate_skips_postgres_password_check_with_override(monkeypatch):
++    import app.core.config as cfg
++
++    monkeypatch.setattr(cfg.settings, "secret_key", "x" * 40)
++    monkeypatch.setattr(cfg.settings, "postgres_password", "postgres")
++    monkeypatch.setattr(cfg.settings, "database_url_override", "")
++    problems = cfg.validate_runtime_settings()
++    assert any("POSTGRES_PASSWORD" in p for p in problems)
++
++    monkeypatch.setattr(
++        cfg.settings, "database_url_override",
++        "postgres://u:p@ep-x-pooler.aws.neon.tech/db")
++    problems = cfg.validate_runtime_settings()
++    assert not any("POSTGRES_PASSWORD" in p for p in problems)
++
++
++def test_asyncpg_connect_args_by_host():
++    from app.core.database import _asyncpg_connect_args
++
++    assert _asyncpg_connect_args(
++        "postgresql+asyncpg://u:p@ep-x-pooler.eu.aws.neon.tech/db"
++    ) == {"ssl": True, "statement_cache_size": 0}
++    assert _asyncpg_connect_args(
++        "postgresql+asyncpg://u:p@ep-x.eu.aws.neon.tech/db"
++    ) == {"ssl": True}
++    assert _asyncpg_connect_args(
++        "postgresql+asyncpg://u:p@dpg-x.oregon-postgres.render.com:5432/db"
++    ) == {}
++    assert _asyncpg_connect_args("postgresql+asyncpg://u:p@localhost/db") == {}
++
++
++def test_render_yaml_free_tier_tuning():
++    text = (REPO / "render.yaml").read_text(encoding="utf-8")
++    assert "- key: DB_POOL_SIZE\n        value: \"3\"" in text
++    assert "- key: DB_MAX_OVERFLOW\n        value: \"5\"" in text
++    assert "- key: AUTO_TRANSLATE_ENABLED\n        value: \"false\"" in text
++    assert "- key: DATABASE_URL\n        sync: false" in text
++
++
++def test_images_are_free_tier_slim():
++    fe_cfg = (REPO / "frontend" / "next.config.js").read_text(encoding="utf-8")
++    assert 'output: "standalone"' in fe_cfg
++    fe_docker = (REPO / "frontend" / "Dockerfile").read_text(encoding="utf-8")
++    assert '"node", "server.js"' in fe_docker
++    assert '"npm", "start"' not in fe_docker
++    be_docker = (BACKEND / "Dockerfile").read_text(encoding="utf-8")
++    assert "apt-get purge -y gcc" in be_docker
++    assert "PYTHONUNBUFFERED=1" in be_docker
+diff --git a/docs/FREE_TIER_AR.md b/docs/FREE_TIER_AR.md
+new file mode 100644
+index 0000000..2ac8a6b
+--- /dev/null
++++ b/docs/FREE_TIER_AR.md
+@@ -0,0 +1,76 @@
++# التشغيل على Render المجاني — الدليل
++
++المنصة الآن مضبوطة لتعمل على حدود الخطة المجانية في Render
++(خدمة ويب 512MB رام، تنام عند الخمول، Postgres مجاني يُحذف بعد 30 يوماً).
++هذا الدليل يشرح ما تم ضبطه في الكود، وما تبقّى عليك أنت في لوحة Render،
++وحدود المجاني التي لا يمكن تجاوزها بأي كود.
++
++## ما تم ضبطه تلقائياً في الكود
++
++| البند | الضبط | لماذا |
++|---|---|---|
++| اتصالات قاعدة البيانات | Pool بحجم 3 + فائض 5 (بدل 10+20) | رام محدود على الخدمة المجانية وعلى Postgres المجاني |
++| الترجمة التلقائية | **مطفأة افتراضياً** (`AUTO_TRANSLATE_ENABLED=false`) | لا مزوّد ذكاء يناسب 512MB (Ollama مستحيل عملياً هنا)؛ المسح والجدولة مكلفتان صفراً بدون مفتاح |
++| مسح الترجمة (عند التفعيل لاحقاً) | 15 مقالة كحد أقصى في الجولة | حماية من دفعات ثقيلة |
++| صورة الباك إند | حذف gcc بعد التثبيت + `PYTHONUNBUFFERED` | صورة أصغر وسحب أسرع عند الإقلاع البارد |
++| صورة الواجهة | بناء Next.js بوضع `standalone` | خادم مصغّر بدل `node_modules` كاملة: رام أقل وإقلاع أسرع |
++| وسائط الأخبار | تُخزَّن الروابط فقط، لا تُنزَّل الملفات | لا استهلاك باندويث/قرص على الخادم |
++| المجدوِل | كل 120 ثانية كما هو، بترتيب متسلسل وقفل قائد عبر Redis | بلا قفزات مفاجئة على CPU محدود |
++
++## قاعدة البيانات: الإصلاح الدائم (مهمتك الوحيدة في اللوحة)
++
++Postgres المجاني في Render **يُحذف نهائياً بعد 30 يوماً** — كل الأخبار
++والحسابات تضيع (تُعاد البذور فقط: المصادر والكاميرات، لا المحتوى).
++لذلك الكود يدعم `DATABASE_URL` خارجياً. الخطوات:
++
++1. أنشئ حساباً مجانياً في [neon.tech](https://neon.tech) ومشروعاً جديداً
++   (الخطة المجانية: 0.5GB تخزين، لا حذف زمني، وتنام القاعدة عند الخمول
++   وتستيقظ في ~1 ثانية).
++2. من لوحة Neon انسخ رابط الاتصال **الذي يحتوي على `-pooler`** في المضيف
++   (مثال الشكل: `postgres://user:pass@ep-xxx-pooler.region.aws.neon.tech/db?sslmode=require`).
++3. في Render: خدمة **Backend** ← Environment ← أضف/حرّر
++   `DATABASE_URL` والصق الرابط. **لا تُرسله في المحادثة أبداً** — ضعه
++   في اللوحة فقط.
++4. احفظ؛ سيعيد Render النشر تلقائياً. الكود يضبط تلقائياً: TLS للمضيفات
++   `neon.tech`، وإيقاف prepared statements لنهايات الـpooler.
++
++> عند أول اتصال بقاعدة فارغة: الهجرات (`alembic upgrade head`) والبذور
++> تعمل تلقائياً عند إقلاع الحاوية، فيظهر المحتوى من الصفر تدريجياً.
++> الحسابات لا تنتقل بين القواعد — ستحتاج إعادة إنشاء حساب المدير
++> (يتم من `INITIAL_ADMIN_*` عند أول نشر على القاعدة الجديدة).
++
++إن لم تضع `DATABASE_URL`، يبقى الكود على POSTGRES_* من Render كما هو.
++
++## حدود الخطة المجانية (لا حل كودي لها)
++
++- **نوم الخدمات**: بعد ~15 دقيقة بلا طلبات HTTP تنام الخدمتان؛ أول طلب
++  بعدها بطيء (~50 ثانية) حتى تستيقظ الخدمة. هذا سلوك منصة مغلق.
++- **ساعات مجانية**: خطة الويب المجانية محدودة بساعات تشغيل شهرية؛
++  إبقاء المهام الخلفية وحدها لا يمنع النوم، فلا جدوى من «منبّهات» خارجية
++  تستهلك الساعات.
++- **Redis المجاني بلا حفظ دائم**: عند إعادة النشر قد تُفقد الجلسات
++  (تسجيل دخول جديد يكفي). التطبيق لا يتعطّل بغياب Redis — المجدول
++  يعمل بلا قفل، ومحدد المعدل له بديل ذاكري.
++- **Ollama**: غير ممكن عملياً على 512MB رام. الترجمة التلقائية متاحة
++  فقط عبر مزوّد خارجي بمفتاح تضعه أنت (`OPENAI_API_KEY`) ثم تفعيل
++  `AUTO_TRANSLATE_ENABLED=true`. الترجمة اليدوية من واجهة المقال تعمل
++  عند وجود المفتاح فقط.
++- **البناء**: بناء الواجهة والباك إند يتم في بيئة بناء Render الأكبر،
++  لا على خدمة الـ512MB، فهو آمن كما هو.
++
++## متغيرات بيئية (ملخص ما في render.yaml)
++
++| المتغير | القيمة المجانية | ملاحظة |
++|---|---|---|
++| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | `3` / `5` | ارفعها فقط على خطط أكبر |
++| `DB_POOL_TIMEOUT` | `10` | ثواني انتظار اتصال من التجميعة |
++| `AUTO_TRANSLATE_ENABLED` | `false` | فعّلها مع مفتاح مزوّد فقط |
++| `AUTO_TRANSLATE_SWEEP_LIMIT` | `15` | سقف مسح الترجمة |
++| `DATABASE_URL` | (فارغ `sync: false`) | ضع رابط Neon بيدك في اللوحة |
++| `COLLECT_INTERVAL_SECONDS` | `120` | وتيرة فحص المجدوِل |
++| `OLLAMA_ENABLED` | `false` | يبقى مطفأ على المجاني |
++| `ENABLE_SCHEDULER` | `true` | الجامع الحي |
++
++> تعديلات `render.yaml` لا تسري تلقائياً على خدمات موجودة: إما زر
++> **Sync** في Blueprint، أو عدّل القيم نفسها من لوحات الخدمات.
++> أهم قيمة يدوية فورية: `DATABASE_URL`.
+diff --git a/frontend/Dockerfile b/frontend/Dockerfile
+index c516df0..7482ec0 100644
+--- a/frontend/Dockerfile
++++ b/frontend/Dockerfile
+@@ -18,6 +18,9 @@ FROM node:20-alpine AS runner
+ WORKDIR /app
+ ENV NODE_ENV=production
+ ENV NEXT_TELEMETRY_DISABLED=1
++# Standalone server binds HOSTNAME:PORT from the environment; Render
++# injects PORT. Default 3000 keeps local/Docker behaviour unchanged.
++ENV HOSTNAME=0.0.0.0
+ ARG NEXT_PUBLIC_API_URL
+ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ ARG NEXT_PUBLIC_API_URL_INTERNAL=http://backend:8000
+@@ -25,15 +28,13 @@ ENV NEXT_PUBLIC_API_URL_INTERNAL=$NEXT_PUBLIC_API_URL_INTERNAL
+ RUN addgroup --system --gid 1001 nodejs \
+     && adduser --system --uid 1001 nextjs
+ COPY --from=builder /app/public ./public
+-COPY --from=builder --chown=nextjs:nodejs /app/.next ./.next
+-COPY --from=builder /app/node_modules ./node_modules
+-COPY --from=builder /app/package.json ./package.json
+-COPY --from=builder /app/next.config.js ./next.config.js
++COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
++COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+ USER nextjs
+ 
+ EXPOSE 3000
+ 
+ HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
+-    CMD wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1
++    CMD wget -qO- http://127.0.0.1:${PORT:-3000}/ >/dev/null 2>&1 || exit 1
+ 
+-CMD ["npm", "start"]
++CMD ["node", "server.js"]
+diff --git a/frontend/next.config.js b/frontend/next.config.js
+index 7dd9a01..148444b 100644
+--- a/frontend/next.config.js
++++ b/frontend/next.config.js
+@@ -18,6 +18,10 @@ const apiInternalUrl = normalizeApiUrl(
+ );
+ 
+ const nextConfig = {
++  // Standalone output: the production image ships a minimal server.js
++  // instead of the full node_modules — materially lower RAM and faster
++  // cold start on Render's 512MB free frontend service.
++  output: "standalone",
+   reactStrictMode: true,
+   eslint: {
+     ignoreDuringBuilds: true,
+diff --git a/render.yaml b/render.yaml
+index 7023ae9..7100798 100644
+--- a/render.yaml
++++ b/render.yaml
+@@ -3,9 +3,10 @@
+ # وخطط الخدمات بالقيم الحالية الصالحة (free / 0.5c-512mb / 256mb ...).
+ # تجربة مجانية: كل الخطط free الآن (بلا بطاقة دفع).
+ # تحذير: Postgres المجاني يُحذف نهائياً بعد 30 يوماً، وخدمات الويب المجانية
+-# تنام عند الخمول. قبل أي استخدام حقيقي: بدّل الخطط إلى المدفوعة الصغرى
+-# (web: 0.5c-512mb، redis: 256mb، postgres: 0.1c-256mb) وخذ نسخة احتياطية
+-# (scripts/pg-backup.sh) قبل انتهاء المهلة.
++# تنام عند الخمول. هذا الملف مُضبوط للخطة المجانية (pool صغير، ترجمة
++# تلقائية مطفأة افتراضياً، واجهة standalone). للبقاء الدائم بلا حذف:
++# ضع DATABASE_URL من Neon المجاني في لوحة Render (انظر
++# docs/FREE_TIER_AR.md). بدونها تُعاد البذور تلقائياً بعد أي حذف.
+ 
+ services:
+   # ---------------------------------------------------------------- Redis (Key Value, managed)
+@@ -120,15 +121,35 @@ services:
+       # first collection runs immediately after boot).
+       - key: ENABLE_SCHEDULER
+         value: "true"
+-      # Batch 5: auto-translate collected news into Arabic when an AI
+-      # provider is configured (OPENAI_API_KEY, or a reachable Ollama
+-      # endpoint via OLLAMA_ENABLED/OLLAMA_BASE_URL).
++      # Batch 5/7: automatic translation into Arabic. OFF on the free
++      # tier (no provider fits 512MB RAM; Ollama included): with no key
++      # configured the sweep and ingest enqueue are hard-disabled and
++      # cost nothing. Set OPENAI_API_KEY + AUTO_TRANSLATE_ENABLED=true
++      # to turn it on later; jobs stay capped (batch 5, concurrency 1).
+       - key: AUTO_TRANSLATE_ENABLED
+-        value: "true"
++        value: "false"
++      - key: AUTO_TRANSLATE_SWEEP_LIMIT
++        value: "15"
+       - key: AUTO_TRANSLATE_TARGET_LANGUAGE
+         value: "ar"
+       - key: COLLECT_INTERVAL_SECONDS
+         value: "120"
++      # Free-tier DB pool: 3+5 connections max (512MB web service +
++      # constrained free Postgres). Raise only on larger plans.
++      - key: DB_POOL_SIZE
++        value: "3"
++      - key: DB_MAX_OVERFLOW
++        value: "5"
++      - key: DB_POOL_TIMEOUT
++        value: "10"
++      # Optional external Postgres (RECOMMENDED for longevity: Render's
++      # free Postgres is DELETED after 30 days). Paste a Neon pooled
++      # connection string (host contains "-pooler") in the Dashboard;
++      # when set it overrides the POSTGRES_* values above entirely.
++      # The app enables TLS + disables prepared statements automatically
++      # for pooler endpoints. Never commit a real value here.
++      - key: DATABASE_URL
++        sync: false
+       # External provider keys (leave empty / sync: false for secrets)
+       - key: NEWSAPI_KEY
+         sync: false

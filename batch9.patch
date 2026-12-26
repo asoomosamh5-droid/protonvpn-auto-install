@@ -1,0 +1,548 @@
+diff --git a/backend/seed_sources.py b/backend/seed_sources.py
+index c0a4fab..d02fb47 100644
+--- a/backend/seed_sources.py
++++ b/backend/seed_sources.py
+@@ -272,6 +272,9 @@ CAMERA_SOURCES = [
+         # Hong Kong Transport Department open data: official public CCTV
+         # snapshot JPEGs, refreshed every 2 minutes (DATA.GOV.HK dataset
+         # "Traffic snapshot images"). Verified live JPEGs 2026-12-26.
++        # Coordinates below are the official per-camera lat/lng from the
++        # TD locations XML (Traffic_Camera_Locations_En.xml), fetched
++        # and matched by camera key on 2026-12-26 — nothing estimated.
+         "name": "Hong Kong Traffic Cameras (TD)",
+         "provider": "hk-td",
+         "base_url": "https://tdcctv.data.one.gov.hk",
+@@ -279,7 +282,8 @@ CAMERA_SOURCES = [
+     },
+ ]
+ 
+-def _hk_cam(key: str, road: str, region: str) -> dict:
++def _hk_cam(key: str, road: str, region: str,
++            latitude: float | None = None, longitude: float | None = None) -> dict:
+     return {
+         "source_name": "Hong Kong Traffic Cameras (TD)",
+         "provider_camera_id": f"hk-{key.lower()}",
+@@ -290,21 +294,23 @@ def _hk_cam(key: str, road: str, region: str) -> dict:
+         "location_name": f"{road}, Hong Kong",
+         "country_code": "HK",
+         "region": region,
++        "latitude": latitude,
++        "longitude": longitude,
+     }
+ 
+ 
+ CAMERAS = [
+-    _hk_cam("SM936F", "Cheung Pei Shan Road", "Sham Shui Po"),
+-    _hk_cam("TC101F", "Cheung Tsing Bridge", "Kwai Tsing"),
+-    _hk_cam("TW109F", "Castle Peak Road near Wo Yi Hop Road", "Tsuen Wan"),
+-    _hk_cam("TW102F", "Kwai Chung Road near Container Terminal", "Kwai Tsing"),
+-    _hk_cam("TW108F", "Kwai Chung Road near Kwai Hing MTR Station", "Kwai Tsing"),
+-    _hk_cam("TW105F", "Cheung Tsing Highway near Kam Chuk Kok", "Kwai Tsing"),
+-    _hk_cam("TW116F", "Texaco Road Flyover near Sha Tsui Road", "Tsuen Wan"),
+-    _hk_cam("TW121F", "Cheung Tsing Highway / Cheung Tsing Tunnel", "Kwai Tsing"),
+-    _hk_cam("H429F", "Aberdeen Praya Road near Fish Market", "Hong Kong Island"),
+-    _hk_cam("ST715F", "Sha Lek Highway near Prince Wales Hospital", "Sha Tin"),
+-    _hk_cam("TC104F", "Tsing Kwai Highway near Container Port 4", "Kwai Tsing"),
++    _hk_cam("SM936F", "Cheung Pei Shan Road", "Tsuen Wan", 22.376537, 114.123052),
++    _hk_cam("TC101F", "Cheung Tsing Bridge", "Kwai Tsing", 22.34896, 114.11235),
++    _hk_cam("TW109F", "Castle Peak Road near Wo Yi Hop Road", "Kwai Tsing", 22.364891, 114.135378),
++    _hk_cam("TW102F", "Kwai Chung Road near Container Terminal", "Kwai Tsing", 22.340916, 114.132378),
++    _hk_cam("TW108F", "Kwai Chung Road near Kwai Hing MTR Station", "Kwai Tsing", 22.360808, 114.131563),
++    _hk_cam("TW105F", "Kwai Tsing Road near Tsing Yi Bridge", "Kwai Tsing", 22.355243, 114.123128),
++    _hk_cam("TW116F", "Texaco Road Flyover near Sha Tsui Road", "Kwai Tsing", 22.366982, 114.121658),
++    _hk_cam("TW121F", "Tsing Kwai Highway/Cheung Tsing Tunnel", "Kwai Tsing", 22.34794, 114.1107),
++    _hk_cam("H429F", "Aberdeen Praya Road near Fish Market", "Southern", 22.24845, 114.1505),
++    _hk_cam("ST715F", "Sha Lek Highway near Prince Wales Hospital", "Sha Tin", 22.3776, 114.200431),
++    _hk_cam("TC104F", "Tsing Kwai Highway Near Container Port 4", "Sham Shui Po", 22.338512, 114.132134),
+ ]
+ 
+ # Starter fixtures from earlier batches pointed at invented snapshot
+@@ -357,6 +363,8 @@ async def _seed_cameras(session) -> tuple[int, int]:
+                 location_name=cam["location_name"],
+                 country_code=cam["country_code"],
+                 region=cam["region"],
++                latitude=cam.get("latitude"),
++                longitude=cam.get("longitude"),
+                 is_enabled=True,
+             ))
+             created += 1
+@@ -365,10 +373,19 @@ async def _seed_cameras(session) -> tuple[int, int]:
+             # Reconcile the snapshot URL of seeded starter cameras so a
+             # corrected endpoint reaches existing databases (operator
+             # edits to other fields are left alone).
+-            if existing.source_url != cam["source_url"]:
++            changed = existing.source_url != cam["source_url"]
++            if changed:
+                 existing.source_url = cam["source_url"]
++            if cam.get("latitude") is not None and (
++                existing.latitude != cam["latitude"]
++                or existing.longitude != cam.get("longitude")
++            ):
++                existing.latitude = cam["latitude"]
++                existing.longitude = cam.get("longitude")
++                changed = True
++            if changed:
+                 updated += 1
+-                print(f"seed_cameras: reconciled source_url camera id={existing.id} name={cam['name']}")
++                print(f"seed_cameras: reconciled camera id={existing.id} name={cam['name']}")
+             else:
+                 print(f"seed_cameras: camera exists id={existing.id} name={cam['name']}")
+ 
+diff --git a/backend/tests/test_batch9.py b/backend/tests/test_batch9.py
+new file mode 100644
+index 0000000..da960e9
+--- /dev/null
++++ b/backend/tests/test_batch9.py
+@@ -0,0 +1,92 @@
++"""Batch 9: live TV page, HK camera official coordinates, Arabic-first
++breaking ticker, map deep-link fallback, search pagination/debounce.
++
++Backend-decidable parts are tested here; frontend rendering is proven
++by `npm run build` + Jest. Isolated — no DB, no network.
++"""
++
++import importlib.util
++import re
++from pathlib import Path
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def _load_seed_sources():
++    spec = importlib.util.spec_from_file_location(
++        "seed_sources_b9", BACKEND / "seed_sources.py")
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    return mod
++
++
++def test_hk_cameras_carry_official_coordinates():
++    mod = _load_seed_sources()
++    assert len(mod.CAMERAS) == 11
++    for cam in mod.CAMERAS:
++        lat, lng = cam["latitude"], cam["longitude"]
++        assert lat is not None and lng is not None, cam["provider_camera_id"]
++        # Hong Kong bounding box (TD published coordinates).
++        assert 22.1 <= lat <= 22.6, cam
++        assert 113.8 <= lng <= 114.6, cam
++    coords = {(c["latitude"], c["longitude"]) for c in mod.CAMERAS}
++    assert len(coords) == 11
++    # Spot-check two published values from the TD locations XML.
++    by_id = {c["provider_camera_id"]: c for c in mod.CAMERAS}
++    assert by_id["hk-h429f"]["latitude"] == 22.24845
++    assert by_id["hk-h429f"]["longitude"] == 114.1505
++    assert by_id["hk-sm936f"]["latitude"] == 22.376537
++
++
++def test_seeder_reconciles_coordinates_onto_existing_rows():
++    text = (BACKEND / "seed_sources.py").read_text(encoding="utf-8")
++    assert 'latitude=cam.get("latitude")' in text
++    assert "existing.latitude = cam[\"latitude\"]" in text
++
++
++def test_breaking_ticker_prefers_stored_arabic_title():
++    text = _read("src/components/feed/breaking-ticker.tsx")
++    assert "a.title_ar" in text
++    assert "mainTitle" in text
++    # Manual translate button must not show when a stored title exists.
++    assert "!storedTitle" in text
++
++
++def test_live_tv_page_and_nav():
++    comp = _read("src/components/feed/live-tv.tsx")
++    assert "youtube-nocookie.com/embed/live_stream?channel_id=" in comp
++    ids = set(re.findall(r"UC[A-Za-z0-9_-]{22}", comp))
++    assert len(ids) >= 5
++    page = _read("src/app/live/page.tsx")
++    assert "LiveTv" in page
++    shell = _read("src/components/layout/app-shell.tsx")
++    assert 'href: "/live"' in shell
++    assert "nav_live_tv" in shell
++
++
++def test_map_deeplink_falls_back_to_article_fetch():
++    text = _read("src/components/feed/intel-map.tsx")
++    assert "deepLinkTriedRef" in text
++    assert "api.getNewsDetail(aid)" in text
++    assert "a.location?.latitude" in text
++
++
++def test_search_pagination_and_debounce():
++    text = _read("src/app/search/page.tsx")
++    assert "useDebounced" in text
++    assert 't("previous")' in text and 't("next")' in text
++    # Broken total-pages display is gone.
++    assert "Math.ceil(results.length / size)" not in text
++    # Row keys are unique across scopes.
++    assert '`${r.kind ?? "item"}-${r.id}`' in text
++
++
++def test_live_i18n_keys_both_languages():
++    i18n = _read("src/lib/i18n.tsx")
++    for key in ["nav_live_tv", "live_subtitle", "live_officialNote", "live_openOnYouTube"]:
++        assert i18n.count(f"{key}:") >= 2, key
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 1665943..ac44059 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -414,7 +414,7 @@ export default function DashboardPage() {
+         <span className="hud-label text-primary/80">{t("dash_quickLinks")}:</span>
+         {([
+           ["/events", "nav_events"], ["/timeline", "nav_timeline"], ["/entities", "nav_entities"],
+-          ["/correlations", "nav_correlations"], ["/reports", "nav_reports"], ["/map", "nav_map"],
++          ["/correlations", "nav_correlations"], ["/reports", "nav_reports"], ["/map", "nav_map"], ["/live", "nav_live_tv"],
+           ["/middle-east", "nav_middleEast"], ["/world", "nav_world"], ["/media", "nav_media"],
+           ["/json-sources", "nav_json_sources"], ["/notifications", "nav_notifications"], ["/admin/audit", "nav_audit"],
+         ] as [string, DictKey][]).map(([href, key]) => (
+diff --git a/frontend/src/app/live/page.tsx b/frontend/src/app/live/page.tsx
+new file mode 100644
+index 0000000..5e3d0ad
+--- /dev/null
++++ b/frontend/src/app/live/page.tsx
+@@ -0,0 +1,7 @@
++"use client";
++
++import { LiveTv } from "@/components/feed/live-tv";
++
++export default function LivePage() {
++  return <LiveTv />;
++}
+diff --git a/frontend/src/app/search/page.tsx b/frontend/src/app/search/page.tsx
+index 0e9bafa..c53d04a 100644
+--- a/frontend/src/app/search/page.tsx
++++ b/frontend/src/app/search/page.tsx
+@@ -2,7 +2,9 @@
+ 
+ import { Search } from "lucide-react";
+ 
++import { Button } from "@/components/ui/button";
+ import { PageHeader } from "@/components/ui/page-header";
++import { useDebounced } from "@/lib/format";
+ import { api, type AiSearchItem } from "@/lib/api";
+ import { useState, useEffect } from "react";
+ import { useI18n } from "@/lib/i18n";
+@@ -17,10 +19,12 @@ export default function SearchPage() {
+   const [size] = useState(20);
+   const { t } = useI18n();
+ 
++  const debouncedQuery = useDebounced(query, 400);
++
+   useEffect(() => {
+-    if (query.trim()) {
++    if (debouncedQuery.trim()) {
+       setLoading(true);
+-      api.aiSearch({ q: query, scope, page, size })
++      api.aiSearch({ q: debouncedQuery, scope, page, size })
+         .then((data) => {
+           setResults(data.items);
+         })
+@@ -32,7 +36,7 @@ export default function SearchPage() {
+     } else {
+       setResults([]);
+     }
+-  }, [query, scope, page, size]);
++  }, [debouncedQuery, scope, page, size]);
+ 
+   const handleScopeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+     setScope(e.target.value);
+@@ -45,8 +49,8 @@ export default function SearchPage() {
+       <div className="surface-card space-y-3 rounded-2xl p-4">
+         <input
+           value={query}
+-          onChange={(e) => setQuery(e.target.value)}
+           placeholder={t("searchPlaceholder")}
++          onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+           dir="auto"
+           className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+         />
+@@ -75,11 +79,12 @@ export default function SearchPage() {
+         <div className="surface-card mt-4 rounded-2xl p-4">
+           <h2 className="font-semibold mb-2">{t("results")}</h2>
+           <p className="text-sm text-muted-foreground mb-3">
+-            {t("page")} {page} {t("of")} {Math.ceil(results.length / size)}
++            {t("page")} {page}
++            {results.length > 0 && <> · {results.length}</>}
+           </p>
+           <ul className="space-y-2 text-sm">
+             {results.map((r) => (
+-              <li key={r.id}>
++              <li key={`${r.kind ?? "item"}-${r.id}`}>
+                 <a href={r.url || "#"} target="_blank" rel="noopener noreferrer">
+                   {r.title}
+                 </a>
+@@ -87,10 +92,18 @@ export default function SearchPage() {
+               </li>
+             ))}
+           </ul>
++          <div className="mt-4 flex items-center justify-end gap-2">
++            <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => Math.max(1, p - 1))}>
++              {t("previous")}
++            </Button>
++            <Button variant="outline" size="sm" disabled={loading || results.length < size} onClick={() => setPage((p) => p + 1)}>
++              {t("next")}
++            </Button>
++          </div>
+         </div>
+       )}
+ 
+-      {!loading && results.length === 0 && !error && query.trim() && (
++      {!loading && results.length === 0 && !error && debouncedQuery.trim() && (
+         <div className="surface-card mt-4 rounded-2xl p-4">
+           <p className="text-sm text-muted-foreground">{t("noResults")}</p>
+         </div>
+diff --git a/frontend/src/components/feed/__tests__/live-tv.test.tsx b/frontend/src/components/feed/__tests__/live-tv.test.tsx
+new file mode 100644
+index 0000000..7438d11
+--- /dev/null
++++ b/frontend/src/components/feed/__tests__/live-tv.test.tsx
+@@ -0,0 +1,24 @@
++/**
++ * @jest-environment node
++ */
++import { renderToStaticMarkup } from "react-dom/server";
++
++import { LIVE_CHANNELS, LiveTv } from "../live-tv";
++
++describe("LiveTv (Batch 9)", () => {
++  it("embeds the official YouTube live player for every channel", () => {
++    const html = renderToStaticMarkup(<LiveTv />);
++    for (const ch of LIVE_CHANNELS) {
++      expect(html).toContain(`channel_id=${ch.channelId}`);
++    }
++    expect(html).toContain("youtube-nocookie.com/embed/live_stream");
++    expect(html).toContain("<iframe");
++  });
++
++  it("carries at least five distinct verified channel ids", () => {
++    const ids = LIVE_CHANNELS.map((c) => c.channelId);
++    expect(new Set(ids).size).toBe(ids.length);
++    expect(ids.length).toBeGreaterThanOrEqual(5);
++    for (const id of ids) expect(id).toMatch(/^UC[\w-]{22}$/);
++  });
++});
+diff --git a/frontend/src/components/feed/breaking-ticker.tsx b/frontend/src/components/feed/breaking-ticker.tsx
+index 3e2de86..e94257f 100644
+--- a/frontend/src/components/feed/breaking-ticker.tsx
++++ b/frontend/src/components/feed/breaking-ticker.tsx
+@@ -94,6 +94,11 @@ export function BreakingTicker() {
+           {doubled.map((a, i) => {
+             const translated = translations.get(a.id);
+             const isTranslating = translating.has(a.id);
++            // Batch 9: stored Arabic title leads in Arabic UI; the
++            // manual on-demand translation still wins when present.
++            const storedTitle = lang === "ar" ? a.title_ar : null;
++            const mainTitle = translated || storedTitle || a.title;
++            const showOriginal = mainTitle !== a.title;
+             return (
+               <div key={`${a.id}-${i}`} className="flex items-center gap-2">
+                 <Link
+@@ -101,14 +106,15 @@ export function BreakingTicker() {
+                   className="inline-flex items-center gap-2 text-xs font-medium hover:text-primary"
+                 >
+                   <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
+-                  <span dir="auto" className="max-w-md truncate">{a.title}</span>
++                  <span dir="auto" className="max-w-md truncate" title={showOriginal ? a.title : undefined}>{mainTitle}</span>
+                 </Link>
+-                {translated && (
+-                  <span dir="auto" className="max-w-md truncate text-[10px] text-muted-foreground italic">
+-                    {t("tr_translated")}: {translated}
++                {showOriginal && (
++                  <span dir="auto" className="max-w-md truncate text-[10px] text-muted-foreground italic" title={a.title}>
++                    {a.title}
++                    {translated ? ` · ${t("tr_translated")}` : ""}
+                   </span>
+                 )}
+-                {!translated && a.language && a.language !== targetLang && (
++                {!translated && !storedTitle && a.language && a.language !== targetLang && (
+                   <button
+                     type="button"
+                     onClick={() => void handleTranslate(a.id, a.language)}
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index cf4b207..cbf2296 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -95,6 +95,7 @@ export function IntelMap() {
+   // (wrong cluster leaves, bogus expansion-zoom easeTo) — verified in-browser.
+   const pointsRef = useRef<MapPoint[]>([]);
+   const popupBuilderRef = useRef<((p: MapPoint) => HTMLDivElement) | null>(null);
++  const deepLinkTriedRef = useRef<number>(0);
+ 
+   const query = {
+     date_from: dateFrom || undefined,
+@@ -347,7 +348,48 @@ export function IntelMap() {
+       setView("map");
+       setSelected(found);
+       mapRef.current?.flyTo({ center: [found.longitude, found.latitude], zoom: 6, essential: true });
++      return;
+     }
++    // Batch 9 fallback: the article may sit outside the current map
++    // filters (unverified, another country...). Fetch it directly and
++    // fly to its stored coordinates instead of silently doing nothing.
++    if (deepLinkTriedRef.current === aid) return;
++    deepLinkTriedRef.current = aid;
++    let cancelled = false;
++    api.getNewsDetail(aid)
++      .then((detail) => {
++        if (cancelled) return;
++        const a = detail.article;
++        const lat = a.location?.latitude;
++        const lng = a.location?.longitude;
++        if (lat === null || lat === undefined || lng === null || lng === undefined) return;
++        const pt: MapPoint = {
++          id: a.id,
++          kind: "news",
++          title: (lang === "ar" && a.title_ar ? a.title_ar : a.title) ?? "",
++          url: a.url ?? null,
++          time: a.published_at ?? null,
++          latitude: lat,
++          longitude: lng,
++          precision: a.location?.precision ?? "provider",
++          coordinate_source: a.location?.coordinate_source ?? "article-geo",
++          verification_status: a.verification_status ?? "unverified",
++          approx: (a.location?.precision ?? "") !== "site",
++          country_id: a.country?.id ?? null,
++          source_id: a.source?.id ?? null,
++          source_name: a.source?.name ?? null,
++          language: a.language ?? null,
++          is_breaking: a.is_breaking,
++          city: a.location?.city ?? null,
++          place_name: a.location?.place_name ?? null,
++          description: a.summary ?? null,
++        };
++        setView("map");
++        setSelected(pt);
++        mapRef.current?.flyTo({ center: [lng, lat], zoom: 7, essential: true });
++      })
++      .catch(() => { /* article has no stored geo: deep link is a no-op */ });
++    return () => { cancelled = true; };
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [points.map((pt) => pt.id).join(",")]);
+ 
+diff --git a/frontend/src/components/feed/live-tv.tsx b/frontend/src/components/feed/live-tv.tsx
+new file mode 100644
+index 0000000..d4b7439
+--- /dev/null
++++ b/frontend/src/components/feed/live-tv.tsx
+@@ -0,0 +1,71 @@
++"use client";
++
++import { ExternalLink, Tv } from "lucide-react";
++
++import { Badge } from "@/components/ui/badge";
++import { Card } from "@/components/ui/card";
++import { PageHeader } from "@/components/ui/page-header";
++import { useI18n } from "@/lib/i18n";
++
++/**
++ * Batch 9: official live-TV embeds via YouTube's public live-stream
++ * player. Channel ids below are the same verified ids used by the
++ * keyless youtube_rss seeds (Batch 6) — the player shows the channel
++ * whenever it is actually broadcasting and an offline slate otherwise.
++ * Streams load straight from YouTube to the browser: zero cost on the
++ * free-tier frontend/backend.
++ */
++export const LIVE_CHANNELS = [
++  { channelId: "UCfiwzLy-8yKzIbsmZTzxDgw", name: "الجزيرة", latinName: "Al Jazeera Arabic", language: "ar" },
++  { channelId: "UCNye-wNBqNL5ZzHSJj3l8Bg", name: "Al Jazeera English", latinName: "", language: "en" },
++  { channelId: "UCIJXOvggjKtCagMfxvcCzAA", name: "سكاي نيوز عربية", latinName: "Sky News Arabia", language: "ar" },
++  { channelId: "UCelk6aHijZq-GJBBB9YpReA", name: "بي بي سي نيوز عربي", latinName: "BBC News Arabic", language: "ar" },
++  { channelId: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", latinName: "Aljazeera Net", language: "ar" },
++] as const;
++
++export function LiveTv() {
++  const { t } = useI18n();
++  return (
++    <div className="page-shell">
++      <PageHeader icon={Tv} title={t("nav_live_tv")} subtitle={t("live_subtitle")} />
++      <p className="meta-text max-w-3xl">{t("live_officialNote")}</p>
++      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
++        {LIVE_CHANNELS.map((ch) => (
++          <Card key={ch.channelId} className="surface-card overflow-hidden">
++            <div className="flex items-center gap-2 px-4 pt-3 pb-2">
++              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
++                <Tv className="h-4 w-4" />
++              </span>
++              <span className="min-w-0 flex-1">
++                <span className="block truncate text-sm font-bold" dir="auto">{ch.name}</span>
++                {ch.latinName && (
++                  <span className="block truncate text-[10px] text-muted-foreground" dir="ltr">{ch.latinName}</span>
++                )}
++              </span>
++              <Badge variant="outline" className="shrink-0 uppercase">{ch.language}</Badge>
++            </div>
++            <iframe
++              className="aspect-video w-full border-0 bg-black"
++              src={`https://www.youtube-nocookie.com/embed/live_stream?channel_id=${ch.channelId}&autoplay=0`}
++              title={ch.name}
++              loading="lazy"
++              allow="accelerometer; autoplay; encrypted-media; picture-in-picture; web-share"
++              allowFullScreen
++            />
++            <div className="px-4 py-2.5 text-end">
++              <a
++                href={`https://www.youtube.com/channel/${ch.channelId}`}
++                target="_blank"
++                rel="noopener noreferrer"
++                className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
++              >
++                {t("live_openOnYouTube")}
++                <ExternalLink className="h-3.5 w-3.5" />
++              </a>
++            </div>
++          </Card>
++        ))}
++      </div>
++    </div>
++  );
++}
+diff --git a/frontend/src/components/layout/app-shell.tsx b/frontend/src/components/layout/app-shell.tsx
+index f6fc43f..5f3afc6 100644
+--- a/frontend/src/components/layout/app-shell.tsx
++++ b/frontend/src/components/layout/app-shell.tsx
+@@ -33,6 +33,7 @@ import {
+   Share2,
+   ShieldAlert,
+   Sun,
++  Tv,
+   Users,
+   Video,
+   Workflow,
+@@ -72,6 +73,7 @@ const NAV_GROUPS: { key: DictKey; items: NavItem[] }[] = [
+       { href: "/social", key: "nav_social", icon: Share2 },
+       { href: "/media", key: "nav_media", icon: Images },
+       { href: "/satellite", key: "nav_satellite", icon: Satellite },
++      { href: "/live", key: "nav_live_tv", icon: Tv },
+     ],
+   },
+   {
+diff --git a/frontend/src/lib/i18n.tsx b/frontend/src/lib/i18n.tsx
+index 53b94f3..4b833ce 100644
+--- a/frontend/src/lib/i18n.tsx
++++ b/frontend/src/lib/i18n.tsx
+@@ -111,6 +111,10 @@ const dict = {
+     dash_openCameras: "الكاميرات",
+     dash_openSocial: "رصد المنصات",
+     dash_openYemen: "رصد اليمن",
++    nav_live_tv: "القنوات المباشرة",
++    live_subtitle: "بث مباشر من القنوات الرسمية عبر يوتيوب — تظهر القناة هنا فور بدء بثها",
++    live_officialNote: "المشغّل الرسمي من يوتيوب (بلا ملفات تعريف). عند عدم البث يعرض المشغّل حالة عدم الاتصال بدل أي محتوى مختلق.",
++    live_openOnYouTube: "فتح القناة في يوتيوب",
+     news_showing: "عرض",
+     news_of: "من",
+     news_loadMore: "تحميل المزيد",
+@@ -874,6 +878,10 @@ const dict = {
+     dash_openCameras: "Cameras",
+     dash_openSocial: "Platform monitoring",
+     dash_openYemen: "Yemen watch",
++    nav_live_tv: "Live TV",
++    live_subtitle: "Live streams from official channels via YouTube — a channel appears here as soon as it broadcasts",
++    live_officialNote: "Official YouTube player (privacy-enhanced, no cookies at embed time). When a channel is offline the player shows its offline slate — nothing is fabricated.",
++    live_openOnYouTube: "Open channel on YouTube",
+     news_showing: "Showing",
+     news_of: "of",
+     news_loadMore: "Load more",

@@ -155,8 +155,16 @@ export function NewsFeed({
   const items = useMemo(() => {
     const seen = new Map<number, NonNullable<typeof news.data>["pages"][number]["items"][number]>();
     for (const p of news.data?.pages ?? []) for (const a of p.items) if (!seen.has(a.id)) seen.set(a.id, a);
-    return [...seen.values()];
-  }, [news.data]);
+    const all = [...seen.values()];
+    // Preset-country purity (e.g. the Yemen page): drop any item whose
+    // resolved country disagrees with the preset, even when ingest
+    // miscategorised the source.
+    if (preset?.country_code) {
+      const code = preset.country_code.toUpperCase();
+      return all.filter((a) => !a.country || a.country.code?.toUpperCase() === code);
+    }
+    return all;
+  }, [news.data, preset?.country_code]);
   const totalResults = news.data?.pages[0]?.total ?? 0;
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);

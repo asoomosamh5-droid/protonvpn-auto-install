@@ -1,0 +1,382 @@
+diff --git a/backend/tests/test_batch12.py b/backend/tests/test_batch12.py
+index e588fb1..3627c77 100644
+--- a/backend/tests/test_batch12.py
++++ b/backend/tests/test_batch12.py
+@@ -47,7 +47,7 @@ def test_dashboard_yemen_spotlight_and_on_demand():
+     assert 'region_class: "middle_east"' in dash
+     assert 'region_class: "international"' in dash
+     assert "listBookmarks" in dash
+-    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash  # Batch 15 ops wall  # Batch 13 rail
++    assert "xl:grid-cols-[320px_minmax(0,1fr)_300px]" in dash  # Batch 16 reference wall  # Batch 13 rail
+     assert "dash_webcams" in dash  # Batch 15 bottom mosaic
+ 
+ 
+diff --git a/backend/tests/test_batch13.py b/backend/tests/test_batch13.py
+index 0ffc713..714a93d 100644
+--- a/backend/tests/test_batch13.py
++++ b/backend/tests/test_batch13.py
+@@ -53,7 +53,7 @@ def test_dashboard_big_tac_map_and_segmented_filters():
+     assert "dash_all_yemen" in dash
+     assert "grid-cols-3" in dash  # segmented filter control
+     assert "overflow-y-auto" in dash  # scrollable intel list
+-    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash  # Batch 15 ops wall
++    assert "xl:grid-cols-[320px_minmax(0,1fr)_300px]" in dash  # Batch 16 reference wall
+ 
+ 
+ def test_flat_sharp_primitives():
+diff --git a/backend/tests/test_batch15.py b/backend/tests/test_batch15.py
+index 48a9fd3..0aa1d6b 100644
+--- a/backend/tests/test_batch15.py
++++ b/backend/tests/test_batch15.py
+@@ -33,7 +33,7 @@ def test_defcon_style_readiness_chip():
+ 
+ def test_ops_wall_layout_and_panels():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash
++    assert "xl:grid-cols-[320px_minmax(0,1fr)_300px]" in dash  # Batch 16 proportions
+     assert "function HudPanel" in dash
+     assert "mil-panel" in dash
+     assert "chamfer" in dash
+diff --git a/backend/tests/test_batch16.py b/backend/tests/test_batch16.py
+new file mode 100644
+index 0000000..0b29105
+--- /dev/null
++++ b/backend/tests/test_batch16.py
+@@ -0,0 +1,85 @@
++"""Batch 16 (REFERENCE WALL): the user rejected the Batch 15 render —
++satellite basemap everywhere, the full-page map's heavy chrome inside
++the dashboard, a half-empty flash column, an unavailable live embed,
++and non-Yemen headlines in the Yemen rail. Root causes fixed here:
++
++- basemap default was "satellite" (and the theme-follow effect forced
++  satellite on the dark UI) -> dark tactical basemap by default
++  everywhere; satellite remains one click away in the toggle.
++- IntelMap gains a `compact` mode for the ops wall: dark base, slim
++  overlay (basemap + layers only), slim detail card, no counts row,
++  no unlocated/cluster dump cards.
++- Clusters render as cyan holographic discs (World Monitor reference)
++  instead of opaque olive blobs.
++- Dashboard: compact map with legend strip, flash rail stretches to
++  fill its column, live panel carries a direct source fallback link.
++- Yemen purity: country_code + region_class server-side plus a
++  client-side country guard in the dashboard rails and NewsFeed, so a
++  miscategorised source can never leak world/sports news into Yemen.
++
++Static-contract tests (isolated). Live proof is the production build
+++ Jest run alongside this file.
++"""
++
++from pathlib import Path
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_dark_basemap_is_the_default():
++    m = _read("src/components/feed/intel-map.tsx")
++    assert 'useState<BasemapKind>("dark")' in m
++    assert 'useState<BasemapKind>("satellite")' not in m
++    assert 'resolvedTheme === "light" ? "light" : "dark"' in m
++
++
++def test_cyan_holographic_clusters():
++    m = _read("src/components/feed/intel-map.tsx")
++    assert '"rgba(34,211,238,0.16)"' in m
++    assert '"circle-stroke-color": "#22d3ee"' in m
++    assert '"#171a14"' not in m  # opaque olive cluster fill is gone
++
++
++def test_compact_ops_wall_map_mode():
++    m = _read("src/components/feed/intel-map.tsx")
++    assert "compact?: boolean" in m
++    assert "!compact && counts" in m  # no counts-badge row in the wall
++    assert "showSatellites && !compact" in m  # no satellite filter block
++    assert 'compact ? "hidden"' in m  # advanced selects stay on /map
++
++
++def test_dashboard_uses_compact_map_with_legend():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "<IntelMap compact />" in dash
++    assert 'background: "#2dd4bf"' in dash  # legend strip kind dots
++    assert 'background: "#f59e0b"' in dash
++    assert "xl:grid-cols-[320px_minmax(0,1fr)_300px]" in dash
++    # Flash column stretches to fill; no dead void above the status card
++    assert 'className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1"' in dash
++    assert 'className="mt-auto"' not in dash
++
++
++def test_live_panel_has_source_fallback():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "youtube.com/channel/${liveCh.channelId}/live" in dash
++
++
++def test_yemen_rail_purity():
++    dash = _read("src/app/dashboard/page.tsx")
++    # Server-side: country AND region class
++    assert dash.count('region_class: "yemen"') >= 2
++    # Client-side guard on both Yemen rails (hero + filter rail)
++    assert dash.count('a.country.code?.toUpperCase() === "YE"') >= 2
++
++
++def test_yemen_page_and_feed_guard():
++    page = _read("src/app/yemen/page.tsx")
++    assert 'region_class: "yemen"' in page
++    feed = _read("src/components/feed/news-feed.tsx")
++    assert "Preset-country purity" in feed
++    assert "a.country.code?.toUpperCase() === code" in feed
+diff --git a/backend/tests/test_batch8_ui.py b/backend/tests/test_batch8_ui.py
+index 4392211..adeea83 100644
+--- a/backend/tests/test_batch8_ui.py
++++ b/backend/tests/test_batch8_ui.py
+@@ -69,7 +69,7 @@ def test_dashboard_is_responsive_with_map_first_on_mobile():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert "grid-cols-1" in dash
+     # Batch 13: tactical map-first grid supersedes Batch 12's rail.
+-    assert "xl:grid-cols-[300px_minmax(0,1fr)_340px]" in dash  # Batch 15 ops wall
++    assert "xl:grid-cols-[320px_minmax(0,1fr)_300px]" in dash  # Batch 16 reference wall
+     assert "YEMEN OPS" in dash
+     assert 'country_code: "YE"' in dash
+     assert "is_breaking: true" in dash
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 9031b88..b350508 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -48,7 +48,10 @@ const FILTERS: { key: FilterKey; label: DictKey }[] = [
+ async function fetchFilter(f: FilterKey): Promise<NewsArticle[]> {
+   switch (f) {
+     case "yemen":
+-      return (await api.getNews({ country_code: "YE", sort: "date_desc", size: 14 })).items ?? [];
++      const items = (await api.getNews({ country_code: "YE", region_class: "yemen", sort: "date_desc", size: 14 })).items ?? [];
++      // Client guard: the Yemen rail must never surface a non-Yemen item,
++      // even when a source was miscategorised at ingest time.
++      return items.filter((a) => !a.country || a.country.code?.toUpperCase() === "YE");
+     case "breaking":
+       return (await api.getNews({ is_breaking: true, sort: "date_desc", size: 14 })).items ?? [];
+     case "mideast":
+@@ -259,11 +262,11 @@ export default function DashboardPage() {
+       try {
+         const [s, y] = await Promise.all([
+           api.getStats(),
+-          api.getNews({ country_code: "YE", sort: "date_desc", size: 5 }).catch(() => null),
++          api.getNews({ country_code: "YE", region_class: "yemen", sort: "date_desc", size: 5 }).catch(() => null),
+         ]);
+         if (!cancelled) {
+           setStats(s);
+-          setYemenHero(y?.items ?? []);
++          setYemenHero((y?.items ?? []).filter((a) => !a.country || a.country.code?.toUpperCase() === "YE"));
+         }
+       } catch (e) {
+         if (!cancelled) {
+@@ -408,7 +411,7 @@ export default function DashboardPage() {
+       </section>
+ 
+       {/* OPS WALL GRID: intel rail | BIG tactical map | flash + status */}
+-      <div className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
++      <div className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-[320px_minmax(0,1fr)_300px]">
+         {/* START rail: on-demand intel feed */}
+         <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className="order-2 xl:order-1">
+           <div className="grid grid-cols-3 gap-px border-b border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
+@@ -467,13 +470,22 @@ export default function DashboardPage() {
+               <ArrowLeft className="h-3 w-3" />
+             </Link>
+           </div>
+-          <IntelMap />
++          <div className="h-[480px] xl:h-[560px]">
++            <IntelMap compact />
++          </div>
++          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-primary/15 bg-primary/5 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground">
++            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#2dd4bf" }} />{t("nav_news")}</span>
++            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#f59e0b" }} />{t("ai_events")}</span>
++            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#a78bfa" }} />{t("nav_social")}</span>
++            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#10b981" }} />{t("cam_cameras")}</span>
++            <span className="ms-auto hidden font-mono text-[9px] tracking-[0.2em] sm:inline" dir="ltr">ESRI DARK BASE // AUTO-REFRESH</span>
++          </div>
+         </section>
+ 
+         {/* END rail: flash traffic + system status */}
+         <div className="order-3 flex flex-col gap-3">
+-          <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking">
+-            <div className="max-h-[240px] overflow-y-auto px-2.5 py-1">
++          <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking" className="min-h-[280px] flex-1">
++            <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1">
+               {flashNews.length === 0 ? (
+                 <EmptyState message={t("noResults")} />
+               ) : (
+@@ -485,7 +497,7 @@ export default function DashboardPage() {
+               )}
+             </div>
+           </HudPanel>
+-          <div className="mt-auto">
++          <div>
+             <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
+           </div>
+         </div>
+@@ -532,6 +544,14 @@ export default function DashboardPage() {
+             <p className="mt-1.5 flex items-center gap-2 font-mono text-[9px] tracking-[0.2em] text-muted-foreground">
+               <span dir="auto">{liveCh.name}</span>
+               {liveCh.latinName && <span dir="ltr">{"// " + liveCh.latinName.toUpperCase()}</span>}
++              <a
++                href={`https://www.youtube.com/channel/${liveCh.channelId}/live`}
++                target="_blank"
++                rel="noopener noreferrer"
++                className="ms-auto shrink-0 font-bold text-primary hover:underline"
++              >
++                {lang === "ar" ? "المصدر على يوتيوب" : "SOURCE ON YOUTUBE"}
++              </a>
+             </p>
+           </div>
+         </HudPanel>
+diff --git a/frontend/src/app/yemen/page.tsx b/frontend/src/app/yemen/page.tsx
+index f85ed2e..8beac6d 100644
+--- a/frontend/src/app/yemen/page.tsx
++++ b/frontend/src/app/yemen/page.tsx
+@@ -14,7 +14,7 @@ export default function Page() {
+     <div className="page-shell">
+       <PageHeader icon={MapPin} title={t("nav_yemen")} subtitle={t("page_yemen_subtitle")} />
+       <Suspense fallback={<LoadingState />}>
+-        <NewsFeed preset={{ country_code: "YE" }} />
++        <NewsFeed preset={{ country_code: "YE", region_class: "yemen" }} />
+       </Suspense>
+     </div>
+   );
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index 5ff2d2c..ecd011c 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -37,18 +37,19 @@ function kindBadge(kind: string, t: ReturnType<typeof useI18n>["t"]) {
+   return <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/40" variant="outline">{t("nav_news")}</Badge>;
+ }
+ 
+-export function IntelMap() {
++export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
+   const { t, lang } = useI18n();
+   const [view, setView] = useState<"map" | "list">("map");
+-  const [basemap, setBasemapState] = useState<BasemapKind>("satellite");
++  const [basemap, setBasemapState] = useState<BasemapKind>("dark");
+   const basemapManualRef = useRef(false);
+   const { resolvedTheme } = useTheme();
+   const setBasemap = (k: BasemapKind) => { basemapManualRef.current = true; setBasemapState(k); };
+   // Default basemap follows UI theme until the user picks one manually:
+-  // light UI -> light basemap, dark UI -> satellite imagery.
++  // Batch 16: dark UI -> dark tactical basemap (never satellite by
++  // default — satellite stays one click away in the basemap toggle).
+   useEffect(() => {
+     if (basemapManualRef.current || !resolvedTheme) return;
+-    setBasemapState(resolvedTheme === "light" ? "light" : "satellite");
++    setBasemapState(resolvedTheme === "light" ? "light" : "dark");
+   }, [resolvedTheme]);
+   const [showNews, setShowNews] = useState(true);
+   const [showEvents, setShowEvents] = useState(true);
+@@ -613,7 +614,7 @@ export function IntelMap() {
+         map.addSource("points", { type: "geojson", data: geojson, cluster: true, clusterMaxZoom: 10, clusterRadius: 45 });
+         map.addLayer({
+           id: "clusters", type: "circle", source: "points", filter: ["has", "point_count"],
+-          paint: { "circle-color": "#171a14", "circle-radius": ["step", ["get", "point_count"], 16, 10, 21, 30, 27], "circle-stroke-color": "#9aa578", "circle-stroke-width": 1.6 },
++          paint: { "circle-color": ["step", ["get", "point_count"], "rgba(34,211,238,0.16)", 20, "rgba(34,211,238,0.26)", 50, "rgba(34,211,238,0.38)"], "circle-radius": ["step", ["get", "point_count"], 17, 15, 23, 40, 30], "circle-stroke-color": "#22d3ee", "circle-stroke-opacity": 0.85, "circle-stroke-width": 1.4 },
+         });
+         // NOTE: no symbol/text layer for cluster counts — in this MapLibre
+         // build a text layer stalls the whole source's tile loading
+@@ -621,7 +622,7 @@ export function IntelMap() {
+         map.addLayer({
+           id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
+           paint: {
+-            "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#d64545", "HIGH", "#e07b39", "MEDIUM", "#d9a441", "LOW", "#9aa578", "#9aa578"],
++            "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#d64545", "HIGH", "#e07b39", "MEDIUM", "#d9a441", "LOW", "#9aa578", "#67e8f9"],
+             "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 10, 7.5],
+             "circle-stroke-color": "#0c0e0c", "circle-stroke-width": 1.6,
+           },
+@@ -746,8 +747,8 @@ export function IntelMap() {
+   const listToggleVariant: "default" | "outline" = view === "list" ? "default" : "outline";
+ 
+   return (
+-    <div className="h-[calc(100dvh-168px)] min-h-[480px] flex flex-col gap-2 overflow-hidden">
+-      {counts && (
++    <div className={compact ? "flex h-full min-h-[420px] flex-col overflow-hidden" : "h-[calc(100dvh-168px)] min-h-[480px] flex flex-col gap-2 overflow-hidden"}>
++      {!compact && counts && (
+         <div className="flex flex-wrap gap-1 text-[10px]">
+           <Badge variant="outline">{t("map_geolocated")}: {formatNumber(counts.articles_geolocated + counts.events_geolocated + counts.social_geolocated, lang)}</Badge>
+           <Badge variant="secondary">{t("map_unlocatedCount")}: {formatNumber(counts.articles_unlocated + counts.events_unlocated + counts.social_unlocated, lang)}</Badge>
+@@ -805,7 +806,7 @@ export function IntelMap() {
+               <span className="text-muted-foreground">{t("sat_layer")}:</span>
+               <input type="checkbox" checked={showSatellites} onChange={(e) => setShowSatellites(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("toggle_sat_layer")} />
+             </div>
+-            <div className="flex flex-wrap items-center gap-1 text-[10px]">
++            <div className={compact ? "hidden" : "flex flex-wrap items-center gap-1 text-[10px]"}>
+               <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={countryId} onChange={(e) => setCountryId(e.target.value)}>
+                 <option value="">{t("country")}: {t("all")}</option>
+                 {meta.data?.countries.map((c) => <option key={c.id} value={c.id}>{lang === "ar" && c.name_ar ? c.name_ar : c.name_en}</option>)}
+@@ -845,7 +846,7 @@ export function IntelMap() {
+                 <Button size="sm" variant={listToggleVariant} onClick={() => setView("list")} className="h-6 px-1.5"><List className="h-3 w-3" /></Button>
+               </span>
+             </div>
+-            {showSatellites && (
++            {showSatellites && !compact && (
+               <div className="flex flex-wrap gap-1 items-center text-[10px]">
+                 <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satVerif} onChange={(e) => setSatVerif(e.target.value as "all" | "verified" | "unverified" | "failed")} aria-label={t("sat_verifFilter")}>
+                   <option value="all">{t("sat_verifAll")}</option>
+@@ -896,11 +897,11 @@ export function IntelMap() {
+                 <span className="flex items-center gap-0.5">{t("sat_cloudCover")}: <input className="h-6 w-12 rounded-md border border-input bg-background px-1 text-[10px]" type="number" min="0" max="100" step="1" value={satMaxCloudCover ?? ""} onChange={(e) => setSatMaxCloudCover(e.target.value ? Number(e.target.value) : null)} /></span>
+               </div>
+             )}
+-            <p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · Esri World Imagery · © OpenStreetMap contributors</p>
++            {!compact && (<p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · Esri World Imagery · © OpenStreetMap contributors</p>)}
+           </div>
+ 
+           {/* Selected detail floating panel */}
+-          <div className="absolute top-3 end-3 z-20 w-[320px] max-w-[calc(100%-24px)] max-h-[calc(100%-90px)] overflow-y-auto">
++          <div className={compact ? "absolute top-3 end-3 z-20 w-[300px] max-w-[calc(100%-24px)] max-h-[62%] overflow-y-auto" : "absolute top-3 end-3 z-20 w-[320px] max-w-[calc(100%-24px)] max-h-[calc(100%-90px)] overflow-y-auto"}>
+             {selected ? (
+               <Card ref={cardRef} className="mil-panel p-3.5 space-y-2">
+                 <p className="hud-label flex items-center gap-2">
+@@ -1073,13 +1074,13 @@ export function IntelMap() {
+                 )}
+               </Card>
+             ) : (
+-              <Card className="p-3 bg-background/70 backdrop-blur-md border-border/60">
++              <Card className={compact ? "hidden" : "p-3 bg-background/70 backdrop-blur-md border-border/60"}>
+                 <EmptyState message={t("map_selectPoint")} />
+               </Card>
+             )}
+ 
+             {clusterPoints && clusterPoints.length > 0 && (
+-              <Card className="p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto">
++              <Card className={compact ? "hidden" : "p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto"}>
+                 <h3 className="text-sm font-semibold">{t("map_clusterItems")} ({formatNumber(clusterPoints.length, lang)})</h3>
+                 {clusterPoints.map((pt) => (
+                   <button key={`${pt.kind}-${pt.id}`} type="button" className="block w-full text-start text-sm hover:text-primary" onClick={() => setSelected(pt)}>
+@@ -1088,7 +1089,7 @@ export function IntelMap() {
+                 ))}
+               </Card>
+             )}
+-            <Card className="p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto">
++            <Card className={compact ? "hidden" : "p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto"}>
+               <h3 className="text-sm font-semibold flex items-center gap-2">{t("map_unlocated")}</h3>
+               {unlocated.isLoading ? <p className="text-sm text-muted-foreground">{t("loading")}</p>
+                 : (unlocated.data?.items ?? []).map((it) => (
+diff --git a/frontend/src/components/feed/news-feed.tsx b/frontend/src/components/feed/news-feed.tsx
+index 5c26745..d573123 100644
+--- a/frontend/src/components/feed/news-feed.tsx
++++ b/frontend/src/components/feed/news-feed.tsx
+@@ -155,8 +155,16 @@ export function NewsFeed({
+   const items = useMemo(() => {
+     const seen = new Map<number, NonNullable<typeof news.data>["pages"][number]["items"][number]>();
+     for (const p of news.data?.pages ?? []) for (const a of p.items) if (!seen.has(a.id)) seen.set(a.id, a);
+-    return [...seen.values()];
+-  }, [news.data]);
++    const all = [...seen.values()];
++    // Preset-country purity (e.g. the Yemen page): drop any item whose
++    // resolved country disagrees with the preset, even when ingest
++    // miscategorised the source.
++    if (preset?.country_code) {
++      const code = preset.country_code.toUpperCase();
++      return all.filter((a) => !a.country || a.country.code?.toUpperCase() === code);
++    }
++    return all;
++  }, [news.data, preset?.country_code]);
+   const totalResults = news.data?.pages[0]?.total ?? 0;
+ 
+   const sentinelRef = useRef<HTMLDivElement | null>(null);

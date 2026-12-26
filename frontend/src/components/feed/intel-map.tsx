@@ -37,18 +37,19 @@ function kindBadge(kind: string, t: ReturnType<typeof useI18n>["t"]) {
   return <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/40" variant="outline">{t("nav_news")}</Badge>;
 }
 
-export function IntelMap() {
+export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
   const { t, lang } = useI18n();
   const [view, setView] = useState<"map" | "list">("map");
-  const [basemap, setBasemapState] = useState<BasemapKind>("satellite");
+  const [basemap, setBasemapState] = useState<BasemapKind>("dark");
   const basemapManualRef = useRef(false);
   const { resolvedTheme } = useTheme();
   const setBasemap = (k: BasemapKind) => { basemapManualRef.current = true; setBasemapState(k); };
   // Default basemap follows UI theme until the user picks one manually:
-  // light UI -> light basemap, dark UI -> satellite imagery.
+  // Batch 16: dark UI -> dark tactical basemap (never satellite by
+  // default — satellite stays one click away in the basemap toggle).
   useEffect(() => {
     if (basemapManualRef.current || !resolvedTheme) return;
-    setBasemapState(resolvedTheme === "light" ? "light" : "satellite");
+    setBasemapState(resolvedTheme === "light" ? "light" : "dark");
   }, [resolvedTheme]);
   const [showNews, setShowNews] = useState(true);
   const [showEvents, setShowEvents] = useState(true);
@@ -613,7 +614,7 @@ export function IntelMap() {
         map.addSource("points", { type: "geojson", data: geojson, cluster: true, clusterMaxZoom: 10, clusterRadius: 45 });
         map.addLayer({
           id: "clusters", type: "circle", source: "points", filter: ["has", "point_count"],
-          paint: { "circle-color": "#171a14", "circle-radius": ["step", ["get", "point_count"], 16, 10, 21, 30, 27], "circle-stroke-color": "#9aa578", "circle-stroke-width": 1.6 },
+          paint: { "circle-color": ["step", ["get", "point_count"], "rgba(34,211,238,0.16)", 20, "rgba(34,211,238,0.26)", 50, "rgba(34,211,238,0.38)"], "circle-radius": ["step", ["get", "point_count"], 17, 15, 23, 40, 30], "circle-stroke-color": "#22d3ee", "circle-stroke-opacity": 0.85, "circle-stroke-width": 1.4 },
         });
         // NOTE: no symbol/text layer for cluster counts — in this MapLibre
         // build a text layer stalls the whole source's tile loading
@@ -621,7 +622,7 @@ export function IntelMap() {
         map.addLayer({
           id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
           paint: {
-            "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#d64545", "HIGH", "#e07b39", "MEDIUM", "#d9a441", "LOW", "#9aa578", "#9aa578"],
+            "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#d64545", "HIGH", "#e07b39", "MEDIUM", "#d9a441", "LOW", "#9aa578", "#67e8f9"],
             "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 10, 7.5],
             "circle-stroke-color": "#0c0e0c", "circle-stroke-width": 1.6,
           },
@@ -746,8 +747,8 @@ export function IntelMap() {
   const listToggleVariant: "default" | "outline" = view === "list" ? "default" : "outline";
 
   return (
-    <div className="h-[calc(100dvh-168px)] min-h-[480px] flex flex-col gap-2 overflow-hidden">
-      {counts && (
+    <div className={compact ? "flex h-full min-h-[420px] flex-col overflow-hidden" : "h-[calc(100dvh-168px)] min-h-[480px] flex flex-col gap-2 overflow-hidden"}>
+      {!compact && counts && (
         <div className="flex flex-wrap gap-1 text-[10px]">
           <Badge variant="outline">{t("map_geolocated")}: {formatNumber(counts.articles_geolocated + counts.events_geolocated + counts.social_geolocated, lang)}</Badge>
           <Badge variant="secondary">{t("map_unlocatedCount")}: {formatNumber(counts.articles_unlocated + counts.events_unlocated + counts.social_unlocated, lang)}</Badge>
@@ -805,7 +806,7 @@ export function IntelMap() {
               <span className="text-muted-foreground">{t("sat_layer")}:</span>
               <input type="checkbox" checked={showSatellites} onChange={(e) => setShowSatellites(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("toggle_sat_layer")} />
             </div>
-            <div className="flex flex-wrap items-center gap-1 text-[10px]">
+            <div className={compact ? "hidden" : "flex flex-wrap items-center gap-1 text-[10px]"}>
               <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={countryId} onChange={(e) => setCountryId(e.target.value)}>
                 <option value="">{t("country")}: {t("all")}</option>
                 {meta.data?.countries.map((c) => <option key={c.id} value={c.id}>{lang === "ar" && c.name_ar ? c.name_ar : c.name_en}</option>)}
@@ -845,7 +846,7 @@ export function IntelMap() {
                 <Button size="sm" variant={listToggleVariant} onClick={() => setView("list")} className="h-6 px-1.5"><List className="h-3 w-3" /></Button>
               </span>
             </div>
-            {showSatellites && (
+            {showSatellites && !compact && (
               <div className="flex flex-wrap gap-1 items-center text-[10px]">
                 <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={satVerif} onChange={(e) => setSatVerif(e.target.value as "all" | "verified" | "unverified" | "failed")} aria-label={t("sat_verifFilter")}>
                   <option value="all">{t("sat_verifAll")}</option>
@@ -896,11 +897,11 @@ export function IntelMap() {
                 <span className="flex items-center gap-0.5">{t("sat_cloudCover")}: <input className="h-6 w-12 rounded-md border border-input bg-background px-1 text-[10px]" type="number" min="0" max="100" step="1" value={satMaxCloudCover ?? ""} onChange={(e) => setSatMaxCloudCover(e.target.value ? Number(e.target.value) : null)} /></span>
               </div>
             )}
-            <p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · Esri World Imagery · © OpenStreetMap contributors</p>
+            {!compact && (<p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · Esri World Imagery · © OpenStreetMap contributors</p>)}
           </div>
 
           {/* Selected detail floating panel */}
-          <div className="absolute top-3 end-3 z-20 w-[320px] max-w-[calc(100%-24px)] max-h-[calc(100%-90px)] overflow-y-auto">
+          <div className={compact ? "absolute top-3 end-3 z-20 w-[300px] max-w-[calc(100%-24px)] max-h-[62%] overflow-y-auto" : "absolute top-3 end-3 z-20 w-[320px] max-w-[calc(100%-24px)] max-h-[calc(100%-90px)] overflow-y-auto"}>
             {selected ? (
               <Card ref={cardRef} className="mil-panel p-3.5 space-y-2">
                 <p className="hud-label flex items-center gap-2">
@@ -1073,13 +1074,13 @@ export function IntelMap() {
                 )}
               </Card>
             ) : (
-              <Card className="p-3 bg-background/70 backdrop-blur-md border-border/60">
+              <Card className={compact ? "hidden" : "p-3 bg-background/70 backdrop-blur-md border-border/60"}>
                 <EmptyState message={t("map_selectPoint")} />
               </Card>
             )}
 
             {clusterPoints && clusterPoints.length > 0 && (
-              <Card className="p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto">
+              <Card className={compact ? "hidden" : "p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto"}>
                 <h3 className="text-sm font-semibold">{t("map_clusterItems")} ({formatNumber(clusterPoints.length, lang)})</h3>
                 {clusterPoints.map((pt) => (
                   <button key={`${pt.kind}-${pt.id}`} type="button" className="block w-full text-start text-sm hover:text-primary" onClick={() => setSelected(pt)}>
@@ -1088,7 +1089,7 @@ export function IntelMap() {
                 ))}
               </Card>
             )}
-            <Card className="p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto">
+            <Card className={compact ? "hidden" : "p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto"}>
               <h3 className="text-sm font-semibold flex items-center gap-2">{t("map_unlocated")}</h3>
               {unlocated.isLoading ? <p className="text-sm text-muted-foreground">{t("loading")}</p>
                 : (unlocated.data?.items ?? []).map((it) => (

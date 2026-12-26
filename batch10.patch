@@ -1,0 +1,413 @@
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index c1ca100..0672d45 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -102,6 +102,12 @@ class Settings(BaseSettings):
+     db_max_overflow: int = 5
+     db_pool_recycle: int = 1800
+     db_pool_timeout: int = 10
++    # Free-tier storage guardrail (Batch 10): purge un-bookmarked
++    # articles/social posts older than this many days, once a day in
++    # bounded batches. 0 disables retention entirely.
++    retention_max_age_days: int = 90
++    retention_batch_size: int = 1000
++    retention_max_batches: int = 5
+ 
+     # --- Phase 7 hardening ---
+     # Reject bodies larger than this (bytes) before routing.
+diff --git a/backend/app/services/retention.py b/backend/app/services/retention.py
+new file mode 100644
+index 0000000..2ad4070
+--- /dev/null
++++ b/backend/app/services/retention.py
+@@ -0,0 +1,123 @@
++"""Batch 10: free-tier storage guardrail.
++
++The free databases are tiny (Neon free: 0.5GB) while ~130 sources
++ingest continuously. Once a day the scheduler purges articles and
++social posts older than ``RETENTION_MAX_AGE_DAYS`` (default 90), in
++bounded batches so no single DELETE stalls the small Postgres.
++Bookmarked articles are exempt — a saved article is never silently
++deleted. Child rows (translations, media assets, AI jobs, bookmarks
++of purged parents) disappear via their ON DELETE CASCADE FKs; media
++assets are also deleted explicitly first so the intent is plain.
++"""
++
++from datetime import datetime, timedelta, timezone
++from typing import Optional
++
++from sqlalchemy import and_, delete, or_, select
++
++from app.core.config import settings
++from app.core.database import AsyncSessionLocal
++from app.core.logging import get_logger
++from app.db.models import Bookmark, MediaAsset, NewsArticle, SocialPost
++
++logger = get_logger(__name__)
++
++
++def retention_cutoff(now: Optional[datetime] = None) -> Optional[datetime]:
++    """Cutoff below which content is purged; None when retention is off."""
++    days = int(settings.retention_max_age_days or 0)
++    if days <= 0:
++        return None
++    return (now or datetime.now(timezone.utc)) - timedelta(days=days)
++
++
++def _old_article_ids_stmt(cutoff: datetime, limit: int):
++    bookmarked = select(Bookmark.news_article_id)
++    return (
++        select(NewsArticle.id)
++        .where(
++            or_(
++                NewsArticle.published_at < cutoff,
++                and_(
++                    NewsArticle.published_at.is_(None),
++                    NewsArticle.fetched_at < cutoff,
++                ),
++            ),
++            ~NewsArticle.id.in_(bookmarked),
++        )
++        .order_by(NewsArticle.fetched_at.asc())
++        .limit(limit)
++    )
++
++
++def _old_social_ids_stmt(cutoff: datetime, limit: int):
++    return (
++        select(SocialPost.id)
++        .where(
++            or_(
++                SocialPost.published_at < cutoff,
++                and_(
++                    SocialPost.published_at.is_(None),
++                    SocialPost.fetched_at < cutoff,
++                ),
++            )
++        )
++        .order_by(SocialPost.fetched_at.asc())
++        .limit(limit)
++    )
++
++
++async def purge_old_content(
++    session,
++    cutoff: datetime,
++    *,
++    batch_size: Optional[int] = None,
++    max_batches: Optional[int] = None,
++) -> dict:
++    """Delete batches of content older than cutoff (commits per batch)."""
++    batch_size = int(batch_size or settings.retention_batch_size or 1000)
++    max_batches = int(max_batches or settings.retention_max_batches or 5)
++    stats = {"articles": 0, "social_posts": 0, "media_assets": 0}
++
++    for _ in range(max_batches):
++        ids = (await session.execute(
++            _old_article_ids_stmt(cutoff, batch_size))).scalars().all()
++        if not ids:
++            break
++        res = await session.execute(
++            delete(MediaAsset).where(MediaAsset.news_article_id.in_(ids)))
++        if res.rowcount and res.rowcount > 0:
++            stats["media_assets"] += int(res.rowcount)
++        await session.execute(
++            delete(NewsArticle).where(NewsArticle.id.in_(ids)))
++        stats["articles"] += len(ids)
++        await session.commit()
++
++    for _ in range(max_batches):
++        ids = (await session.execute(
++            _old_social_ids_stmt(cutoff, batch_size))).scalars().all()
++        if not ids:
++            break
++        res = await session.execute(
++            delete(MediaAsset).where(MediaAsset.social_post_id.in_(ids)))
++        if res.rowcount and res.rowcount > 0:
++            stats["media_assets"] += int(res.rowcount)
++        await session.execute(
++            delete(SocialPost).where(SocialPost.id.in_(ids)))
++        stats["social_posts"] += len(ids)
++        await session.commit()
++
++    return stats
++
++
++async def run_retention_sweep() -> dict:
++    """Scheduler entry point: no-op cleanly when retention is disabled."""
++    cutoff = retention_cutoff()
++    if cutoff is None:
++        logger.debug("retention sweep skipped: disabled (RETENTION_MAX_AGE_DAYS=0)")
++        return {"enabled": False, "articles": 0, "social_posts": 0, "media_assets": 0}
++    async with AsyncSessionLocal() as session:
++        stats = await purge_old_content(session, cutoff)
++    if stats["articles"] or stats["social_posts"]:
++        logger.info("retention sweep purged: %s (cutoff %s)", stats, cutoff.isoformat())
++    return {"enabled": True, "cutoff": cutoff.isoformat(), **stats}
+diff --git a/backend/app/services/scheduler.py b/backend/app/services/scheduler.py
+index e7f4db1..04bffe2 100644
+--- a/backend/app/services/scheduler.py
++++ b/backend/app/services/scheduler.py
+@@ -10,6 +10,7 @@ to a silently frozen pipeline, and the failure is logged loudly.
+ """
+ 
+ import asyncio
++import time
+ import uuid
+ 
+ from app.core.config import settings
+@@ -19,6 +20,7 @@ from app.services.monitoring import run_due_rules
+ 
+ logger = get_logger(__name__)
+ _task: asyncio.Task | None = None
++_last_retention_mono: float = 0.0
+ 
+ _LEADER_LOCK_KEY = "scheduler:leader"
+ _RELEASE_SCRIPT = (
+@@ -64,6 +66,7 @@ async def _release_leader_lock(token: str) -> None:
+ 
+ async def _loop() -> None:
+     interval = max(int(settings.collect_interval_seconds), 30)
++    global _last_retention_mono
+     while True:
+         lock_token = await _acquire_leader_lock(interval + 300)
+         if lock_token is None:
+@@ -118,6 +121,20 @@ async def _loop() -> None:
+                 raise
+             except Exception as exc:
+                 logger.warning("scheduled geo normalization failed: %s", exc)
++            try:
++                # Batch 10: daily free-tier storage guardrail (bounded
++                # batches; bookmarked articles are exempt inside).
++                if time.monotonic() - _last_retention_mono >= 86400:
++                    _last_retention_mono = time.monotonic()
++                    from app.services.retention import run_retention_sweep
++
++                    retention_stats = await run_retention_sweep()
++                    if retention_stats.get("articles") or retention_stats.get("social_posts"):
++                        logger.info("retention sweep: %s", retention_stats)
++            except asyncio.CancelledError:
++                raise
++            except Exception as exc:
++                logger.warning("retention sweep failed: %s", exc)
+             try:
+                 from app.services.alerts import process_pending_alerts
+ 
+diff --git a/backend/seed_sources.py b/backend/seed_sources.py
+index d02fb47..ca3c406 100644
+--- a/backend/seed_sources.py
++++ b/backend/seed_sources.py
+@@ -226,6 +226,10 @@ DEFAULT_SOURCES = [
+     _youtube_rss("BBC News Arabic on YouTube", "UCelk6aHijZq-GJBBB9YpReA", "BBCNewsArabic"),
+     _youtube_rss("Al Jazeera English on YouTube", "UCNye-wNBqNL5ZzHSJj3l8Bg",
+                  "aljazeeraenglish", language="en"),
++    # Batch 10 additions — channel ids/feed titles verified 2026-12-26.
++    _youtube_rss("Al Arabiya TV on YouTube", "UCahpxixMCwoANAftn6IxkTg", "alarabiya"),
++    _youtube_rss("DW News on YouTube", "UCknLrEdhRCp1aegoMqRaCZg", "dwnews", language="en"),
++    _youtube_rss("France 24 on YouTube", "UCCCPCZNChQdGa9EkATeye4g", "France24", language="en"),
+ ]
+ 
+ SOCIAL_SOURCES = [
+diff --git a/backend/tests/test_batch10.py b/backend/tests/test_batch10.py
+new file mode 100644
+index 0000000..1e1bc58
+--- /dev/null
++++ b/backend/tests/test_batch10.py
+@@ -0,0 +1,134 @@
++"""Batch 10: free-tier retention guardrail + expanded verified
++YouTube/Live-TV channels.
++
++The purge logic is exercised against a fake async session (no DB):
++batches, explicit media delete, per-batch commits. Isolated solely.
++"""
++
++import asyncio
++import re
++from datetime import datetime, timedelta, timezone
++from pathlib import Path
++
++import pytest
++from sqlalchemy import Delete, Select
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++
++class _Scalars:
++    def __init__(self, rows):
++        self._rows = rows
++
++    def all(self):
++        return list(self._rows)
++
++
++class _Result:
++    def __init__(self, rows=None, rowcount=0):
++        self._rows = rows or []
++        self.rowcount = rowcount
++
++    def scalars(self):
++        return _Scalars(self._rows)
++
++
++class FakeSession:
++    """Queue-driven async session: Select pops id batches, Delete pops rowcounts."""
++
++    def __init__(self, select_batches, delete_rowcounts):
++        self._selects = list(select_batches)
++        self._rowcounts = list(delete_rowcounts)
++        self.commits = 0
++        self.statements = []
++
++    async def execute(self, stmt):
++        self.statements.append(stmt)
++        if isinstance(stmt, Select):
++            rows = self._selects.pop(0) if self._selects else []
++            return _Result(rows=rows)
++        if isinstance(stmt, Delete):
++            rc = self._rowcounts.pop(0) if self._rowcounts else 0
++            return _Result(rowcount=rc)
++        raise AssertionError(f"unexpected statement {stmt!r}")
++
++    async def commit(self):
++        self.commits += 1
++
++
++def test_retention_defaults():
++    from app.core.config import Settings
++
++    f = Settings.model_fields
++    assert f["retention_max_age_days"].default == 90
++    assert f["retention_batch_size"].default == 1000
++    assert f["retention_max_batches"].default == 5
++
++
++def test_retention_cutoff_math(monkeypatch):
++    from app.core.config import settings
++    from app.services.retention import retention_cutoff
++
++    now = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
++    monkeypatch.setattr(settings, "retention_max_age_days", 90)
++    assert retention_cutoff(now) == now - timedelta(days=90)
++    monkeypatch.setattr(settings, "retention_max_age_days", 0)
++    assert retention_cutoff(now) is None
++
++
++def test_purge_old_content_batches_and_commits():
++    from app.services.retention import purge_old_content
++
++    cutoff = datetime(2026, 9, 27, tzinfo=timezone.utc)
++    # articles: batch [11,12] then empty; social: [21] then empty.
++    session = FakeSession(
++        select_batches=[[11, 12], [], [21], []],
++        delete_rowcounts=[3, 2, 1, 1],  # media/articles, media/social
++    )
++    stats = asyncio.run(purge_old_content(
++        session, cutoff, batch_size=2, max_batches=5))
++    assert stats == {"articles": 2, "social_posts": 1, "media_assets": 4}
++    assert session.commits == 2
++    deletes = [s for s in session.statements if isinstance(s, Delete)]
++    assert len(deletes) == 4
++
++
++def test_purge_respects_max_batches():
++    from app.services.retention import purge_old_content
++
++    cutoff = datetime(2026, 9, 27, tzinfo=timezone.utc)
++    session = FakeSession(
++        select_batches=[[1], [2], [3], [4]],
++        delete_rowcounts=[0, 1, 0, 1, 0, 1],
++    )
++    stats = asyncio.run(purge_old_content(
++        session, cutoff, batch_size=1, max_batches=3))
++    # 3 article batches run; social loop then sees empty queue -> stops.
++    assert stats["articles"] == 3
++
++
++def test_scheduler_runs_retention_daily():
++    text = (BACKEND / "app/services/scheduler.py").read_text(encoding="utf-8")
++    assert "run_retention_sweep" in text
++    assert "86400" in text
++    assert "_last_retention_mono" in text
++
++
++def test_render_yaml_retention_env():
++    text = (BACKEND.parent / "render.yaml").read_text(encoding="utf-8")
++    assert '- key: RETENTION_MAX_AGE_DAYS\n        value: "90"' in text
++
++
++def test_batch10_channels_seeded_and_on_live_tv():
++    seeds = (BACKEND / "seed_sources.py").read_text(encoding="utf-8")
++    live = (FRONTEND / "src/components/feed/live-tv.tsx").read_text(encoding="utf-8")
++    for cid in [
++        "UCahpxixMCwoANAftn6IxkTg",  # Al Arabiya TV
++        "UCknLrEdhRCp1aegoMqRaCZg",  # DW News
++        "UCCCPCZNChQdGa9EkATeye4g",  # France 24
++    ]:
++        assert cid in seeds
++        assert cid in live
++    ids = set(re.findall(r"UC[A-Za-z0-9_-]{22}", live))
++    assert len(ids) >= 8
+diff --git a/backend/tests/test_batch6_social.py b/backend/tests/test_batch6_social.py
+index 9ac19cf..d42022d 100644
+--- a/backend/tests/test_batch6_social.py
++++ b/backend/tests/test_batch6_social.py
+@@ -163,7 +163,7 @@ def test_seeds_register_keyless_social_sources():
+     yt = by_type.get("youtube_rss", [])
+     assert {s["config"]["channel"] for s in tg} == {
+         "alarabiya", "alhadath", "asharqnews"}
+-    assert len(yt) == 5
++    assert len(yt) == 8  # 5 from Batch 6 + 3 verified in Batch 10
+     for s in yt:
+         assert re.fullmatch(r"UC[A-Za-z0-9_-]{22}", s["config"]["channel_id"])
+     for s in tg + yt:
+diff --git a/docs/FREE_TIER_AR.md b/docs/FREE_TIER_AR.md
+index 2ac8a6b..7ecfbb4 100644
+--- a/docs/FREE_TIER_AR.md
++++ b/docs/FREE_TIER_AR.md
+@@ -14,6 +14,7 @@
+ | مسح الترجمة (عند التفعيل لاحقاً) | 15 مقالة كحد أقصى في الجولة | حماية من دفعات ثقيلة |
+ | صورة الباك إند | حذف gcc بعد التثبيت + `PYTHONUNBUFFERED` | صورة أصغر وسحب أسرع عند الإقلاع البارد |
+ | صورة الواجهة | بناء Next.js بوضع `standalone` | خادم مصغّر بدل `node_modules` كاملة: رام أقل وإقلاع أسرع |
++| حارس المساحة | حذف يومي للمحتوى الأقدم من ٩٠ يوماً بدفعات محدودة (المحفوظات بمنأى) | قاعدة البيانات المجانية صغيرة (Neon: 0.5GB) والمصادر ~١٣٠ |
+ | وسائط الأخبار | تُخزَّن الروابط فقط، لا تُنزَّل الملفات | لا استهلاك باندويث/قرص على الخادم |
+ | المجدوِل | كل 120 ثانية كما هو، بترتيب متسلسل وقفل قائد عبر Redis | بلا قفزات مفاجئة على CPU محدود |
+ 
+@@ -66,6 +67,7 @@ Postgres المجاني في Render **يُحذف نهائياً بعد 30 يوم
+ | `DB_POOL_TIMEOUT` | `10` | ثواني انتظار اتصال من التجميعة |
+ | `AUTO_TRANSLATE_ENABLED` | `false` | فعّلها مع مفتاح مزوّد فقط |
+ | `AUTO_TRANSLATE_SWEEP_LIMIT` | `15` | سقف مسح الترجمة |
++| `RETENTION_MAX_AGE_DAYS` | `90` | صفر = إيقاف التنظيف الدوري |
+ | `DATABASE_URL` | (فارغ `sync: false`) | ضع رابط Neon بيدك في اللوحة |
+ | `COLLECT_INTERVAL_SECONDS` | `120` | وتيرة فحص المجدوِل |
+ | `OLLAMA_ENABLED` | `false` | يبقى مطفأ على المجاني |
+diff --git a/frontend/src/components/feed/live-tv.tsx b/frontend/src/components/feed/live-tv.tsx
+index d4b7439..3685170 100644
+--- a/frontend/src/components/feed/live-tv.tsx
++++ b/frontend/src/components/feed/live-tv.tsx
+@@ -21,6 +21,9 @@ export const LIVE_CHANNELS = [
+   { channelId: "UCIJXOvggjKtCagMfxvcCzAA", name: "سكاي نيوز عربية", latinName: "Sky News Arabia", language: "ar" },
+   { channelId: "UCelk6aHijZq-GJBBB9YpReA", name: "بي بي سي نيوز عربي", latinName: "BBC News Arabic", language: "ar" },
+   { channelId: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", latinName: "Aljazeera Net", language: "ar" },
++  { channelId: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", latinName: "Al Arabiya TV", language: "ar" },
++  { channelId: "UCknLrEdhRCp1aegoMqRaCZg", name: "DW News", latinName: "Deutsche Welle", language: "en" },
++  { channelId: "UCCCPCZNChQdGa9EkATeye4g", name: "France 24", latinName: "", language: "en" },
+ ] as const;
+ 
+ export function LiveTv() {
+diff --git a/render.yaml b/render.yaml
+index 7100798..ddbd78f 100644
+--- a/render.yaml
++++ b/render.yaml
+@@ -142,6 +142,11 @@ services:
+         value: "5"
+       - key: DB_POOL_TIMEOUT
+         value: "10"
++      # Free-tier storage guardrail: purge un-bookmarked articles/social
++      # posts older than 90 days, once daily in bounded batches.
++      # Set RETENTION_MAX_AGE_DAYS=0 to disable.
++      - key: RETENTION_MAX_AGE_DAYS
++        value: "90"
+       # Optional external Postgres (RECOMMENDED for longevity: Render's
+       # free Postgres is DELETED after 30 days). Paste a Neon pooled
+       # connection string (host contains "-pooler") in the Dashboard;

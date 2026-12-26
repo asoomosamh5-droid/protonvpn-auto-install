@@ -1,0 +1,3631 @@
+=== Ø¨Ø¯Ø£ ÙØ­Øµ Ù…Ø´Ø±ÙˆØ¹ NEWSINTEL PRO ===
+Ø§Ù„Ø¬Ù…Ø¹Ù€Ø© 25 Ø¯ÙŠØ³Ù…Ø¨Ø± 2026 +03 23:12:22
+
+==================== 1. Ø¨Ù†ÙŠØ© Ø§Ù„Ù…Ø¬Ù„Ø¯Ø§Øª ====================
+total 382
+drwxrwxr-x 13 null null   34 Ø¯ÙŠØ³Ù…Ø¨Ø± 25 23:12 .
+drwxr-xr-x 11 null null  382 Ø¯ÙŠØ³Ù…Ø¨Ø± 17 08:26 ..
+-rw-rw-r--  1 null null 4003 Ø¯ÙŠØ³Ù…Ø¨Ø±  8 12:37 ARCHITECTURE.md
+drwxrwxr-x  8 null null   20 Ø¯ÙŠØ³Ù…Ø¨Ø± 16 04:07 backend
+drwx------  2 null null   10 Ø¯ÙŠØ³Ù…Ø¨Ø± 10 02:15 backups
+-rwxrwxr-x  1 null null 8252 Ø¯ÙŠØ³Ù…Ø¨Ø± 16 01:09 deploy.sh
+-rw-rw-r--  1 null null 3480 Ø¯ÙŠØ³Ù…Ø¨Ø± 10 01:36 docker-compose.local-prod.yml
+-rw-rw-r--  1 null null 1509 Ø¯ÙŠØ³Ù…Ø¨Ø± 13 12:08 docker-compose.local.yml
+-rw-rw-r--  1 null null 5245 Ø¯ÙŠØ³Ù…Ø¨Ø± 16 01:07 docker-compose.production.yml
+-rw-rw-r--  1 null null 3196 Ø¯ÙŠØ³Ù…Ø¨Ø±  9 06:34 docker-compose.prod.yml
+-rw-rw-r--  1 null null 2337 Ø¯ÙŠØ³Ù…Ø¨Ø±  9 04:33 docker-compose.yml
+drwxrwxr-x  5 null null  289 Ø¯ÙŠØ³Ù…Ø¨Ø± 16 01:10 docs
+drwxrwxr-x  2 null null    2 Ø¯ÙŠØ³Ù…Ø¨Ø±  8 10:36 documentation
+-rw-rw-r--  1 null null 1835 Ø¯ÙŠØ³Ù…Ø¨Ø± 13 05:06 .env
+-rw-rw-r--  1 null null 3120 Ø¯ÙŠØ³Ù…Ø¨Ø±  9 04:33 .env.example
+-rw-rw-r--  1 null null 4094 Ø¯ÙŠØ³Ù…Ø¨Ø±  9 07:20 .env.local-prod.example
+-rw-rw-r--  1 null null 3673 Ø¯ÙŠØ³Ù…Ø¨Ø± 16 01:07 .env.production.example
+-rw-------  1 null null 4253 Ø¯ÙŠØ³Ù…Ø¨Ø± 14 23:17 .env.production.local
+-rw-------  1 null null 4181 Ø¯ÙŠØ³Ù…Ø¨Ø± 14 01:19 .env.production.local.backup-part63
+-rw-------  1 null null 4229 Ø¯ÙŠØ³Ù…Ø¨Ø± 10 01:51 .env.production.local.bak
+drwxrwxr-x  7 null null   18 Ø¯ÙŠØ³Ù…Ø¨Ø± 15 04:09 frontend
+-rw-rw-r--  1 null null 1837 Ø¯ÙŠØ³Ù…Ø¨Ø± 10 19:39 geo_test_tmp.py
+drwxrwxr-x  8 null null   15 Ø¯ÙŠØ³Ù…Ø¨Ø± 25 22:05 .git
+-rw-rw-r--  1 null null  618 Ø¯ÙŠØ³Ù…Ø¨Ø± 16 01:08 .gitignore
+drwxrwxr-x  2 null null    5 Ø¯ÙŠØ³Ù…Ø¨Ø±  9 07:19 infrastructure
+drwxrwxr-x  3 null null    5 Ø¯ÙŠØ³Ù…Ø¨Ø± 25 22:55 .kilo
+-rw-rw-r--  1 null null 2485 Ø¯ÙŠØ³Ù…Ø¨Ø± 25 23:02 PROJECT_CONTEXT.md
+-rw-rw-r--  1 null null  168 Ø¯ÙŠØ³Ù…Ø¨Ø± 25 23:12 PROJECT_SUMMARY.txt
+drwxrwxr-x  3 null null    6 Ø¯ÙŠØ³Ù…Ø¨Ø± 14 04:30 .pytest_cache
+-rw-rw-r--  1 null null 6213 Ø¯ÙŠØ³Ù…Ø¨Ø±  9 04:51 README.md
+-rw-rw-r--  1 null null 7557 Ø¯ÙŠØ³Ù…Ø¨Ø± 25 21:22 render.yaml
+-rwxrwxr-x  1 null null 2980 Ø¯ÙŠØ³Ù…Ø¨Ø± 25 23:12 scan_project.sh
+drwxrwxr-x  2 null null    3 Ø¯ÙŠØ³Ù…Ø¨Ø±  9 06:39 scripts
+drwxrwxr-x  2 null null    2 Ø¯ÙŠØ³Ù…Ø¨Ø±  8 10:36 tests
+
+--- Ø´Ø¬Ø±Ø© Ø§Ù„Ù…Ø¬Ù„Ø¯Ø§Øª (Ø¨Ø¯ÙˆÙ† node_modules Ùˆ .next Ùˆ .git) ---
+.
+./ARCHITECTURE.md
+./backend
+./backend/alembic
+./backend/alembic/async
+./backend/alembic/env.py
+./backend/alembic/generic
+./backend/alembic.ini
+./backend/alembic/multidb
+./backend/alembic/script.py.mako
+./backend/alembic/versions
+./backend/app
+./backend/app/ai
+./backend/app/api
+./backend/app/connectors
+./backend/app/core
+./backend/app/crud
+./backend/app/db
+./backend/app/__init__.py
+./backend/app/logging
+./backend/app/main.py
+./backend/app/schemas
+./backend/app/services
+./backend/backfill_threat.py
+./backend/bootstrap_admin.py
+./backend/Dockerfile
+./backend/migrations_phase4.sql
+./backend/migrations_phase5.sql
+./backend/migrations_phase6.sql
+./backend/requirements.txt
+./backend/seed_data.py
+./backend/seed_sources.py
+./backend/tests
+./backend/tests/test_camera_batch2.py
+./backend/tests/test_camera_batch4.py
+./backend/tests/test_correlation_matcher.py
+./backend/tests/test_correlation_service.py
+./backend/tests/test_json_e2e.py
+./backend/tests/test_oa01_read_permission.py
+./backend/tests/test_part22.py
+./backend/tests/test_part27.py
+./backend/tests/test_part43_security.py
+./backend/tests/test_phase3_api.py
+./backend/tests/test_phase4.py
+./backend/tests/test_phase5.py
+./backend/tests/test_phase6.py
+./backend/tests/test_phase7.py
+./backend/tests/test_satellite_batch3.py
+./backend/tests/test_satellite_batch6.py
+./backups
+./backups/newsintel-20261209-072516.dump
+./backups/newsintel-20261209-080259.dump
+./backups/newsintel-pre-p22cutover-20261209-182810.dump
+./backups/newsintel-prepart22-20261209-0555.dump
+./backups/newsintel-pre-part24-restart-20261210-001550.dump
+./backups/newsintel-pre-part27-20261210-012009.dump
+./backups/newsintel-pre-part27-migration-20261210-021523.dump
+./backups/newsintel-pre-restart-20261209-232708.dump
+./deploy.sh
+./docker-compose.local-prod.yml
+./docker-compose.local.yml
+./docker-compose.production.yml
+./docker-compose.prod.yml
+./docker-compose.yml
+./docs
+./docs/ABBAD-INTEL-CONTINUATION-EXECUTION-REPORT.md
+./docs/ABBAD-INTEL-DESIGN-DIAGNOSTIC.md
+./docs/ABBAD-INTEL-FASTTRACK-CRITICAL-BLOCKERS.md
+./docs/ABBAD-INTEL-FASTTRACK-CURRENT-STATE.md
+./docs/ABBAD-INTEL-FASTTRACK-FINAL-REPORT.md
+./docs/ABBAD-INTEL-FASTTRACK-FUNCTIONALITY-MATRIX.md
+./docs/ABBAD-INTEL-FASTTRACK-LAUNCH-SEQUENCE.md
+./docs/ABBAD-INTEL-FASTTRACK-PROVIDER-READINESS.md
+./docs/ABBAD-INTEL-FASTTRACK-RUNTIME-DIAGNOSIS.md
+./docs/ABBAD-INTEL-FASTTRACK-SAFE-FIXES.md
+./docs/ABBAD-INTEL-FASTTRACK-SECURITY-STATUS.md
+./docs/ABBAD-INTEL-FASTTRACK-TEST-RESULTS.md
+./docs/ABBAD-INTEL-FINAL-END-TO-END-TEST-REPORT.md
+./docs/ABBAD-INTEL-OA-01-IMPLEMENTATION-PLAN.md
+./docs/ABBAD-INTEL-OA-01-IMPLEMENTATION-REPORT.md
+./docs/ABBAD-INTEL-OA-01-ROLE-ASSIGNMENT-DECISION.md
+./docs/ABBAD-INTEL-OA-02-REVIEW-AND-DECISION.md
+./docs/ABBAD-INTEL-PART15-MIGRATION-APPROVAL-PLAN.md
+./docs/ABBAD-INTEL-PART22-REPORT.md
+./docs/ABBAD-INTEL-PART22-SPEC.md
+./docs/ABBAD-INTEL-PART24-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART25-OPERATIONAL-REPORT.md
+./docs/ABBAD-INTEL-PART26-RECOVERY-PLAN.md
+./docs/ABBAD-INTEL-PART27-IMPLEMENTATION-REPORT.md
+./docs/ABBAD-INTEL-PART29-TRANSFORMATION-REPORT.md
+./docs/ABBAD-INTEL-Part30-VISUAL-QA-REPORT.md
+./docs/ABBAD-INTEL-PART30-VISUAL-QA-REPORT.md
+./docs/ABBAD-INTEL-PART31-PHASE-A-AUDIT-REPORT.md
+./docs/ABBAD-INTEL-PART32-PHASE-B-DATA-INTEGRITY-REPORT.md
+./docs/ABBAD-INTEL-PART33-MIGRATION-PROPOSAL.md
+./docs/ABBAD-INTEL-PART33-PHASE-C-GEOLOCATION-REPORT.md
+./docs/ABBAD-INTEL-PART34-PHASE-D-BATCH-2-CAMERA-ARCHITECTURE-REPORT.md
+./docs/ABBAD-INTEL-PART34-PHASE-D-INITIAL-AUDIT.md
+./docs/ABBAD-INTEL-PART35-MASTER-COMPLIANCE-MATRIX.md
+./docs/ABBAD-INTEL-PART35-MASTER-RECONCILIATION-REPORT.md
+./docs/ABBAD-INTEL-PART35-PHASE-D-BATCH-3-SATELLITE-REPORT.md
+./docs/ABBAD-INTEL-PART35-PHASE-D-BATCH-4-CAMERA-PERSISTENCE-API-REPORT.md
+./docs/ABBAD-INTEL-PART35-PHASE-D-BATCH-5-CAMERA-MAP-INTEGRATION-REPORT.md
+./docs/ABBAD-INTEL-PART35-PHASE-D-BATCH-6-SATELLITE-SEARCH-API-REPORT.md
+./docs/ABBAD-INTEL-PART35-PHASE-D-BATCH-7-SATELLITE-MAP-INTEGRATION-REPORT.md
+./docs/ABBAD-INTEL-PART36-ALEMBIC-MIGRATION-REVIEW-REPORT.md
+./docs/ABBAD-INTEL-PART36-CONNECTOR-READINESS-REPORT.md
+./docs/ABBAD-INTEL-PART36-E2E-FUNCTIONAL-REPORT.md
+./docs/ABBAD-INTEL-PART36-EXECUTION-REPORT.md
+./docs/ABBAD-INTEL-PART36-FRONTEND-READINESS-REPORT.md
+./docs/ABBAD-INTEL-PART36-MASTER-COMPLIANCE-MATRIX-v2.4.md
+./docs/ABBAD-INTEL-PART36-NGINX-INVESTIGATION-REPORT.md
+./docs/ABBAD-INTEL-PART36-OLLAMA-AI-INTEGRATION-REPORT.md
+./docs/ABBAD-INTEL-PART36-PGVECTOR-READINESS-REPORT.md
+./docs/ABBAD-INTEL-PART36-REGRESSION-REPORT.md
+./docs/ABBAD-INTEL-PART36-REMAINING-OPERATOR-ACTIONS.md
+./docs/ABBAD-INTEL-PART36-SECURITY-PERFORMANCE-REPORT.md
+./docs/ABBAD-INTEL-PART37-BACKEND-SEARCH-FIX-REPORT.md
+./docs/ABBAD-INTEL-PART37-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART37-FRONTEND-SEARCH-REPORT.md
+./docs/ABBAD-INTEL-PART37-IMAGE-BUILD-REPORT.md
+./docs/ABBAD-INTEL-PART37-MASTER-COMPLIANCE-MATRIX-v2.5.md
+./docs/ABBAD-INTEL-PART37-OLLAMA-RECOMMENDATION.md
+./docs/ABBAD-INTEL-PART37-OPERATOR-ACTIONS.md
+./docs/ABBAD-INTEL-PART37-PHASE-E-FRONTEND-REPORT.md
+./docs/ABBAD-INTEL-PART37-REGRESSION-REPORT.md
+./docs/ABBAD-INTEL-PART38-CAMERA-SATELLITE-INTEGRATION-REPORT.md
+./docs/ABBAD-INTEL-PART38-DATABASE-MIGRATION-READINESS.md
+./docs/ABBAD-INTEL-PART38-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART38-INITIAL-AUDIT.md
+./docs/ABBAD-INTEL-PART38-JSON-CONNECTOR-ARCHITECTURE.md
+./docs/ABBAD-INTEL-PART38-JSON-SECURITY-REPORT.md
+./docs/ABBAD-INTEL-PART38-MASTER-COMPLIANCE-MATRIX-v2.6.md
+./docs/ABBAD-INTEL-PART38-OPERATOR-ACTIONS.md
+./docs/ABBAD-INTEL-PART38-SEARCH-MAP-AI-INTEGRATION-REPORT.md
+./docs/ABBAD-INTEL-PART38-TEST-REPORT.md
+./docs/ABBAD-INTEL-PART39-CAMERA-PERSISTENCE-VALIDATION.md
+./docs/ABBAD-INTEL-PART39-DATABASE-READINESS.md
+./docs/ABBAD-INTEL-PART39-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART39-INITIAL-AUDIT.md
+./docs/ABBAD-INTEL-PART39-JSON-E2E-VALIDATION.md
+./docs/ABBAD-INTEL-PART39-JSON-SECURITY-VALIDATION.md
+./docs/ABBAD-INTEL-PART39-LIVE-SOURCE-READINESS.md
+./docs/ABBAD-INTEL-PART39-MASTER-COMPLIANCE-MATRIX-v2.7.md
+./docs/ABBAD-INTEL-PART39-OPERATOR-ACTIONS.md
+./docs/ABBAD-INTEL-PART39-RUNTIME-IMAGE-DRIFT.md
+./docs/ABBAD-INTEL-PART39-SATELLITE-INTEGRATION-VALIDATION.md
+./docs/ABBAD-INTEL-PART39-SEARCH-MAP-AI-VALIDATION.md
+./docs/ABBAD-INTEL-PART39-TEST-REPORT.md
+./docs/ABBAD-INTEL-PART40-AI-READINESS.md
+./docs/ABBAD-INTEL-PART40-BACKEND-IMAGE-ALIGNMENT.md
+./docs/ABBAD-INTEL-PART40-CAMERA-SATELLITE-READINESS.md
+./docs/ABBAD-INTEL-PART40-CANDIDATE-BUILD-REPORT.md
+./docs/ABBAD-INTEL-PART40-DATABASE-MIGRATION-PLAN.md
+./docs/ABBAD-INTEL-PART40-DEPLOYMENT-PLAN.md
+./docs/ABBAD-INTEL-PART40-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART40-FRONTEND-IMAGE-ALIGNMENT.md
+./docs/ABBAD-INTEL-PART40-INITIAL-AUDIT.md
+./docs/ABBAD-INTEL-PART40-JSON-OPERATIONS-READINESS.md
+./docs/ABBAD-INTEL-PART40-LIVE-PROVIDER-READINESS.md
+./docs/ABBAD-INTEL-PART40-MASTER-COMPLIANCE-MATRIX-v2.8.md
+./docs/ABBAD-INTEL-PART40-OPERATOR-APPROVALS.md
+./docs/ABBAD-INTEL-PART40-SCHEDULER-SECURITY-REPORT.md
+./docs/ABBAD-INTEL-PART40-TEST-DATABASE-ISOLATION-REPORT.md
+./docs/ABBAD-INTEL-PART40-TEST-REPORT.md
+./docs/ABBAD-INTEL-PART41-API-INTEGRATION.md
+./docs/ABBAD-INTEL-PART41-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART41-I18N-RTL.md
+./docs/ABBAD-INTEL-PART41-INITIAL-REVIEW.md
+./docs/ABBAD-INTEL-PART41-JSON-API-CONTRACT.md
+./docs/ABBAD-INTEL-PART41-KNOWN-LIMITATIONS.md
+./docs/ABBAD-INTEL-PART41-MAPPING-EDITOR.md
+./docs/ABBAD-INTEL-PART41-MASTER-COMPLIANCE-MATRIX-v2.9.md
+./docs/ABBAD-INTEL-PART41-OPERATOR-APPROVAL-REGISTER.md
+./docs/ABBAD-INTEL-PART41-REGRESSION.md
+./docs/ABBAD-INTEL-PART41-SECURITY-RBAC.md
+./docs/ABBAD-INTEL-PART42-AUTH-CONFIG-EXPOSURE-AUDIT.md
+./docs/ABBAD-INTEL-PART42-ENDPOINT-AUTHORIZATION-MATRIX.md
+./docs/ABBAD-INTEL-PART42-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART42-FRONTEND-SECURITY-REPORT.md
+./docs/ABBAD-INTEL-PART42-INITIAL-SECURITY-REVIEW.md
+./docs/ABBAD-INTEL-PART42-JSON-INPUT-SECURITY.md
+./docs/ABBAD-INTEL-PART42-MASTER-COMPLIANCE-MATRIX.md
+./docs/ABBAD-INTEL-PART42-OPERATOR-APPROVAL-REGISTER.md
+./docs/ABBAD-INTEL-PART42-RBAC-AUDIT.md
+./docs/ABBAD-INTEL-PART42-RUNTIME-ALIGNMENT-REPORT.md
+./docs/ABBAD-INTEL-PART42-SECRET-REDACTION-REPORT.md
+./docs/ABBAD-INTEL-PART42-SECURITY-TEST-REPORT.md
+./docs/ABBAD-INTEL-PART42-SSRF-SECURITY-REPORT.md
+./docs/ABBAD-INTEL-PART43-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART43-FRONTEND-SECURITY.md
+./docs/ABBAD-INTEL-PART43-INITIAL-REVIEW.md
+./docs/ABBAD-INTEL-PART43-INPUT-VALIDATION.md
+./docs/ABBAD-INTEL-PART43-MASTER-COMPLIANCE-MATRIX.md
+./docs/ABBAD-INTEL-PART43-OPERATOR-APPROVAL-REGISTER.md
+./docs/ABBAD-INTEL-PART43-PUBLIC-ENDPOINT-SECURITY.md
+./docs/ABBAD-INTEL-PART43-RATE-LIMIT-CSRF-REVIEW.md
+./docs/ABBAD-INTEL-PART43-RBAC-REMEDIATION-PROPOSAL.md
+./docs/ABBAD-INTEL-PART43-RUNTIME-ALIGNMENT.md
+./docs/ABBAD-INTEL-PART43-SAFE-API-RESPONSE-CONTRACT.md
+./docs/ABBAD-INTEL-PART43-SECRET-EXPOSURE-ASSESSMENT.md
+./docs/ABBAD-INTEL-PART43-SECRET-REDACTION-IMPLEMENTATION.md
+./docs/ABBAD-INTEL-PART43-SECURITY-REGRESSION-TESTS.md
+./docs/ABBAD-INTEL-PART43-SSRF-REDIRECT-REVIEW.md
+./docs/ABBAD-INTEL-PART44.1-APPROVAL-DEPENDENCY-GRAPH.md
+./docs/ABBAD-INTEL-PART44.1-APPROVAL-REVIEW.md
+./docs/ABBAD-INTEL-PART44.1-EXECUTION-SEQUENCE.md
+./docs/ABBAD-INTEL-PART44.1-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART44.1-SECURITY-PRIORITY-MATRIX.md
+./docs/ABBAD-INTEL-PART44.1-USER-DECISION-SHEET.md
+./docs/ABBAD-INTEL-PART44-CANDIDATE-BUILD-REPORT.md
+./docs/ABBAD-INTEL-PART44-CANDIDATE-RUNTIME-SECURITY-TESTS.md
+./docs/ABBAD-INTEL-PART44-CREDENTIAL-ROTATION-PLAN.md
+./docs/ABBAD-INTEL-PART44-DEPLOYMENT-READINESS.md
+./docs/ABBAD-INTEL-PART44-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART44-INITIAL-REVIEW.md
+./docs/ABBAD-INTEL-PART44-MASTER-COMPLIANCE-MATRIX.md
+./docs/ABBAD-INTEL-PART44-OA-01-TO-OA-10-RECONCILIATION.md
+./docs/ABBAD-INTEL-PART44-OPERATOR-DECISION-PACKAGE.md
+./docs/ABBAD-INTEL-PART44-PUBLIC-ENDPOINT-DECISIONS.md
+./docs/ABBAD-INTEL-PART44-RBAC-APPROVAL-READINESS.md
+./docs/ABBAD-INTEL-PART44-RUNTIME-DRIFT-REPORT.md
+./docs/ABBAD-INTEL-PART44-SECRET-EXPOSURE-REASSESSMENT.md
+./docs/ABBAD-INTEL-PART44-SECURITY-TEST-COVERAGE.md
+./docs/ABBAD-INTEL-PART44-SOURCE-SECURITY-VERIFICATION.md
+./docs/ABBAD-INTEL-PART45-CRITICAL-BUGS-REGISTER.md
+./docs/ABBAD-INTEL-PART45-FAST-STARTUP-PLAN.md
+./docs/ABBAD-INTEL-PART45-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART45-FUNCTIONALITY-VERIFICATION.md
+./docs/ABBAD-INTEL-PART45-MASTER-COMPLIANCE-MATRIX.md
+./docs/ABBAD-INTEL-PART45-OPERATOR-ACTION-PLAN.md
+./docs/ABBAD-INTEL-PART45-RUNTIME-HEALTH-REPORT.md
+./docs/ABBAD-INTEL-PART45-RUNTIME-IMAGE-DRIFT.md
+./docs/ABBAD-INTEL-PART45-SOURCE-FIXES-REPORT.md
+./docs/ABBAD-INTEL-PART45-TEST-RESULTS.md
+./docs/ABBAD-INTEL-PART46-14-BLOCKER-REVIEW.md
+./docs/ABBAD-INTEL-PART46-APPROVAL-CONSOLIDATION.md
+./docs/ABBAD-INTEL-PART46-EXACT-COMMAND-PLAN.md
+./docs/ABBAD-INTEL-PART46-EXECUTION-DEPENDENCY-GRAPH.md
+./docs/ABBAD-INTEL-PART46-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART46-MINIMUM-LAUNCH-SCOPE.md
+./docs/ABBAD-INTEL-PART46-OPERATOR-DECISION-SHEET.md
+./docs/ABBAD-INTEL-PART47-APPROVAL-RECONCILIATION.md
+./docs/ABBAD-INTEL-PART47-BATCH-A-LOCAL-LAUNCH.md
+./docs/ABBAD-INTEL-PART47-BATCH-B-IMAGE-ALIGNMENT.md
+./docs/ABBAD-INTEL-PART47-BATCH-C-SERVICE-CONNECTIVITY.md
+./docs/ABBAD-INTEL-PART47-BATCH-D-SECURITY-VERIFICATION.md
+./docs/ABBAD-INTEL-PART47-BATCH-E-CORE-FUNCTIONALITY.md
+./docs/ABBAD-INTEL-PART47-BATCH-F-HTTPS-READINESS.md
+./docs/ABBAD-INTEL-PART47-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART47-MINIMUM-APPROVALS.md
+./docs/ABBAD-INTEL-PART47-OPERATOR-EXECUTION-SHEET.md
+./docs/ABBAD-INTEL-PART47-RUNTIME-BLOCKER-RECHECK.md
+./docs/ABBAD-INTEL-PART48-OA06-BACKEND-IMAGE-REPORT.md
+./docs/ABBAD-INTEL-PART48-OA06-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART48-OA06-FRONTEND-IMAGE-REPORT.md
+./docs/ABBAD-INTEL-PART48-OA06-PREBUILD-AUDIT.md
+./docs/ABBAD-INTEL-PART48-OA06-SAFETY-VERIFICATION.md
+./docs/ABBAD-INTEL-PART48-OA06-VALIDATION-RESULTS.md
+./docs/ABBAD-INTEL-PART49-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART49-FRONTEND-BUILD-REPORT.md
+./docs/ABBAD-INTEL-PART49-IMAGE-VALIDATION.md
+./docs/ABBAD-INTEL-PART49-OA07-EXECUTION-PLAN.md
+./docs/ABBAD-INTEL-PART49-SAFETY-VERIFICATION.md
+./docs/ABBAD-INTEL-PART50-PREACTIVATION-AUDIT.md
+./docs/ABBAD-INTEL-PART51-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART51-HEALTH-READY-SECURITY-REVIEW.md
+./docs/ABBAD-INTEL-PART51-RECOMMENDED-FIXES.md
+./docs/ABBAD-INTEL-PART51-REGRESSION-VERIFICATION.md
+./docs/ABBAD-INTEL-PART51-SSR-ROOT-CAUSE.md
+./docs/ABBAD-INTEL-PART52-PATCH-PLAN.md
+./docs/ABBAD-INTEL-PART53-DEPLOYMENT-REPORT.md
+./docs/ABBAD-INTEL-PART53-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART53-FIX-A-IMPLEMENTATION.md
+./docs/ABBAD-INTEL-PART53-FIX-B-IMPLEMENTATION.md
+./docs/ABBAD-INTEL-PART53-OA07-TOPOLOGY-VERIFICATION.md
+./docs/ABBAD-INTEL-PART53-REGRESSION-TEST-RESULTS.md
+./docs/ABBAD-INTEL-PART54.1-OPTION-A-SAFETY-VERIFICATION.md
+./docs/ABBAD-INTEL-PART54-REDIS-AUTH-DIAGNOSIS.md
+./docs/ABBAD-INTEL-PART55-BACKEND-REDEPLOYMENT.md
+./docs/ABBAD-INTEL-PART55-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART55-REDIS-FIX-IMPLEMENTATION.md
+./docs/ABBAD-INTEL-PART55-REDIS-FUNCTIONAL-TESTS.md
+./docs/ABBAD-INTEL-PART55-REGRESSION-TESTS.md
+./docs/ABBAD-INTEL-PART56-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART56-FRONTEND-UX-AUDIT.md
+./docs/ABBAD-INTEL-PART56-FUNCTIONAL-MATRIX.md
+./docs/ABBAD-INTEL-PART56-INTEGRATIONS-AUDIT.md
+./docs/ABBAD-INTEL-PART56-NEWS-INGESTION-AUDIT.md
+./docs/ABBAD-INTEL-PART56-PRIORITIZED-REPAIR-PLAN.md
+./docs/ABBAD-INTEL-PART56-REMAINING-BLOCKERS.md
+./docs/ABBAD-INTEL-PART56-RUNTIME-BASELINE.md
+./docs/ABBAD-INTEL-PART56-SECURITY-REGRESSION.md
+./docs/ABBAD-INTEL-PART57-DEPENDENCY-GRAPH.md
+./docs/ABBAD-INTEL-PART57-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART57-IMPLEMENTATION-ROADMAP.md
+./docs/ABBAD-INTEL-PART57-INTEGRATION-READINESS.md
+./docs/ABBAD-INTEL-PART57-MAP-EVENTS-ROOT-CAUSE.md
+./docs/ABBAD-INTEL-PART57-NEWS-PIPELINE-REVIEW.md
+./docs/ABBAD-INTEL-PART58-BACKEND-TESTS.md
+./docs/ABBAD-INTEL-PART58-DEPLOYMENT.md
+./docs/ABBAD-INTEL-PART58-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART58-FRONTEND-INTEGRATION.md
+./docs/ABBAD-INTEL-PART58-IMAGE-BUILD.md
+./docs/ABBAD-INTEL-PART58-MAP-FIX-IMPLEMENTATION.md
+./docs/ABBAD-INTEL-PART58-REGRESSION-TESTS.md
+./docs/ABBAD-INTEL-PART59-END-TO-END-PIPELINE.md
+./docs/ABBAD-INTEL-PART59-FAILED-JOBS-ROOT-CAUSE.md
+./docs/ABBAD-INTEL-PART59-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART59-GDELT-NEWSAPI-AUDIT.md
+./docs/ABBAD-INTEL-PART59-NEWS-SOURCE-INVENTORY.md
+./docs/ABBAD-INTEL-PART59-PRIORITIZED-REPAIR-PLAN.md
+./docs/ABBAD-INTEL-PART59-RSS-PIPELINE-AUDIT.md
+./docs/ABBAD-INTEL-PART60-DATABASE-VERIFICATION.md
+./docs/ABBAD-INTEL-PART60-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART60-REGRESSION-TESTS.md
+./docs/ABBAD-INTEL-PART60-SCHEDULER-VERIFICATION.md
+./docs/ABBAD-INTEL-PART60-SOURCE-DISABLE-IMPLEMENTATION.md
+./docs/ABBAD-INTEL-PART61-AI-AND-ADVANCED-API-AUDIT.md
+./docs/ABBAD-INTEL-PART61-COMPLETE-API-INVENTORY.md
+./docs/ABBAD-INTEL-PART61-CREDENTIALS-AND-CONFIGURATION-MATRIX.md
+./docs/ABBAD-INTEL-PART61-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART61-MAPS-SATELLITE-CAMERA-AUDIT.md
+./docs/ABBAD-INTEL-PART61-NEWS-AND-SOCIAL-API-AUDIT.md
+./docs/ABBAD-INTEL-PART61-PRIORITIZED-INTEGRATION-ROADMAP.md
+./docs/ABBAD-INTEL-PART61-PROVIDER-COMPARISON.md
+./docs/ABBAD-INTEL-PART61-WEATHER-MARITIME-AVIATION-PUBLIC-SAFETY-AUDIT.md
+./docs/ABBAD-INTEL-PART62-ACTIVATION-SEQUENCE.md
+./docs/ABBAD-INTEL-PART62-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART62-OPERATOR-CREDENTIAL-CHECKLIST.md
+./docs/ABBAD-INTEL-PART62-P0-CONFIGURATION-VALIDATION.md
+./docs/ABBAD-INTEL-PART62-PROVIDER-READINESS.md
+./docs/ABBAD-INTEL-PART62-SECURITY-AND-ROLLBACK-PLAN.md
+./docs/ABBAD-INTEL-PART63-CONFIGURATION-CHANGE.md
+./docs/ABBAD-INTEL-PART63-FINAL-REPORT.md
+./docs/ABBAD-INTEL-PART63-PRECHANGE-VERIFICATION.md
+./docs/ABBAD-INTEL-PART63-REGRESSION-TESTS.md
+./docs/ABBAD-INTEL-PART63-RUNTIME-VERIFICATION.md
+./docs/ABBAD-INTEL-PHASE-E-COMPLETION-REPORT.md
+./docs/ABBAD-INTEL-PHASE-F-COMPLETION-REPORT.md
+./docs/ABBAD-INTEL-PHASE-G-COMPLETION-REPORT.md
+./docs/ABBAD-INTEL-PHASE-H-COMPLETION-REPORT.md
+./docs/ABBAD-INTEL-RADICAL-UI-REDESIGN-REPORT.md
+./docs/ABBAD-INTEL-REMAINING-OPERATOR-ACTIONS.md
+./docs/BACKUP.md
+./docs/DEPLOYMENT.md
+./docs/LOCAL-PROD-PART21-REPORT.md
+./docs/part30
+./docs/part30/part30-browser-report.json
+./docs/part30/screenshots
+./docs/SECURITY.md
+./docs/SERVER-DEPLOY.md
+./docs/transformation
+./docs/transformation/ABBAD-INTEL-FULL-TRANSFORMATION-BASELINE.md
+./docs/verification
+./docs/verification/before-dashboard.png
+./docs/verification/before-news.png
+./docs/verification/map-cluster-popup-verified.png
+./docs/verification/map-popup-verified.png
+./docs/verification/military-dashboard-map.png
+./docs/verification/military-map-dark.png
+./docs/verification/news-767-verified.png
+./docs/verification/render-frontend-verified.png
+./docs/verification/v3-chat-verified.png
+./docs/verification/v3-light-theme.png
+./docs/verification/v4-dashboard-merged.png
+./docs/verification/v4-news-infinite.png
+./docs/verification/v5-cameras-page.png
+./docs/verification/v6-dashboard-design.png
+./documentation
+./frontend
+./frontend/Dockerfile
+./frontend/docs
+./frontend/docs/verification
+./frontend/jest.config.js
+./frontend/next.config.js
+./frontend/next-env.d.ts
+./frontend/package.json
+./frontend/package-lock.json
+./frontend/postcss.config.js
+./frontend/public
+./frontend/public/favicon.ico
+./frontend/src
+./frontend/src/app
+./frontend/src/components
+./frontend/src/fonts
+./frontend/src/hooks
+./frontend/src/lib
+./frontend/tailwind.config.ts
+./frontend/tsconfig.json
+./frontend/tsconfig.tsbuildinfo
+./geo_test_tmp.py
+./infrastructure
+./infrastructure/nginx.conf
+./infrastructure/nginx.local.conf
+./infrastructure/nginx.production.conf
+./PROJECT_CONTEXT.md
+./PROJECT_SUMMARY.txt
+./README.md
+./render.yaml
+./scan_project.sh
+./scripts
+./scripts/pg-backup.sh
+./tests
+
+==================== 2. Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª Ø§Ù„Ù†Ø´Ø± ÙˆØ§Ù„Ø¨ÙŠØ¦Ø© (Render & Configs) ====================
+--- render.yaml ---
+# Render Blueprint - ABBAD INTEL (newsintel)
+# Ø§Ù„Ù‡ÙŠÙƒÙ„ ÙˆÙÙ‚ Ù…Ø±Ø¬Ø¹ Blueprint Ø§Ù„Ø­Ø§Ù„ÙŠ: Postgres ÙÙŠ Ù‚Ø³Ù… databases Ø§Ù„Ù…Ù†ÙØµÙ„ØŒ
+# ÙˆØ®Ø·Ø· Ø§Ù„Ø®Ø¯Ù…Ø§Øª Ø¨Ø§Ù„Ù‚ÙŠÙ… Ø§Ù„Ø­Ø§Ù„ÙŠØ© Ø§Ù„ØµØ§Ù„Ø­Ø© (free / 0.5c-512mb / 256mb ...).
+# ØªØ¬Ø±Ø¨Ø© Ù…Ø¬Ø§Ù†ÙŠØ©: ÙƒÙ„ Ø§Ù„Ø®Ø·Ø· free Ø§Ù„Ø¢Ù† (Ø¨Ù„Ø§ Ø¨Ø·Ø§Ù‚Ø© Ø¯ÙØ¹).
+# ØªØ­Ø°ÙŠØ±: Postgres Ø§Ù„Ù…Ø¬Ø§Ù†ÙŠ ÙŠÙØ­Ø°Ù Ù†Ù‡Ø§Ø¦ÙŠØ§Ù‹ Ø¨Ø¹Ø¯ 30 ÙŠÙˆÙ…Ø§Ù‹ØŒ ÙˆØ®Ø¯Ù…Ø§Øª Ø§Ù„ÙˆÙŠØ¨ Ø§Ù„Ù…Ø¬Ø§Ù†ÙŠØ©
+# ØªÙ†Ø§Ù… Ø¹Ù†Ø¯ Ø§Ù„Ø®Ù…ÙˆÙ„. Ù‚Ø¨Ù„ Ø£ÙŠ Ø§Ø³ØªØ®Ø¯Ø§Ù… Ø­Ù‚ÙŠÙ‚ÙŠ: Ø¨Ø¯Ù‘Ù„ Ø§Ù„Ø®Ø·Ø· Ø¥Ù„Ù‰ Ø§Ù„Ù…Ø¯ÙÙˆØ¹Ø© Ø§Ù„ØµØºØ±Ù‰
+# (web: 0.5c-512mbØŒ redis: 256mbØŒ postgres: 0.1c-256mb) ÙˆØ®Ø° Ù†Ø³Ø®Ø© Ø§Ø­ØªÙŠØ§Ø·ÙŠØ©
+# (scripts/pg-backup.sh) Ù‚Ø¨Ù„ Ø§Ù†ØªÙ‡Ø§Ø¡ Ø§Ù„Ù…Ù‡Ù„Ø©.
+
+services:
+  # ---------------------------------------------------------------- Redis (Key Value, managed)
+  - type: keyvalue
+    name: newsintel-redis
+    region: oregon
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    # persistenceMode omitted: free tier Key Value has no persistence
+    # (journal-snapshot failed the Blueprint sync). Paid plans: restore
+    # persistenceMode: journal-snapshot.
+    ipAllowList: []
+
+  # ---------------------------------------------------------------- Backend (Docker)
+  - type: web
+    name: newsintel-backend
+    runtime: docker
+    region: oregon
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health
+    # NOTE: no preDeployCommand â€” free tier rejects it ("pre-deploy command
+    # is not supported for free tier services"). backend/Dockerfile CMD runs
+    # `alembic upgrade head` before uvicorn, which covers migrations on
+    # every deploy (idempotent). Re-add preDeployCommand on paid plans if
+    # you prefer migrations outside the app container.
+    # ÙŠÙÙ†Ø´Ø¦ Ø§Ù„Ù…Ø´Ø±Ù Ø§Ù„Ø£ÙˆÙ„ Ù…Ø±Ø© ÙˆØ§Ø­Ø¯Ø© Ø¹Ù†Ø¯ Ø£ÙˆÙ„ Ù†Ø´Ø± Ù†Ø§Ø¬Ø­ (idempotent).
+    initialDeployHook: python bootstrap_admin.py
+    envVars:
+      # General
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      # Security (generate secret on first deploy)
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: REFRESH_TOKEN_EXPIRE_MINUTES
+        value: "10080"
+      - key: HSTS_ENABLED
+        value: "true"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      # PostgreSQL (from managed DB)
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: newsintel-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: newsintel-db
+          property: port
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: newsintel-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: newsintel-db
+          property: password
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: newsintel-db
+          property: database
+      # Redis (from managed Key Value)
+      - key: REDIS_HOST
+        fromService:
+          name: newsintel-redis
+          type: keyvalue
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          name: newsintel-redis
+          type: keyvalue
+          property: port
+      # Redis password: Render Key Value internal connections are passwordless
+      # by default. Set via Dashboard if internal auth is enabled.
+      - key: REDIS_PASSWORD
+        value: ""
+      # Public frontend origin (CORS / redirects).
+      # Ø§Ù„Ù‚ÙŠÙ…Ø© Ø§Ù„Ø¹Ø§Ù…Ø© onrender.comØŒ Ù„ÙŠØ³Øª hostport Ø§Ù„Ø¯Ø§Ø®Ù„ÙŠ.
+      # Ø¹Ù†Ø¯ ØªØºÙŠÙŠØ± Ø§Ø³Ù… Ø§Ù„Ø®Ø¯Ù…Ø© Ø£Ùˆ Ø¥Ø¶Ø§ÙØ© Ù†Ø·Ø§Ù‚ Ù…Ø®ØµØµ Ø­Ø¯Ù‘Ø« Ø§Ù„Ù‚ÙŠÙ…ØªÙŠÙ† Ù…Ø¹Ø§Ù‹.
+      - key: FRONTEND_URL
+        value: https://newsintel-frontend-dc8y.onrender.com
+      - key: BACKEND_CORS_ORIGINS
+        value: '["https://newsintel-frontend-dc8y.onrender.com"]'
+      # Bootstrap admin (ØªÙØ·Ù„Ø¨ Ø¹Ù†Ø¯ Ø£ÙˆÙ„ Ø¥Ù†Ø´Ø§Ø¡ BlueprintØŒ Ù„Ø§ ØªÙØ­ÙØ¸ Ù‡Ù†Ø§)
+      - key: INITIAL_ADMIN_USERNAME
+        sync: false
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
+      # Rate limiting
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_LOGIN_PER_MINUTE
+        value: "10"
+      - key: RATE_LIMIT_REGISTER_PER_HOUR
+        value: "20"
+      - key: RATE_LIMIT_EXPENSIVE_PER_MINUTE
+        value: "30"
+      - key: RATE_LIMIT_DEFAULT_PER_MINUTE
+        value: "600"
+      # Scheduler: enabled so the platform collects live news on Render
+      # (seed_sources.py inserts Al Jazeera RSS + GDELT at startup;
+      # first collection runs immediately after boot).
+      - key: ENABLE_SCHEDULER
+        value: "true"
+      - key: COLLECT_INTERVAL_SECONDS
+        value: "120"
+      # External provider keys (leave empty / sync: false for secrets)
+      - key: NEWSAPI_KEY
+        sync: false
+      - key: X_BEARER_TOKEN
+        sync: false
+      - key: REDDIT_CLIENT_ID
+        sync: false
+      - key: REDDIT_CLIENT_SECRET
+        sync: false
+      - key: REDDIT_USER_AGENT
+        value: newsintel-pro/0.1.0
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: META_ACCESS_TOKEN
+        sync: false
+      - key: TIKTOK_ACCESS_TOKEN
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: OLLAMA_ENABLED
+        value: "false"
+      - key: OLLAMA_BASE_URL
+        value: http://localhost:11434
+      - key: OLLAMA_MODEL
+        value: qwen2.5:7b
+      - key: AI_PROVIDER
+        value: auto
+      - key: AI_TIMEOUT_SECONDS
+        value: "120"
+      - key: AI_MAX_TOKENS
+        value: "2000"
+      - key: AI_JOB_BATCH_SIZE
+        value: "5"
+      - key: AI_WORKER_CONCURRENCY
+        value: "1"
+      - key: AI_MAX_ATTEMPTS
+        value: "3"
+      # Hardening
+      - key: MAX_REQUEST_BODY_BYTES
+        value: "1048576"
+      - key: MAX_FEED_RESPONSE_BYTES
+        value: "5242880"
+      - key: ALLOW_PRIVATE_FEED_URLS
+        value: "false"
+
+  # ---------------------------------------------------------------- Frontend (Docker)
+  - type: web
+    name: newsintel-frontend
+    runtime: docker
+    region: oregon
+    plan: free
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    healthCheckPath: /
+    envVars:
+      # Browser-facing API base (build-time NEXT_PUBLIC_*).
+      # Empty -> same-origin "/api/v1". Next.js rewrites proxy /api/* to the
+      # backend server-side (see NEXT_PUBLIC_API_URL_INTERNAL), so the browser
+      # never cross-origins to the backend and no CORS header is needed.
+      - key: NEXT_PUBLIC_API_URL
+        value: "https://newsintel-backend-dc8y.onrender.com"
+      # Server-side fallback for Next.js rewrites /api/* -> backend.
+      - key: NEXT_PUBLIC_API_URL_INTERNAL
+        value: https://newsintel-backend-dc8y.onrender.com
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      # Feature flags
+      - key: ENABLE_SCHEDULER
+        value: "false"
+
+# ---------------------------------------------------------------- PostgreSQL (managed)
+databases:
+  - name: newsintel-db
+    region: oregon
+    # ØªØ¬Ø±Ø¨Ø© Ù…Ø¬Ø§Ù†ÙŠØ© (ØªÙØ­Ø°Ù Ø¨Ø¹Ø¯ 30 ÙŠÙˆÙ…Ø§Ù‹). Ù„Ù„Ø¥Ù†ØªØ§Ø¬: 0.1c-256mb Ù…Ø¯ÙÙˆØ¹Ø© Ø¯Ø§Ø¦Ù…Ø©.
+    plan: free
+    postgresMajorVersion: "16"
+    databaseName: newsintel
+    user: newsintel
+    ipAllowList: []
+--- frontend/next.config.js ---
+/** @type {import('next').NextConfig} */
+// Browser-facing API base (NEXT_PUBLIC_API_URL): empty means same-origin
+// relative "/api/v1" â€” browser never sees localhost:8000 or backend:8000.
+// Rewrite destination (NEXT_PUBLIC_API_URL_INTERNAL): server-side only,
+// used by the Next.js proxy to resolve Docker service DNS.
+function normalizeApiUrl(raw, fallback) {
+  const value = (raw || fallback || "")
+    .trim()
+    .replace(/\/api\/v1\/?$/, "")
+    .replace(/\/$/, "");
+  if (!value) return value;
+  return /^https?:\/\//i.test(value) ? value : `http://${value}`;
+}
+const apiBase = normalizeApiUrl(process.env.NEXT_PUBLIC_API_URL, "");
+const apiInternalUrl = normalizeApiUrl(
+  process.env.NEXT_PUBLIC_API_URL_INTERNAL,
+  "http://backend:8000"
+);
+
+const nextConfig = {
+  reactStrictMode: true,
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${apiInternalUrl}/api/:path*`,
+      },
+      {
+        source: "/ws/:path*",
+        destination: `${apiInternalUrl}/ws/:path*`,
+      },
+    ];
+  },
+};
+
+module.exports = nextConfig;
+--- frontend/package.json (Dependencies) ---
+{
+  "name": "newsintel-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "jest"
+  },
+  "packageManager": "npm",
+  "dependencies": {
+    "@tanstack/react-query": "^5.18.0",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.0",
+    "framer-motion": "^10.16.14",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.404.0",
+    "maplibre-gl": "^4.7.1",
+    "next": "^14.2.5",
+    "next-themes": "^0.4.6",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-leaflet": "^4.2.1",
+    "recharts": "^2.8.0",
+    "tailwind-merge": "^2.0.1",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.3.3"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.11",
+    "@types/node": "^20.11.0",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "autoprefixer": "^10.4.16",
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0",
+    "postcss": "^8.4.32",
+    "ts-jest": "^29.4.15"
+  }
+}
+
+==================== 3. ÙØ­Øµ Ø§Ù„Ø¨Ø§Ùƒ Ø¥Ù†Ø¯ (FastAPI / Auth / News) ====================
+--- backend/app/main.py ---
+import logging
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Set
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.core.logging import configure_logging, get_logger
+
+configure_logging()
+
+logger = get_logger("newsintel")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    from app.core.config import validate_runtime_settings
+    for problem in validate_runtime_settings():
+        logger.warning("insecure setting: %s", problem)
+    if settings.enable_scheduler:
+        from app.services.scheduler import start_scheduler, stop_scheduler
+        start_scheduler()
+        try:
+            yield
+        finally:
+            await stop_scheduler()
+    else:
+        yield
+
+
+app = FastAPI(title=settings.project_name, version=settings.version, lifespan=lifespan)
+
+
+class SecurityMiddleware:
+    """ASGI middleware (HTTP only): response hardening headers + body-size cap.
+
+    WebSocket scopes pass through untouched. Authentication is Bearer-header
+    based (no cookies), so no CSRF token machinery is required.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        length = headers.get(b"content-length")
+        if length is not None:
+            try:
+                if int(length) > settings.max_request_body_bytes:
+                    body = b'{"detail":"Request body too large"}'
+                    await send({"type": "http.response.start", "status": 413,
+                                "headers": [(b"content-type", b"application/json"),
+                                            (b"content-length", str(len(body)).encode())]})
+                    await send({"type": "http.response.body", "body": body})
+                    return
+            except ValueError:
+                pass
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                hdrs = [(k.lower(), v) for k, v in message.get("headers", [])]
+                present = {k for k, _ in hdrs}
+                extra = [
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"referrer-policy", b"no-referrer"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"),
+                ]
+                if settings.hsts_enabled:
+                    extra.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
+                hdrs.extend((k, v) for k, v in extra if k not in present)
+                message = {**message, "headers": hdrs}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+class AuthGateMiddleware:
+    """Part 22 login-first gate (ASGI, HTTP only).
+
+    Every /api/v1 route except health + auth-entry (login/register/
+    refresh/password-reset) requires a valid access token belonging to an
+    APPROVED, ACTIVE account â€” checked against the DB on each request so
+    pending/rejected/suspended accounts lose access immediately, even
+    with an unexpired token. Accounts flagged must_change_password may
+    only reach the account-self-service endpoints until they rotate
+    their password. WebSocket scopes pass through (the WS handler does
+    its own optional-token validation for private channels).
+    """
+
+    _EXEMPT_EXACT = {"/api/v1/health", "/api/v1/health/ready", "/health"}
+    _EXEMPT_PREFIXES = (
+        "/api/v1/auth/login",
+        "/api/v1/auth/register",
+        "/api/v1/auth/refresh",
+        "/api/v1/auth/password-reset",
+    )
+    _MUST_CHANGE_ALLOWED = (
+        "/auth/me",
+        "/auth/logout",
+        "/auth/change-password",
+        "/auth/refresh",
+        "/auth/password-reset/confirm",
+    )
+
+    def __init__(self, app):
+        self.app = app
+
+    @classmethod
+    def _is_exempt(cls, path: str) -> bool:
+        if path in cls._EXEMPT_EXACT:
+            return True
+        return any(path == p or path.startswith(p + "/")
+                   for p in cls._EXEMPT_PREFIXES)
+
+    @staticmethod
+    async def _reject(send, status_code: int, payload: dict):
+        import json as _json
+        body = _json.dumps(payload).encode()
+        await send({"type": "http.response.start", "status": status_code,
+                    "headers": [(b"content-type", b"application/json"),
+                                (b"content-length", str(len(body)).encode()),
+                                (b"www-authenticate", b"Bearer")]})
+        await send({"type": "http.response.body", "body": body})
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        prefix = settings.api_v1_str.rstrip("/")
+        if scope.get("method") == "OPTIONS" or not (
+                path == prefix or path.startswith(prefix + "/")):
+            await self.app(scope, receive, send)
+            return
+        if self._is_exempt(path):
+            await self.app(scope, receive, send)
+            return
+
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        auth = headers.get(b"authorization", b"").decode("latin-1")
+        token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not token:
+            await self._reject(send, 401, {"detail": "Not authenticated"})
+            return
+        from app.core.security import decode_token
+        payload = decode_token(token)
+        if payload is None or payload.get("type") != "access":
+            await self._reject(send, 401, {"detail": "Could not validate credentials"})
+            return
+        try:
+            user_id = int(payload.get("sub"))
+        except (TypeError, ValueError):
+            await self._reject(send, 401, {"detail": "Could not validate credentials"})
+            return
+        try:
+            from sqlalchemy import select
+
+            from app.core.database import AsyncSessionLocal
+            from app.db.models import User
+            async with AsyncSessionLocal() as session:
+                user = (await session.execute(select(User).where(
+                    User.id == user_id))).scalar_one_or_none()
+        except Exception:
+            logger.exception("auth gate user lookup failed")
+            await self._reject(send, 503, {"detail": "Authentication unavailable"})
+            return
+        if user is None:
+            await self._reject(send, 401, {"detail": "Could not validate credentials"})
+            return
+        account_status = getattr(user, "account_status", None) or (
+            "active" if user.is_active else "suspended")
+        if account_status != "active" or not user.is_active:
+            detail = {
+                "pending": "Account pending admin approval",
+                "rejected": "Account registration rejected",
+                "suspended": "Account suspended",
+            }.get(account_status, "Account not active")
+            await self._reject(send, 403, {"detail": detail})
+            return
+        if getattr(user, "must_change_password", False):
+            suffix = path[len(prefix):] if path.startswith(prefix) else path
+            if not any(suffix == s or suffix.startswith(s + "/")
+                       for s in self._MUST_CHANGE_ALLOWED):
+                await self._reject(send, 403, {
+                    "detail": "Password change required",
+                    "code": "password_change_required",
+                })
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(SecurityMiddleware)
+
+from app.core.rate_limit import RateLimitMiddleware  # noqa: E402
+
+app.add_middleware(RateLimitMiddleware)
+
+# Part 22 gate sits between CORS (outermost, added below) and rate limiting:
+# preflight is answered by CORS before the gate ever runs.
+app.add_middleware(AuthGateMiddleware)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request, exc: Exception):
+    # Log server-side; never leak internals/stack traces to clients.
+    logger.exception("unhandled error: %s", type(exc).__name__)
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+
+# CORS: explicit origins only (from settings); never wildcard with credentials.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.backend_cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
+)
+
+# API routers
+from app.api.v1 import health as health_router
+from app.api.v1 import json_sources as json_sources_router
+from app.api.v1 import auth as auth_router
+from app.api.v1 import meta as meta_router
+from app.api.v1 import news as news_router
+from app.api.v1 import sources as sources_router
+from app.api.v1 import stats as stats_router
+from app.api.v1 import media as media_router
+from app.api.v1 import monitoring as monitoring_router
+from app.api.v1 import cameras as cameras_router
+from app.api.v1 import social as social_router
+from app.api.v1 import entities as entities_router
+from app.api.v1 import events as events_router
+from app.api.v1 import ai as ai_router
+from app.api.v1 import map as map_router
+from app.api.v1 import alerts as alerts_router
+from app.api.v1 import reports as reports_router
+from app.api.v1 import satellites as satellites_router
+from app.api.v1 import correlation as correlation_router
+from app.core.ws import news_hub
+
+app.include_router(health_router.router, prefix=settings.api_v1_str)
+app.include_router(auth_router.router, prefix=settings.api_v1_str)
+app.include_router(news_router.router, prefix=settings.api_v1_str)
+app.include_router(sources_router.router, prefix=settings.api_v1_str)
+app.include_router(json_sources_router.router, prefix=settings.api_v1_str)
+app.include_router(cameras_router.router, prefix=settings.api_v1_str)
+app.include_router(satellites_router.router, prefix=settings.api_v1_str)
+app.include_router(stats_router.router, prefix=settings.api_v1_str)
+app.include_router(social_router.router, prefix=settings.api_v1_str)
+app.include_router(media_router.router, prefix=settings.api_v1_str)
+app.include_router(monitoring_router.router, prefix=settings.api_v1_str)
+app.include_router(meta_router.router, prefix=settings.api_v1_str)
+app.include_router(entities_router.router, prefix=settings.api_v1_str)
+app.include_router(events_router.router, prefix=settings.api_v1_str)
+app.include_router(ai_router.router, prefix=settings.api_v1_str)
+app.include_router(map_router.router, prefix=settings.api_v1_str)
+app.include_router(alerts_router.router, prefix=settings.api_v1_str)
+app.include_router(alerts_router.notif_router, prefix=settings.api_v1_str)
+app.include_router(reports_router.router, prefix=settings.api_v1_str)
+app.include_router(correlation_router.router, prefix=settings.api_v1_str)
+
+
+# --- WebSocket: live activity feed (optional ?token= for user-specific events) ---
+@app.websocket("/ws/news")
+async def websocket_news(websocket: WebSocket):
+    await websocket.accept()
+    user_id = None
+    token = websocket.query_params.get("token")
+    if token:
+        from app.core.security import decode_token
+        payload = decode_token(token) or {}
+        # Only access tokens may subscribe to private channels; the user
+        # must still exist and be active (identity from verified token).
+        if payload.get("type") == "access":
+            sub = payload.get("sub")
+            try:
+                candidate = int(sub) if sub is not None else None
+            except (TypeError, ValueError):
+                candidate = None
+            if candidate is not None:
+                from sqlalchemy import select
+
+                from app.core.database import AsyncSessionLocal
+                from app.db.models import User
+                async with AsyncSessionLocal() as session:
+                    db_user = (await session.execute(select(User).where(
+                        User.id == candidate))).scalar_one_or_none()
+                if db_user is not None and db_user.is_active:
+                    user_id = candidate
+    if not await news_hub.register(websocket, user_id=user_id):
+        await websocket.close(code=1013)  # try again later (per-user cap)
+        return
+    logger.info("websocket connected user_id=%s", user_id)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        logger.info("websocket disconnected")
+    finally:
+        await news_hub.unregister(websocket)
+
+
+@app.get("/")
+async def root():
+    return {"message": f"{settings.project_name} API", "version": settings.version}
+--- backend/app/core/config.py ---
+from typing import List
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Project
+    project_name: str = "ABBAD INTEL"
+    version: str = "0.1.0"
+    description: str = "Global News & Social Media Intelligence Platform"
+    environment: str = "development"
+    debug: bool = True
+
+    # API
+    api_v1_str: str = "/api/v1"
+    backend_cors_origins: List[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    # Security
+    secret_key: str = "dev-secret-change-me-in-production"
+    algorithm: str = "HS256"
+    access_token_expire_minutes: int = 30
+    refresh_token_expire_minutes: int = 10080
+
+    # PostgreSQL
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_user: str = "postgres"
+    postgres_password: str = "postgres"
+    postgres_db: str = "newsintel"
+
+    # Redis
+    redis_host: str = "localhost"
+    redis_port: int = 6379
+    redis_password: str = ""
+
+    # Frontend
+    frontend_url: str = "http://localhost:3000"
+
+    # Logging
+    log_level: str = "INFO"
+
+    # Source connectors (external API credentials - required for live collection)
+    newsapi_key: str = ""
+    gdelt_base_url: str = "https://api.gdeltproject.org/api/v2/doc/doc"
+    x_bearer_token: str = ""
+    reddit_client_id: str = ""
+    reddit_client_secret: str = ""
+    reddit_user_agent: str = "newsintel-pro/0.1.0"
+    youtube_api_key: str = ""
+    telegram_bot_token: str = ""
+    meta_access_token: str = ""
+    tiktok_access_token: str = ""
+    openai_api_key: str = ""
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_model: str = "gpt-4o-mini"
+    ollama_enabled: bool = False
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3"
+    # AI provider selection: "auto" | "openai" | "ollama"
+    ai_provider: str = "auto"
+    ai_timeout_seconds: float = 60.0
+    ai_max_tokens: int = 2000
+    ai_job_batch_size: int = 5
+    ai_worker_concurrency: int = 1
+    ai_max_attempts: int = 3
+
+    # Collection scheduler
+    enable_scheduler: bool = False
+    collect_interval_seconds: int = 900
+
+    # --- Phase 7 hardening ---
+    # Reject bodies larger than this (bytes) before routing.
+    max_request_body_bytes: int = 1_048_576
+    # Emit Strict-Transport-Security (enable only behind HTTPS).
+    hsts_enabled: bool = False
+    # Only trust X-Forwarded-For when a trusted proxy sets it.
+    trust_proxy_headers: bool = False
+    # RSS/feed URLs pointing at private networks (set true only in trusted deployments).
+    allow_private_feed_urls: bool = False
+    max_feed_response_bytes: int = 5_242_880
+    # Rate limiting (Redis-backed when available, in-memory fallback).
+    rate_limit_enabled: bool = True
+    rate_limit_login_per_minute: int = 10
+    rate_limit_register_per_hour: int = 20
+    rate_limit_expensive_per_minute: int = 30
+    rate_limit_default_per_minute: int = 600
+
+    @property
+    def database_url(self) -> str:
+        return (
+            f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
+
+    @property
+    def sync_database_url(self) -> str:
+        return (
+            f"postgresql+psycopg2://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
+
+    @property
+    def redis_url(self) -> str:
+        return f"redis://:{self.redis_password}@{self.redis_host}:{self.redis_port}/0"
+
+
+# Well-known development defaults that must never reach production.
+_DEV_SECRET = "dev-secret-change-me-in-production"
+_DEV_DB_PASSWORDS = {"", "postgres", "newsintel_dev_password", "newsintel"}
+
+
+def validate_runtime_settings() -> list[str]:
+    """Fail closed in production on insecure defaults; warn in development.
+
+    Returns a list of problem descriptions. In production environments
+    (``environment`` in {"production", "prod"}) any problem raises
+    RuntimeError so the process refuses to start. In development the
+    problems are returned for logging only (no behaviour change).
+    """
+    problems: list[str] = []
+    if settings.secret_key == _DEV_SECRET or len(settings.secret_key or "") < 32:
+        problems.append("SECRET_KEY is a default or shorter than 32 characters")
+    if settings.postgres_password in _DEV_DB_PASSWORDS:
+        problems.append("POSTGRES_PASSWORD is a development default")
+    if "*" in settings.backend_cors_origins:
+        problems.append("CORS origins contain wildcard '*'")
+    is_prod = settings.environment.lower() in ("production", "prod")
+    if is_prod and settings.debug:
+        problems.append("DEBUG must be false in production")
+    if is_prod and problems:
+        raise RuntimeError(
+            "Refusing to start with insecure production settings: "
+            + "; ".join(problems))
+    return problems
+
+
+settings = Settings()
+--- Ø§Ù„Ø¨Ø­Ø« Ø¹Ù† Ù…Ù„ÙØ§Øª Ø§Ù„Ù€ Auth ÙˆØ§Ù„ØªØ­Ù‚Ù‚ Ù…Ù† Ø§Ù„ØªÙˆÙƒÙ† ---
+File: backend/app/api/v1/auth.py
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel
+from sqlalchemy import func, or_, select
+
+from app.api import deps
+from app.api.deps import require_permission
+from app.core.database import AsyncSessionLocal
+from app.core.redis_client import get_redis
+from app.core.security import (
+    verify_password,
+    get_password_hash,
+    create_access_token,
+    create_password_reset_token,
+    create_refresh_token,
+    decode_token,
+)
+from app.db.models import AuditLog, Role, User, UserRoleAssociation
+from app.schemas.auth import (
+    ChangePasswordRequest,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    Token,
+    UserCreate,
+    UserLogin,
+    UserRead,
+)
+from app.services.audit import log_action
+
+
+router = APIRouter(prefix="/auth", tags=["authentication"])
+
+VALID_ROLES = {"ADMIN", "ANALYST", "EDITOR", "VIEWER"}
+VALID_STATUSES = {"pending", "active", "rejected", "suspended"}
+# Pre-computed bcrypt hash used to equalize login timing for unknown users.
+_DUMMY_HASH = get_password_hash("timing-equalization-dummy")
+_LOCK_THRESHOLD = 10            # failed attempts ...
+_LOCK_WINDOW_SECONDS = 900      # ... within 15 minutes -> locked out
+
+
+async def _audit(session, user_id, action, resource_type=None, resource_id=None,
+                 details=None, request: Request | None = None):
+    await log_action(session, user_id=user_id, action=action,
+                     resource_type=resource_type, resource_id=resource_id,
+                     details=details or {},
+                     ip_address=request.client.host if request and request.client else None,
+                     user_agent=request.headers.get("user-agent") if request else None)
+
+
+async def _role_names(session, user_id: int) -> list[str]:
+    rows = (await session.execute(
+        select(Role.name).join(UserRoleAssociation,
+                               UserRoleAssociation.role_id == Role.id)
+        .where(UserRoleAssociation.user_id == user_id))).scalars().all()
+    return [r.upper() for r in rows]
+
+
+def _status_of(user: User) -> str:
+    return getattr(user, "account_status", None) or (
+        "active" if user.is_active else "suspended")
+
+
+def _user_read(user: User, roles: list[str]) -> UserRead:
+    """Build the response explicitly: UserRead.roles would otherwise
+    collide with the ORM `roles` relationship and trigger a lazy load
+    during sync pydantic validation (MissingGreenlet in async code)."""
+    return UserRead(
+        id=user.id, email=user.email, username=user.username,
+        full_name=user.full_name, is_active=user.is_active,
+        is_superuser=user.is_superuser, account_status=_status_of(user),
+        must_change_password=bool(getattr(user, "must_change_password", False)),
+        roles=roles, last_login=user.last_login,
+        avatar_url=user.avatar_url, created_at=user.created_at,
+    )
+
+
+async def _find_user(session, login_id: str) -> User | None:
+    """Find by username (exact) or email (case-insensitive)."""
+    ident = (login_id or "").strip()
+    if not ident:
+        return None
+    return (await session.execute(select(User).where(or_(
+        User.username == ident,
+        func.lower(User.email) == ident.lower(),
+    )))).scalars().first()
+
+
+async def _lockout_key(user_id: int | None, login_id: str) -> str:
+    return f"login_fail:{user_id if user_id else 'id:' + login_id.strip().lower()}"
+
+
+async def _is_locked(key: str) -> bool:
+    try:
+        return int(await (await get_redis()).get(key) or 0) >= _LOCK_THRESHOLD
+    except Exception:
+        return False  # Redis outage must not lock everyone out (or in)
+
+
+async def _record_failure(key: str) -> None:
+    try:
+        client = await get_redis()
+        count = await client.incr(key)
+        if count == 1:
+            await client.expire(key, _LOCK_WINDOW_SECONDS)
+    except Exception:
+        pass
+
+
+async def _clear_failures(key: str) -> None:
+    try:
+        await (await get_redis()).delete(key)
+    except Exception:
+        pass
+
+
+@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+async def register(user_in: UserCreate, request: Request):
+    """Part 22: public registration lands in PENDING APPROVAL with the
+    least-privilege VIEWER role; it cannot log in until an admin approves."""
+    async with AsyncSessionLocal() as session:
+        existing = await session.execute(select(User).where(User.email == user_in.email))
+        if existing.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email already exists",
+            )
+        if user_in.username:
+            dup = await session.execute(select(User).where(User.username == user_in.username))
+            if dup.scalar_one_or_none():
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="An account with this username already exists",
+                )
+        user = User(
+            email=user_in.email,
+            username=user_in.username,
+            full_name=user_in.full_name,
+            hashed_password=get_password_hash(user_in.password),
+            account_status="pending",
+            is_active=False,
+        )
+        session.add(user)
+        await session.flush()
+        role = (await session.execute(select(Role).where(
+            Role.name == "VIEWER"))).scalar_one_or_none()
+        if role is not None:
+            session.add(UserRoleAssociation(user_id=user.id, role_id=role.id,
+                                            is_primary=True))
+        await _audit(session, user.id, "auth.register", "user", user.id,
+                     {"email": user_in.email, "username": user_in.username,
+                      "status": "pending"}, request)
+        await session.commit()
+        await session.refresh(user)
+        return _user_read(user, ["VIEWER"] if role is not None else [])
+
+
+@router.post("/login", response_model=Token)
+async def login(user_in: UserLogin, request: Request):
+    login_id = user_in.login_id
+    async with AsyncSessionLocal() as session:
+        user = await _find_user(session, login_id)
+        key = await _lockout_key(user.id if user else None, login_id)
+        if await _is_locked(key):
+            await _audit(session, user.id if user else None, "auth.login_locked",
+                         "user", user.id if user else None,
+                         {"reason": "too_many_failures"}, request)
+            await session.commit()
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many failed login attempts. Try again later.",
+            )
+        # Always run a bcrypt verify (dummy hash for unknown users) so the
+        # response time does not reveal whether the account exists.
+        ok = verify_password(user_in.password,
+                             user.hashed_password if user else _DUMMY_HASH)
+        if not user or not ok:
+            await _record_failure(key)
+            await _audit(session, user.id if user else None, "auth.login_failed",
+                         "user", user.id if user else None,
+                         {"reason": "invalid_credentials"}, request)
+            await session.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Incorrect username/email or password",
+            )
+        account_status = _status_of(user)
+        if account_status != "active" or not user.is_active:
+            detail = {
+                "pending": "Account pending admin approval",
+                "rejected": "Account registration rejected",
+                "suspended": "Account suspended",
+            }.get(account_status, "Inactive account")
+            await _audit(session, user.id, "auth.login_failed", "user", user.id,
+                         {"reason": f"account_{account_status}"}, request)
+            await session.commit()
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+        await _clear_failures(key)
+        user.last_login = datetime.now(timezone.utc)
+        await _audit(session, user.id, "auth.login_success", "user", user.id, {}, request)
+        await session.commit()
+        user_id = user.id
+        must_change = bool(getattr(user, "must_change_password", False))
+
+    access_token = create_access_token({"sub": str(user_id)})
+    refresh_token = create_refresh_token({"sub": str(user_id)})
+    return Token(access_token=access_token, refresh_token=refresh_token,
+                 must_change_password=must_change, account_status="active")
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+@router.post("/refresh", response_model=Token)
+async def refresh(payload: RefreshRequest, request: Request):
+    decoded = decode_token(payload.refresh_token)
+    if decoded is None or decoded.get("type") != "refresh":
+        async with AsyncSessionLocal() as session:
+            await _audit(session, None, "auth.refresh_failed", "user", None,
+                         {"reason": "invalid_token"}, request)
+            await session.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid refresh token",
+                            headers={"WWW-Authenticate": "Bearer"})
+    try:
+        user_id = int(decoded.get("sub"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid refresh token")
+    async with AsyncSessionLocal() as session:
+        user = (await session.execute(select(User).where(
+            User.id == user_id))).scalar_one_or_none()
+        if user is None or _status_of(user) != "active" or not user.is_active:
+            await _audit(session, user_id, "auth.refresh_failed", "user", user_id,
+                         {"reason": "inactive_or_missing"}, request)
+            await session.commit()
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                                detail="Invalid refresh token")
+        must_change = bool(getattr(user, "must_change_password", False))
+        await _audit(session, user_id, "auth.refresh", "user", user_id, {}, request)
+        await session.commit()
+    return Token(access_token=create_access_token({"sub": str(user_id)}),
+                 refresh_token=create_refresh_token({"sub": str(user_id)}),
+                 must_change_password=must_change, account_status="active")
+
+
+@router.post("/logout")
+async def logout(request: Request,
+                 current_user: User = Depends(deps.get_current_user)):
+    """Stateless JWT: logout is client-side token discard + audit record.
+    Outstanding access tokens expire within their short TTL regardless."""
+    async with AsyncSessionLocal() as session:
+        await _audit(session, current_user.id, "auth.logout", "user",
+                     current_user.id, {}, request)
+        await session.commit()
+    return {"ok": True}
+
+
+@router.post("/change-password")
+async def change_password(payload: ChangePasswordRequest, request: Request,
+                          current_user: User = Depends(deps.get_current_user)):
+    async with AsyncSessionLocal() as session:
+        user = (await session.execute(select(User).where(
+            User.id == current_user.id))).scalar_one_or_none()
+        if user is None or not verify_password(payload.current_password,
+                                               user.hashed_password):
+            await _audit(session, current_user.id, "auth.password_change_failed",
+                         "user", current_user.id, {"reason": "wrong_current"}, request)
+            await session.commit()
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                                detail="Current password is incorrect")
+        user.hashed_password = get_password_hash(payload.new_password)
+        user.must_change_password = False
+        await _audit(session, user.id, "auth.password_changed", "user", user.id, {}, request)
+        await session.commit()
+    return {"ok": True, "must_change_password": False}
+
+
+@router.post("/password-reset/request")
+async def password_reset_request(payload: PasswordResetRequest, request: Request):
+    """Always generic 200 (no enumeration). Delivery is via an
+    admin-issued token (User Management) because no SMTP is configured;
+    the request itself is audit-logged for follow-up."""
+    async with AsyncSessionLocal() as session:
+        user = await _find_user(session, payload.login_id)
+        await _audit(session, user.id if user else None,
+                     "auth.password_reset_requested", "user",
+                     user.id if user else None, {}, request)
+        await session.commit()
+    return {"ok": True,
+            "message": "If the account exists, an administrator can issue a reset token from User Management."}
+
+
+@router.post("/password-reset/confirm")
+async def password_reset_confirm(payload: PasswordResetConfirm, request: Request):
+    decoded = decode_token(payload.token)
+    if decoded is None or decoded.get("type") != "password_reset":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid or expired reset token")
+    try:
+        user_id = int(decoded.get("sub"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid or expired reset token")
+    async with AsyncSessionLocal() as session:
+        user = (await session.execute(select(User).where(
+            User.id == user_id))).scalar_one_or_none()
+        if user is None or _status_of(user) != "active":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Account is not active")
+        user.hashed_password = get_password_hash(payload.new_password)
+        user.must_change_password = False
+        await _audit(session, user.id, "auth.password_reset_completed", "user",
+                     user.id, {}, request)
+        await session.commit()
+    return {"ok": True}
+
+
+@router.get("/me", response_model=UserRead)
+async def read_current_user(current_user: User = Depends(deps.get_current_user)):
+    async with AsyncSessionLocal() as session:
+        roles = await _role_names(session, current_user.id)
+        if current_user.is_superuser and "ADMIN" not in roles:
+            roles.append("ADMIN")
+        return _user_read(current_user, roles)
+
+
+# ---------------- admin: user & role management ----------------
+
+class AdminUserUpdate(BaseModel):
+    is_active: Optional[bool] = None
+    roles: Optional[list[str]] = None
+    account_status: Optional[str] = None
+
+
+@router.get("/users")
+async def list_users(request: Request,
+                     admin: User = Depends(require_permission("users:manage")),
+                     page: int = Query(1, ge=1), size: int = Query(50, ge=1, le=200),
+                     q: Optional[str] = None,
+                     account_status: Optional[str] = None):
+    async with AsyncSessionLocal() as session:
+        stmt = select(User)
+        count_stmt = select(func.count()).select_from(User)
+        conditions = []
+        if q:
+            like = f"%{q.strip()}%"
+            conditions.append(or_(User.email.ilike(like), User.username.ilike(like),
+                                  User.full_name.ilike(like)))
+        if account_status:
+            conditions.append(User.account_status == account_status)
+        for cond in conditions:
+            stmt = stmt.where(cond)
+            count_stmt = count_stmt.where(cond)
+        total = (await session.execute(count_stmt)).scalar_one()
+        users = (await session.execute(stmt.order_by(User.id)
+                                       .offset((page - 1) * size).limit(size))).scalars().all()
+        out = []
+        for u in users:
+            out.append({
+                "id": u.id, "email": u.email, "username": u.username,
+                "full_name": u.full_name,
+                "is_active": u.is_active, "is_superuser": u.is_superuser,
+                "account_status": _status_of(u),
+                "must_change_password": bool(getattr(u, "must_change_password", False)),
+                "roles": await _role_names(session, u.id),
+                "last_login": u.last_login, "created_at": u.created_at,
+            })
+        return {"items": out, "total": total, "page": page, "size": size}
+
+
+@router.patch("/users/{user_id}")
+async def update_user(user_id: int, payload: AdminUserUpdate, request: Request,
+                      admin: User = Depends(require_permission("users:manage"))):
+    async with AsyncSessionLocal() as session:
+        target = (await session.execute(select(User).where(
+            User.id == user_id))).scalar_one_or_none()
+        if not target:
+            raise HTTPException(404, "user not found")
+        changes: dict = {}
+        new_status = payload.account_status
+        if payload.is_active is not None and new_status is None:
+            new_status = "active" if payload.is_active else "suspended"
+        if new_status is not None and new_status != _status_of(target):
+            if new_status not in VALID_STATUSES:
+                raise HTTPException(422, f"Unknown account status: {new_status}")
+            if user_id == admin.id and new_status != "active":
+                raise HTTPException(422, "You cannot suspend/reject your own account")
+            target.account_status = new_status
+            target.is_active = new_status == "active"
+            changes["account_status"] = new_status
+        if payload.roles is not None:
+            wanted = {r.upper() for r in payload.roles}
+            unknown = wanted - VALID_ROLES
+            if unknown:
+                raise HTTPException(422, f"Unknown roles: {sorted(unknown)}")
+            current = set(await _role_names(session, user_id))
+            if target.is_superuser:
+                current.add("ADMIN")
+            if user_id == admin.id and "ADMIN" not in wanted and (
+                    "ADMIN" in current or target.is_superuser):
+                raise HTTPException(422, "You cannot remove your own ADMIN role")
+            for name in wanted:
+                role = (await session.execute(select(Role).where(
+                    Role.name == name))).scalar_one_or_none()
+                if role is None:
+                    raise HTTPException(422, f"Role {name} is not seeded; run seed_data.py first")
+                exists = (await session.execute(select(UserRoleAssociation).where(
+                    UserRoleAssociation.user_id == user_id,
+                    UserRoleAssociation.role_id == role.id))).scalar_one_or_none()
+                if not exists:
+                    session.add(UserRoleAssociation(user_id=user_id, role_id=role.id))
+            await session.execute(
+                UserRoleAssociation.__table__.delete().where(
+                    UserRoleAssociation.user_id == user_id,
+                    UserRoleAssociation.role_id.notin_(
+                        select(Role.id).where(Role.name.in_(list(wanted)) if wanted else [ -1 ]))))
+            target.is_superuser = "ADMIN" in wanted
+            changes["roles"] = sorted(wanted)
+        if changes:
+            await _audit(session, admin.id, "user.update", "user", user_id, changes, request)
+            await session.commit()
+        return {"id": user_id, "is_active": target.is_active,
+                "is_superuser": target.is_superuser,
+                "account_status": _status_of(target),
+                "roles": await _role_names(session, user_id) if payload.roles is not None else None}
+
+
+@router.delete("/users/{user_id}")
+async def delete_user(user_id: int, request: Request,
+                      admin: User = Depends(require_permission("users:manage"))):
+    """Hard delete only when the audit trail does not reference the user;
+    otherwise refuse (protect audit attribution) and suggest suspension."""
+    async with AsyncSessionLocal() as session:
+        target = (await session.execute(select(User).where(
+            User.id == user_id))).scalar_one_or_none()
+        if not target:
+            raise HTTPException(404, "user not found")
+        if user_id == admin.id:
+            raise HTTPException(422, "You cannot delete your own account")
+        audit_rows = (await session.execute(select(func.count()).select_from(AuditLog)
+                                            .where(AuditLog.user_id == user_id))).scalar_one()
+        if audit_rows:
+            raise HTTPException(
+                409, "User has audit history and cannot be deleted; suspend the account instead")
+        await _audit(session, admin.id, "user.delete", "user", user_id,
+                     {"email": target.email, "username": target.username}, request)
+        await session.delete(target)
+        try:
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise HTTPException(409, "User is referenced by other records; suspend instead")
+    return {"id": user_id, "deleted": True}
+
+
+@router.post("/users/{user_id}/password-reset-token")
+async def issue_reset_token(user_id: int, request: Request,
+                             admin: User = Depends(require_permission("users:manage"))):
+    """Admin-issued reset token (30 min), returned once to the admin for
+    out-of-band delivery â€” the local substitute for email delivery."""
+    async with AsyncSessionLocal() as session:
+        target = (await session.execute(select(User).where(
+            User.id == user_id))).scalar_one_or_none()
+        if not target:
+            raise HTTPException(404, "user not found")
+        await _audit(session, admin.id, "user.password_reset_issued", "user",
+                     user_id, {}, request)
+        await session.commit()
+    return {"token": create_password_reset_token({"sub": str(user_id)}),
+            "expires_in_minutes": 30}
+
+
+@router.get("/audit-logs")
+async def list_audit_logs(admin: User = Depends(require_permission("audit:read")),
+                          page: int = Query(1, ge=1), size: int = Query(50, ge=1, le=200),
+                          action: Optional[str] = None):
+    async with AsyncSessionLocal() as session:
+        stmt = select(AuditLog)
+        count_stmt = select(func.count()).select_from(AuditLog)
+        if action:
+            stmt = stmt.where(AuditLog.action == action[:100])
+            count_stmt = count_stmt.where(AuditLog.action == action[:100])
+        total = (await session.execute(count_stmt)).scalar_one()
+        rows = (await session.execute(stmt.order_by(AuditLog.created_at.desc())
+                                      .offset((page - 1) * size).limit(size))).scalars().all()
+        return {"items": [{
+            "id": r.id, "user_id": r.user_id, "action": r.action,
+            "resource_type": r.resource_type, "resource_id": r.resource_id,
+            "details": r.details, "ip_address": r.ip_address,
+            "created_at": r.created_at,
+        } for r in rows], "total": total, "page": page, "size": size}
+File: backend/app/api/v1/__pycache__/auth.cpython-310.pyc
+o
+    Pşk[  ã                   @   sF  d dl m Z mZ d dlmZ d dlmZmZmZmZm	Z	m
+Z
+ d dlmZ d dlmZmZmZ d dlmZ d dlmZ d dlmZ d d	lmZ d d
+lmZmZmZmZmZmZ d dl m!Z!m"Z"m#Z#m$Z$ d dl%m&Z&m'Z'm(Z(m)Z)m*Z*m+Z+m,Z, d dl-m.Z. eddgdZ/h d£Z0h d£Z1edƒZ2dZ3dZ4		dlde	dB fdd„Z5de6de7e8 fdd„Z9de#de8fdd „Z:de#d!e7e8 de,fd"d#„Z;d$e8de#dB fd%d&„Z<de6dB d$e8de8fd'd(„Z=d)e8de>fd*d+„Z?d)e8ddfd,d-„Z@d)e8ddfd.d/„ZAe/jBd0e,e
+jCd1d2e*de	fd3d4„ƒZDe/jBd5e)d6d2e+de	fd7d8„ƒZEG d9d:„ d:eƒZFe/jBd;e)d6d<eFde	fd=d>„ƒZGe/ Bd?¡eejHƒfde	d@e#fdAdB„ƒZIe/ BdC¡eejHƒfd<e&de	d@e#fdDdE„ƒZJe/ BdF¡d<e(de	fdGdH„ƒZKe/ BdI¡d<e'de	fdJdK„ƒZLe/jMdLe,d6eejHƒfd@e#fdMdN„ƒZNG dOdP„ dPeƒZOe/ MdQ¡eedRƒƒedSdSdTedUdSdVdWddfde	dXe#dYe6dZe6d[ee8 d\ee8 fd]d^„ƒZPe/ Qd_¡eedRƒƒfde6d<eOde	dXe#fd`da„ƒZRe/ Sd_¡eedRƒƒfde6de	dXe#fdbdc„ƒZTe/ Bdd¡eedRƒƒfde6de	dXe#fdedf„ƒZUe/ Mdg¡eedhƒƒedSdSdTedUdSdVdWdfdXe#dYe6dZe6diee8 fdjdk„ƒZVdS )mé    )ÚdatetimeÚtimezone)ÚOptional)Ú	APIRouterÚDependsÚHTTPExceptionÚQueryÚRequestÚstatus)Ú	BaseModel)ÚfuncÚor_Úselect)Údeps)Úrequire_permission)ÚAsyncSessionLocal)Ú	get_redis)Úverify_passwordÚget_password_hashÚcreate_access_tokenÚcreate_password_reset_tokenÚcreate_refresh_tokenÚdecode_token)ÚAuditLogÚRoleÚUserÚUserRoleAssociation)ÚChangePasswordRequestÚPasswordResetConfirmÚPasswordResetRequestÚTokenÚ
+UserCreateÚ	UserLoginÚUserRead)Ú
+log_actionz/authÚauthentication)ÚprefixÚtags>   ÚADMINÚEDITORÚVIEWERÚANALYST>   ÚactiveÚpendingÚrejectedÚ	suspendedztiming-equalization-dummyé
+   i„  NÚrequestc                 Ã   sJ   t | |||||p
+i |r|jr|jjnd |r|j d¡nd dI d H  d S )Nz
+user-agent)Úuser_idÚactionÚresource_typeÚresource_idÚdetailsÚ
+ip_addressÚ
+user_agent)r$   ÚclientÚhostÚheadersÚget)Úsessionr2   r3   r4   r5   r6   r1   © r>   õA   /home/null/Ø§Ù„ØªÙ†Ø²ÙŠÙ„Ø§Øª/Ø¹Ø¨Ø§Ø¯/backend/app/api/v1/auth.pyÚ_audit+   s   €ür@   r2   Úreturnc                 Ã   sJ   |   ttjƒ ttjtjk¡ tj	|k¡¡I d H  
+¡  ¡ }dd„ |D ƒS )Nc                 S   s   g | ]}|  ¡ ‘qS r>   ©Úupper©Ú.0Úrr>   r>   r?   Ú
+<listcomp>9   ó    z_role_names.<locals>.<listcomp>)Úexecuter   r   ÚnameÚjoinr   Úrole_idÚidÚwherer2   ÚscalarsÚall)r=   r2   Úrowsr>   r>   r?   Ú_role_names4   s   €
+ÿıırR   Úuserc                 C   s   t | dd ƒp| jrdS dS )NÚaccount_statusr,   r/   )ÚgetattrÚ	is_active)rS   r>   r>   r?   Ú
+_status_of<   s
+   ÿÿrW   Úrolesc                 C   sB   t | j| j| j| j| j| jt| ƒtt	| ddƒƒ|| j
+| j| jdS )zÈBuild the response explicitly: UserRead.roles would otherwise
+    collide with the ORM `roles` relationship and trigger a lazy load
+    during sync pydantic validation (MissingGreenlet in async code).Úmust_change_passwordF)rM   ÚemailÚusernameÚ	full_namerV   Úis_superuserrT   rY   rX   Ú
+last_loginÚ
+avatar_urlÚ
+created_at)r#   rM   rZ   r[   r\   rV   r]   rW   ÚboolrU   r^   r_   r`   )rS   rX   r>   r>   r?   Ú
+_user_readA   s   
+úrb   Úlogin_idc              	   Ã   sT   |pd  ¡ }|sdS |  ttƒ ttj|kt tj	¡| ¡ kƒ¡¡I dH  
+¡  ¡ S )z5Find by username (exact) or email (case-insensitive).Ú N)ÚstriprI   r   r   rN   r   r[   r   ÚlowerrZ   rO   Úfirst)r=   rc   Úidentr>   r>   r?   Ú
+_find_userO   s   €şıri   c                 Ã   s$   d| r| › S d|  ¡  ¡  › S )Nzlogin_fail:zid:)re   rf   )r2   rc   r>   r>   r?   Ú_lockout_keyZ   s   €"rj   Úkeyc                 Ã   s>   zt tƒ I d H  | ¡I d H pdƒtkW S  ty   Y dS w )Nr   F)Úintr   r<   Ú_LOCK_THRESHOLDÚ	Exception©rk   r>   r>   r?   Ú
+_is_locked^   s   €&ÿrp   c                 Ã   sZ   z!t ƒ I d H }| | ¡I d H }|dkr | | t¡I d H  W d S W d S  ty,   Y d S w )Né   )r   ÚincrÚexpireÚ_LOCK_WINDOW_SECONDSrn   )rk   r9   Úcountr>   r>   r?   Ú_record_failuree   s   €ÿÿrv   c                 Ã   s6   zt ƒ I d H  | ¡I d H  W d S  ty   Y d S w )N)r   Údeletern   ro   r>   r>   r?   Ú_clear_failureso   s   €ÿrx   z	/register)Úresponse_modelÚstatus_codeÚuser_inc                 Ã   s’  t ƒ 4 I dH š´}| ttƒ tj| jk¡¡I dH }| ¡ r%ttj	dd‚| j
+rD| ttƒ tj
+| j
+k¡¡I dH }| ¡ rDttj	dd‚t| j| j
+| jt| jƒddd}| |¡ | ¡ I dH  | ttƒ tjdk¡¡I dH  ¡ }|dur‚| t|j|jd	d
+¡ t||jdd|j| j| j
+ddœ|ƒI dH  | ¡ I dH  | |¡I dH  t||dur¯dgng ƒW  d  ƒI dH  S 1 I dH sÂw   Y  dS )zŠPart 22: public registration lands in PENDING APPROVAL with the
+    least-privilege VIEWER role; it cannot log in until an admin approves.Nz)An account with this email already exists©rz   Údetailz,An account with this username already existsr-   F)rZ   r[   r\   Úhashed_passwordrT   rV   r*   T)r2   rL   Ú
+is_primaryzauth.registerrS   )rZ   r[   r
+   )r   rI   r   r   rN   rZ   Úscalar_one_or_noner   r
+   ÚHTTP_409_CONFLICTr[   r\   r   ÚpasswordÚaddÚflushr   rJ   r   rM   r@   ÚcommitÚrefreshrb   )r{   r1   r=   ÚexistingÚduprS   Úroler>   r>   r?   Úregisterv   sX   €"ş"şú
+
+ÿÿÿÿ
+ş0ŞrŠ   z/login)ry   c              
+   Ã   s@  | j }tƒ 4 I d H šñ}t||ƒI d H }t|r|jnd |ƒI d H }t|ƒI d H rOt||r/|jnd dd|r7|jnd ddi|ƒI d H  | ¡ I d H  tt	j
+dd‚t| j|rW|jntƒ}|r^|sŒt|ƒI d H  t||rl|jnd dd|rt|jnd ddi|ƒI d H  | ¡ I d H  tt	jd	d‚t|ƒ}|d
+ks—|jsÃddddœ |d¡}t||jdd|jdd|› i|ƒI d H  | ¡ I d H  tt	j|d‚t|ƒI d H  t tj¡|_t||jdd|ji |ƒI d H  | ¡ I d H  |j}	tt|ddƒƒ}
+W d   ƒI d H  n1 I d H sw   Y  tdt|	ƒiƒ}tdt|	ƒiƒ}t |||
+d
+dS )Nzauth.login_lockedrS   ÚreasonÚtoo_many_failuresz0Too many failed login attempts. Try again later.r|   zauth.login_failedÚinvalid_credentialsz$Incorrect username/email or passwordr,   zAccount pending admin approvalzAccount registration rejectedzAccount suspended)r-   r.   r/   zInactive accountÚaccount_zauth.login_successrY   FÚsub©Úaccess_tokenÚrefresh_tokenrY   rT   )!rc   r   ri   rj   rM   rp   r@   r…   r   r
+   ÚHTTP_429_TOO_MANY_REQUESTSr   r‚   r~   Ú_DUMMY_HASHrv   ÚHTTP_401_UNAUTHORIZEDrW   rV   r<   ÚHTTP_403_FORBIDDENrx   r   Únowr   Úutcr^   ra   rU   r   Ústrr   r    )r{   r1   rc   r=   rS   rk   ÚokrT   r}   r2   Úmust_changer‘   r’   r>   r>   r?   ÚloginŸ   sl   €
+şşÿ
+şşıü
+ÿ*Ö,ÿrœ   c                   @   s   e Zd ZU eed< dS )ÚRefreshRequestr’   N)Ú__name__Ú
+__module__Ú__qualname__r™   Ú__annotations__r>   r>   r>   r?   r   Ô   s   
+ r   z/refreshÚpayloadc              	   Ã   sâ  t | jƒ}|d u s| d¡dkrNtƒ 4 I d H š!}t|d ddd ddi|ƒI d H  | ¡ I d H  W d   ƒI d H  n1 I d H s?w   Y  ttjddd	id
+‚z	t	| d¡ƒ}W n t
+tfyg   ttjdd‚w tƒ 4 I d H šc}| ttƒ tj|k¡¡I d H  ¡ }|d u st|ƒdks|js¬t||dd|ddi|ƒI d H  | ¡ I d H  ttjdd‚tt|ddƒƒ}t||dd|i |ƒI d H  | ¡ I d H  W d   ƒI d H  n1 I d H sØw   Y  ttdt|ƒiƒtdt|ƒiƒ|ddS )NÚtyper†   zauth.refresh_failedrS   r‹   Úinvalid_tokenzInvalid refresh tokenzWWW-AuthenticateÚBearer)rz   r}   r;   r   r|   r,   Úinactive_or_missingrY   Fzauth.refreshr   )r   r’   r<   r   r@   r…   r   r
+   r•   rl   Ú	TypeErrorÚ
+ValueErrorrI   r   r   rN   rM   r€   rW   rV   ra   rU   r    r   r™   r   )r¢   r1   Údecodedr=   r2   rS   r›   r>   r>   r?   r†   Ø   sT   €
+
+ÿ(ışÿÿ
+ÿÿ
+ÿÿ(õşr†   z/logoutÚcurrent_userc              	   Ã   sv   t ƒ 4 I dH š$}t||jdd|ji | ƒI dH  | ¡ I dH  W d  ƒI dH  ddiS 1 I dH s2w   Y  ddiS )zŠStateless JWT: logout is client-side token discard + audit record.
+    Outstanding access tokens expire within their short TTL regardless.Nzauth.logoutrS   rš   T)r   r@   rM   r…   )r1   rª   r=   r>   r>   r?   Úlogoutù   s   €
+ÿıür«   z/change-passwordc              	   Ã   sş   t ƒ 4 I d H šg}| ttƒ tj|jk¡¡I d H  ¡ }|d u s't| j|j	ƒsFt
+||jdd|jddi|ƒI d H  | ¡ I d H  ttjdd‚t| jƒ|_	d|_t
+||jdd|ji |ƒI d H  | ¡ I d H  W d   ƒI d H  n1 I d H suw   Y  d	dd
+œS )Nzauth.password_change_failedrS   r‹   Úwrong_currentzCurrent password is incorrectr|   Fzauth.password_changedT)rš   rY   )r   rI   r   r   rN   rM   r€   r   Úcurrent_passwordr~   r@   r…   r   r
+   r•   r   Únew_passwordrY   )r¢   r1   rª   r=   rS   r>   r>   r?   Úchange_password  s.   €
+
+ÿÿÿ
+
+ÿÿ(ó
+r¯   z/password-reset/requestc              	   Ã   s”   t ƒ 4 I dH š2}t|| jƒI dH }t||r|jnddd|r!|jndi |ƒI dH  | ¡ I dH  W d  ƒI dH  n1 I dH s@w   Y  dddœS )zµAlways generic 200 (no enumeration). Delivery is via an
+    admin-issued token (User Management) because no SMTP is configured;
+    the request itself is audit-logged for follow-up.Nzauth.password_reset_requestedrS   TzUIf the account exists, an administrator can issue a reset token from User Management.)rš   Úmessage)r   ri   rc   r@   rM   r…   )r¢   r1   r=   rS   r>   r>   r?   Úpassword_reset_request  s   €
+ş(ûÿr±   z/password-reset/confirmc              	   Ã   s0  t | jƒ}|d u s| d¡dkrttjdd‚z	t| d¡ƒ}W n ttfy1   ttjdd‚w t	ƒ 4 I d H šP}| 
+ttƒ tj|k¡¡I d H  ¡ }|d u sVt|ƒdkr]ttjdd‚t| jƒ|_d|_t||jd	d
+|ji |ƒI d H  | ¡ I d H  W d   ƒI d H  ddiS 1 I d H sw   Y  ddiS )Nr£   Úpassword_resetzInvalid or expired reset tokenr|   r   r,   zAccount is not activeFzauth.password_reset_completedrS   rš   T)r   Útokenr<   r   r
+   r•   rl   r§   r¨   r   rI   r   r   rN   rM   r€   rW   r–   r   r®   r~   rY   r@   r…   )r¢   r1   r©   r2   r=   rS   r>   r>   r?   Úpassword_reset_confirm(  sB   €
+ÿÿÿ
+ÿÿÿ
+ÿöõr´   z/mec              	   Ã   st   t ƒ 4 I d H š%}t|| jƒI d H }| jrd|vr| d¡ t| |ƒW  d   ƒI d H  S 1 I d H s3w   Y  d S )Nr(   )r   rR   rM   r]   Úappendrb   )rª   r=   rX   r>   r>   r?   Úread_current_userA  s   €
+0ür¶   c                   @   sB   e Zd ZU dZee ed< dZeee	  ed< dZ
+ee	 ed< dS )ÚAdminUserUpdateNrV   rX   rT   )r   rŸ   r    rV   r   ra   r¡   rX   Úlistr™   rT   r>   r>   r>   r?   r·   L  s   
+ r·   z/userszusers:managerq   )Úgeé2   éÈ   )r¹   ÚleÚadminÚpageÚsizeÚqrT   c                 Ã   s‚  t ƒ 4 I d H š¬}ttƒ}tt ¡ ƒ t¡}g }	|r7d| ¡ › d}
+|	 ttj	 
+|
+¡tj 
+|
+¡tj 
+|
+¡ƒ¡ |rA|	 tj|k¡ |	D ]}| |¡}| |¡}qC| |¡I d H  ¡ }| | tj¡ |d | ¡ |¡¡I d H  ¡  ¡ }g }|D ]*}| |j|j	|j|j|j|jt|ƒtt|ddƒƒt||jƒI d H |j|jdœ¡ qx||||dœW  d   ƒI d H  S 1 I d H sºw   Y  d S )Nú%rq   rY   F)rM   rZ   r[   r\   rV   r]   rT   rY   rX   r^   r`   ©ÚitemsÚtotalr¾   r¿   )r   r   r   r   ru   Úselect_fromre   rµ   r   rZ   Úiliker[   r\   rT   rN   rI   Ú
+scalar_oneÚorder_byrM   ÚoffsetÚlimitrO   rP   rV   r]   rW   ra   rU   rR   r^   r`   )r1   r½   r¾   r¿   rÀ   rT   r=   ÚstmtÚ
+count_stmtÚ
+conditionsÚlikeÚcondrÄ   ÚusersÚoutÚur>   r>   r?   Ú
+list_usersR  sD   €
+ÿ
+ÿÿ
+ù	0årÓ   z/users/{user_id}c                 Ã   sâ  t ƒ 4 I d H šZ}| ttƒ tj| k¡¡I d H  ¡ }|s#tddƒ‚i }|j}|j	d ur8|d u r8|j	r6dnd}|d urh|t
+|ƒkrh|tvrNtdd|› ƒ‚| |jkr\|dkr\tddƒ‚||_|dk|_	||d< |jd ur'd	d
+„ |jD ƒ}|t }	|	r†tddt|	ƒ› ƒ‚tt|| ƒI d H ƒ}
+|jr˜|
+ d¡ | |jkr­d|vr­d|
+v s¨|jr­tddƒ‚|D ]D}| ttƒ tj|k¡¡I d H  ¡ }|d u rĞtdd|› dƒ‚| ttƒ tj| ktj|jk¡¡I d H  ¡ }|só| t| |jd¡ q¯| tj ¡  tj| ktj ttjƒ |rtj t|ƒ¡ndg¡¡¡¡I d H  d|v |_t|ƒ|d< |r?t||jdd| ||ƒI d H  | ¡ I d H  | |j	|jt
+|ƒ|jd urUt|| ƒI d H nd dœW  d   ƒI d H  S 1 I d H sjw   Y  d S )Né”  úuser not foundr,   r/   é¦  zUnknown account status: z*You cannot suspend/reject your own accountrT   c                 S   s   h | ]}|  ¡ ’qS r>   rB   rD   r>   r>   r?   Ú	<setcomp>‹  rH   zupdate_user.<locals>.<setcomp>zUnknown roles: r(   z%You cannot remove your own ADMIN rolezRole z& is not seeded; run seed_data.py first)r2   rL   éÿÿÿÿrX   zuser.updaterS   )rM   rV   r]   rT   rX   )r   rI   r   r   rN   rM   r€   r   rT   rV   rW   ÚVALID_STATUSESrX   ÚVALID_ROLESÚsortedÚsetrR   r]   rƒ   r   rJ   r   r2   rL   Ú	__table__rw   Únotin_Úin_r¸   r@   r…   )r2   r¢   r1   r½   r=   ÚtargetÚchangesÚ
+new_statusÚwantedÚunknownÚcurrentrJ   r‰   Úexistsr>   r>   r?   Úupdate_userv  sˆ   €
+ÿÿ
+
+
+
+
+
+ÿÿ
+
+şş€
+&ÿş
+ÿ
+ı2Ğrç   c              
+   Ã   s8  t ƒ 4 I dH š„}| ttƒ tj| k¡¡I dH  ¡ }|s"tddƒ‚| |jkr,tddƒ‚| tt 	¡ ƒ 
+t¡ tj| k¡¡I dH  ¡ }|rJtddƒ‚t||jdd	| |j|jd
+œ|ƒI dH  | |¡I dH  z	| ¡ I dH  W n ty   | ¡ I dH  tddƒ‚w W d  ƒI dH  n1 I dH s’w   Y  | ddœS )z‹Hard delete only when the audit trail does not reference the user;
+    otherwise refuse (protect audit attribution) and suggest suspension.NrÔ   rÕ   rÖ   z"You cannot delete your own accounti™  zIUser has audit history and cannot be deleted; suspend the account insteadzuser.deleterS   )rZ   r[   z4User is referenced by other records; suspend insteadT)rM   Údeleted)r   rI   r   r   rN   rM   r€   r   r   ru   rÅ   r   r2   rÇ   r@   rZ   r[   rw   r…   rn   Úrollback)r2   r1   r½   r=   rà   Ú
+audit_rowsr>   r>   r?   Údelete_user¯  sB   €
+ÿÿ
+
+
+ÿÿÿ
+ÿ
+şÿ(ğ
+rë   z%/users/{user_id}/password-reset-tokenc              	   Ã   s®   t ƒ 4 I dH š9}| ttƒ tj| k¡¡I dH  ¡ }|s"tddƒ‚t||jdd| i |ƒI dH  | 	¡ I dH  W d  ƒI dH  n1 I dH sGw   Y  t
+dt| ƒiƒddœS )	u‡   Admin-issued reset token (30 min), returned once to the admin for
+    out-of-band delivery â€” the local substitute for email delivery.NrÔ   rÕ   zuser.password_reset_issuedrS   r   é   )r³   Úexpires_in_minutes)r   rI   r   r   rN   rM   r€   r   r@   r…   r   r™   )r2   r1   r½   r=   rà   r>   r>   r?   Úissue_reset_tokenË  s"   €
+ÿÿ
+
+ÿ(ùÿrî   z/audit-logsz
+audit:readr3   c           	   	   Ã   sò   t ƒ 4 I d H šd}ttƒ}tt ¡ ƒ t¡}|r0| tj|d d… k¡}| tj|d d… k¡}| |¡I d H  	¡ }| | 
+tj ¡ ¡ |d | ¡ |¡¡I d H  ¡  ¡ }dd„ |D ƒ|||dœW  d   ƒI d H  S 1 I d H srw   Y  d S )Néd   rq   c                 S   s2   g | ]}|j |j|j|j|j|j|j|jd œ‘qS )©rM   r2   r3   r4   r5   r6   r7   r`   rğ   rD   r>   r>   r?   rG   é  s    ü
+üz#list_audit_logs.<locals>.<listcomp>rÂ   )r   r   r   r   ru   rÅ   rN   r3   rI   rÇ   rÈ   r`   ÚdescrÉ   rÊ   rO   rP   )	r½   r¾   r¿   r3   r=   rË   rÌ   rÄ   rQ   r>   r>   r?   Úlist_audit_logsÜ  s&   €ÿÿûû0÷rò   )NNNN)Wr   r   Útypingr   Úfastapir   r   r   r   r	   r
+   Úpydanticr   Ú
+sqlalchemyr   r   r   Úapp.apir   Úapp.api.depsr   Úapp.core.databaser   Úapp.core.redis_clientr   Úapp.core.securityr   r   r   r   r   r   Úapp.db.modelsr   r   r   r   Úapp.schemas.authr   r   r   r    r!   r"   r#   Úapp.services.auditr$   ÚrouterrÚ   rÙ   r”   rm   rt   r@   rl   r¸   r™   rR   rW   rb   ri   rj   ra   rp   rv   rx   ÚpostÚHTTP_201_CREATEDrŠ   rœ   r   r†   Úget_current_userr«   r¯   r±   r´   r<   r¶   r·   rÓ   Úpatchrç   rw   rë   rî   rò   r>   r>   r>   r?   Ú<module>   sÄ      $	ÿ
+ÿ	
+(4 ÿÿÿÿ
+
+üÿşşıü#
+ÿÿ8
+ÿÿ
+ÿÿ
+şÿÿşFile: backend/app/api/deps.py
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import AsyncSessionLocal
+from app.core.security import decode_token
+from app.db.models import Role, User, UserRoleAssociation
+from app.schemas.auth import TokenPayload
+
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+
+
+async def get_db():
+    async with AsyncSessionLocal() as session:
+        yield session
+
+
+async def get_current_user(
+    token: Annotated[str, Depends(oauth2_scheme)],
+) -> User:
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    payload = decode_token(token)
+    if payload is None or payload.get("type") != "access":
+        raise credentials_exception
+
+    user_id_str = payload.get("sub")
+    if user_id_str is None:
+        raise credentials_exception
+
+    try:
+        user_id = int(user_id_str)
+    except ValueError:
+        raise credentials_exception
+
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        if user is None:
+            raise credentials_exception
+        # Part 22 account lifecycle: only approved+active accounts may use
+        # the platform (checked on EVERY request, so suspending/rejecting
+        # an account kills its outstanding access tokens immediately).
+        account_status = getattr(user, "account_status", None) or (
+            "active" if user.is_active else "suspended")
+        if account_status != "active" or not user.is_active:
+            detail = {
+                "pending": "Account pending admin approval",
+                "rejected": "Account registration rejected",
+                "suspended": "Account suspended",
+            }.get(account_status, "Account not active")
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+        return user
+
+
+async def get_current_superuser(
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The user doesn't have enough privileges",
+        )
+    return current_user
+
+
+# ---------------- Phase 7 RBAC ----------------
+# Code-defined permission map (single source of truth for enforcement);
+# mirrors the DB-seeded roles in seed_data.py and extends them with
+# Phase 6 personal features. DB role rows decide which roles a user
+# actually has; enforcement never relies on the frontend hiding UI.
+
+ROLE_PERMISSIONS: dict[str, set[str]] = {
+    "ADMIN": {
+        "users:manage", "audit:read", "settings:manage",
+        "sources:mutate", "collect:trigger", "events:review", "ai:use",
+        "media:create", "cameras:mutate", "cameras:read",
+        "satellites:mutate", "satellites:read",
+        "json-sources:read",
+    },
+    "EDITOR": {
+        "sources:mutate", "events:review", "ai:use", "media:create",
+        "collect:trigger", "cameras:read",
+        "satellites:read",
+        "json-sources:read",
+    },
+    "ANALYST": {
+        "events:review", "ai:use", "collect:trigger",
+        "json-sources:read",
+    },
+    "VIEWER": {
+        "json-sources:read",
+    },
+}
+
+# Personal features (own alerts/reports/notifications/monitoring rules)
+# only require authentication + ownership checks in the handlers.
+PERSONAL_FEATURES: dict[str, set[str]] = {
+    role: set() for role in ROLE_PERMISSIONS
+}
+
+
+async def get_effective_roles(user: User) -> set[str]:
+    """ADMIN if superuser; else DB-assigned roles (upper-cased);
+    else the documented legacy baseline ANALYST for accounts that
+    predate role assignment (preserves Phases 1-6 behavior)."""
+    if user.is_superuser:
+        return {"ADMIN"}
+    async with AsyncSessionLocal() as session:
+        rows = (await session.execute(
+            select(Role.name).join(UserRoleAssociation,
+                                   UserRoleAssociation.role_id == Role.id)
+            .where(UserRoleAssociation.user_id == user.id))).scalars().all()
+    roles = {r.upper() for r in rows if r}
+    return roles or {"ANALYST"}
+
+
+async def has_permission(user: User, permission: str) -> bool:
+    roles = await get_effective_roles(user)
+    return any(permission in ROLE_PERMISSIONS.get(r, set()) for r in roles)
+
+
+def require_permission(permission: str):
+    """Dependency factory: 403 (audited) when the caller lacks permission."""
+    async def _dep(current_user: Annotated[User, Depends(get_current_user)]) -> User:
+        if not await has_permission(current_user, permission):
+            try:
+                from app.services.audit import log_action
+                async with AsyncSessionLocal() as session:
+                    await log_action(session, user_id=current_user.id,
+                                     action="auth.permission_denied",
+                                     details={"permission": permission})
+                    await session.commit()
+            except Exception:
+                pass  # audit failure must not mask the 403
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions",
+            )
+        return current_user
+    return _dep
+File: backend/app/api/__pycache__/deps.cpython-310.pyc
+o
+    7‘k«  ã                   @   s\  U d dl mZ d dlmZmZmZ d dlmZ d dlm	Z	 d dl
+mZ d dlmZ d dlmZ d dlmZmZmZ d d	lmZ ed
+dZdd„ Zdeeeeƒf defdd„Zdeeeeƒf defdd„Zh d£h d£h d£dhdœZeeee f ed< dd„ eD ƒZeeee f ed< dedee fdd „Z ded!ede!fd"d#„Z"d!efd$d%„Z#d&S )'é    )Ú	Annotated)ÚDependsÚHTTPExceptionÚstatus)ÚOAuth2PasswordBearer)Úselect)ÚAsyncSession©ÚAsyncSessionLocal)Údecode_token)ÚRoleÚUserÚUserRoleAssociation)ÚTokenPayloadz/api/v1/auth/login)ÚtokenUrlc               	   C  sH   t ƒ 4 I d H š} | V  W d   ƒI d H  d S 1 I d H sw   Y  d S ©Nr	   )Úsession© r   úapp/api/deps.pyÚget_db   s   €.ÿr   ÚtokenÚreturnc           
+   	   Ã   s.  t tjdddid}t| ƒ}|d u s| d¡dkr|‚| d¡}|d u r'|‚zt|ƒ}W n	 ty6   |‚w tƒ 4 I d H šL}| t	t
+ƒ t
+j|k¡¡I d H }| ¡ }|d u rY|‚t|dd ƒpe|jrdd	nd
+}|d	ksm|js~ddddœ |d¡}	t tj|	d‚|W  d   ƒI d H  S 1 I d H sw   Y  d S )NzCould not validate credentialszWWW-AuthenticateÚBearer)Ústatus_codeÚdetailÚheadersÚtypeÚaccessÚsubÚaccount_statusÚactiveÚ	suspendedzAccount pending admin approvalzAccount registration rejectedzAccount suspended)ÚpendingÚrejectedr!   zAccount not active©r   r   )r   r   ÚHTTP_401_UNAUTHORIZEDr   ÚgetÚintÚ
+ValueErrorr
+   Úexecuter   r   ÚwhereÚidÚscalar_one_or_noneÚgetattrÚ	is_activeÚHTTP_403_FORBIDDEN)
+r   Úcredentials_exceptionÚpayloadÚuser_id_strÚuser_idr   ÚresultÚuserr   r   r   r   r   Úget_current_user   sF   €ı
+ÿ ÿıü0ïr6   Úcurrent_userc                 Ã   s   | j sttjdd‚| S )Nz'The user doesn't have enough privilegesr$   )Úis_superuserr   r   r/   )r7   r   r   r   Úget_current_superuser?   s   €şr9   >   ú
+audit:readúusers:manageúcameras:mutateúsettings:manageúsatellites:mutateúai:useúcameras:readúmedia:createúevents:reviewúsources:mutateúcollect:triggerúsatellites:readújson-sources:read>   r?   r@   rA   rB   rC   rD   rE   rF   >   r?   rB   rD   rF   rF   )ÚADMINÚEDITORÚANALYSTÚVIEWERÚROLE_PERMISSIONSc                 C   s   i | ]}|t ƒ “qS r   )Úset)Ú.0Úroler   r   r   Ú
+<dictcomp>i   s    ÿrO   ÚPERSONAL_FEATURESr5   c              	   Ã   sœ   | j rdhS tƒ 4 I dH š)}| ttjƒ ttjtj	k¡ 
+tj| j	k¡¡I dH  ¡  ¡ }W d  ƒI dH  n1 I dH s=w   Y  dd„ |D ƒ}|pMdhS )z¸ADMIN if superuser; else DB-assigned roles (upper-cased);
+    else the documented legacy baseline ANALYST for accounts that
+    predate role assignment (preserves Phases 1-6 behavior).rG   Nc                 S   s   h | ]}|r|  ¡ ’qS r   )Úupper©rM   Úrr   r   r   Ú	<setcomp>y   s    z&get_effective_roles.<locals>.<setcomp>rI   )r8   r
+   r)   r   r   ÚnameÚjoinr   Úrole_idr+   r*   r3   ÚscalarsÚall)r5   r   ÚrowsÚrolesr   r   r   Úget_effective_rolesn   s   €
+ÿıı(ÿ
+r\   Ú
+permissionc                 ƒ   s&   t | ƒI d H }t‡ fdd„|D ƒƒS )Nc                 3   s"    | ]}ˆ t  |tƒ ¡v V  qd S r   )rK   r&   rL   rR   ©r]   r   r   Ú	<genexpr>   s   €  z!has_permission.<locals>.<genexpr>)r\   Úany)r5   r]   r[   r   r^   r   Úhas_permission}   s   €ra   c                    s&   dt tttƒf dtf‡ fdd„}|S )zCDependency factory: 403 (audited) when the caller lacks permission.r7   r   c              	   “   s¬   t | ˆ ƒI d H sTz:ddlm} tƒ 4 I d H š }||| jddˆ idI d H  | ¡ I d H  W d   ƒI d H  n1 I d H s=w   Y  W n	 tyL   Y nw ttj	dd‚| S )Nr   )Ú
+log_actionzauth.permission_deniedr]   )r3   ÚactionÚdetailszInsufficient permissionsr$   )
+ra   Úapp.services.auditrb   r
+   r+   ÚcommitÚ	Exceptionr   r   r/   )r7   rb   r   r^   r   r   Ú_dep„   s(   €ş(ü€ÿşz require_permission.<locals>._dep)r   r   r   r6   )r]   rh   r   r^   r   Úrequire_permission‚   s   "ri   N)$Útypingr   Úfastapir   r   r   Úfastapi.securityr   Ú
+sqlalchemyr   Úsqlalchemy.ext.asyncior   Úapp.core.databaser
+   Úapp.core.securityr   Úapp.db.modelsr   r   r   Úapp.schemas.authr   Úoauth2_schemer   Ústrr6   r9   rK   ÚdictrL   Ú__annotations__rP   r\   Úboolra   ri   r   r   r   r   Ú<module>   sB    
+ÿ
+ş)ÿ
+şÿîÿFile: backend/app/core/__pycache__/url_security.cpython-310.pyc
+o
+    7®kl  ã                   @   sº   d Z ddlZddlZddlZddlmZ ddlZddlmZ ddl	m
+Z
+ e
+eƒZdZdedefd	d
+„ZddœdededB defdd„ZddddœdedededB dedB def
+dd„ZdS )u\  SSRF protections for user-controlled URL fetching (Phase 7, Task 5).
+
+Used for RSS/feed URLs that come from source configuration. Operator-
+configured provider endpoints (OpenAI, Ollama, GDELT, ...) are trusted
+environment configuration and are NOT passed through this validator â€”
+Ollama legitimately runs on loopback in local deployments.
+
+Residual risk (documented): DNS is resolved for validation and then
+resolved again by httpx, so a hostile DNS server could rebind between
+checks (TOCTOU). Full pinning would require connecting to the validated
+IP with custom TLS handling; see docs/SECURITY.md.
+é    N)Úurlparse)Úsettings)Ú
+get_loggeré   ÚipÚreturnc                 C   s*   z
+t  | ¡}W |j S  ty   Y dS w )NT)Ú	ipaddressÚ
+ip_addressÚ
+ValueErrorÚ	is_global)r   Úaddr© r   õG   /home/null/Ø§Ù„ØªÙ†Ø²ÙŠÙ„Ø§Øª/Ø¹Ø¨Ø§Ø¯/backend/app/core/url_security.pyÚ_ip_is_blocked   s   şÿr   )Úallow_privateÚurlr   c             	   Ã   sZ  |du rt j}| rt| tƒrt| ƒdkrtdƒ‚zt|  ¡ ƒ}W n ty,   tdƒ‚w |j	 
+¡ dvr8tdƒ‚|jrA|jsA|jrEtdƒ‚|rK|  ¡ S |j}z	t |¡ d}W n tyb   d}Y nw |rqt|ƒrmtdƒ‚|  ¡ S zt tj|dd	tj¡I dH }W n tjtfy   td
+ƒ‚w |s–td
+ƒ‚|D ]}|d d	 }t|ƒr¨tdƒ‚q˜|  ¡ S )zŒValidate a user-controlled fetch URL. Returns the URL unchanged or
+    raises ValueError with a safe, generic message (no internal details).NiĞ  zinvalid feed URL)ÚhttpÚhttpszfeed URL must use http or httpsTFz)feed URL resolves to a non-public addressr   z#feed URL host could not be resolvedé   )r   Úallow_private_feed_urlsÚ
+isinstanceÚstrÚlenr
+   r   ÚstripÚ	ExceptionÚschemeÚlowerÚhostnameÚusernameÚpasswordr   r	   r   ÚasyncioÚ	to_threadÚsocketÚgetaddrinfoÚSOCK_STREAMÚgaierrorÚUnicodeError)r   r   ÚpÚhostÚliteralÚinfosÚinfor   r   r   r   Úvalidate_public_fetch_url$   sT   €ÿ
+ÿÿÿÿr,   g      >@)ÚtimeoutÚ	max_bytesÚheadersr-   r.   r/   c                Ã   s†  |du rt j}| }tj|dd4 I dH šŸ}ttd ƒD ]Š}t|ƒI dH }|jd||d4 I dH šj}|jdv rY|j	 
+d¡}|sCtd	ƒ‚d
+dlm}	 |	||ƒ}	 W d  ƒI dH  q| ¡  g }
+d
+}| ¡ 2 z3 dH W }|t|ƒ7 }||krytdƒ‚|
+ |¡ qe6 d |
+¡W  d  ƒI dH    W  d  ƒI dH  S 1 I dH s¡w   Y  qW d  ƒI dH  tdƒ‚1 I dH sºw   Y  tdƒ‚)zGET with per-hop SSRF validation, bounded redirects and size cap.
+    Raises ValueError for blocked URLs, httpx errors otherwise.NF)r-   Úfollow_redirectsé   ÚGET)r/   )i-  i.  i/  i3  i4  Úlocationzfeed redirect without locationr   )Úurljoinz feed response exceeds size limitó    zfeed exceeded maximum redirects)r   Úmax_feed_response_bytesÚhttpxÚAsyncClientÚrangeÚMAX_REDIRECTSr,   ÚstreamÚstatus_coder/   Úgetr
+   Úurllib.parser4   Úraise_for_statusÚaiter_bytesr   ÚappendÚjoin)r   r-   r.   r/   ÚcurrentÚclientÚ_Úrespr3   r4   ÚchunksÚtotalÚchunkr   r   r   Úfetch_bytes_safelyN   sD   €
+
+ùüğışÿìrJ   )Ú__doc__r    r   r"   r>   r   r7   Úapp.core.configr   Úapp.core.loggingr   Ú__name__Úloggerr:   r   Úboolr   r,   ÚfloatÚintÚdictÚbytesrJ   r   r   r   r   Ú<module>   s,     *şÿşşFile: backend/app/core/__pycache__/security.cpython-310.pyc
+o
+    K÷kê  ã                   @   sÌ   d dl m Z mZmZ d dlmZmZ d dlmZ d dlm	Z	 edgddZ
+ded	ed
+efdd„Zded
+efdd„ZddededB d
+efdd„Zded
+efdd„Zded
+efdd„Zded
+edB fdd„ZdS )é    )ÚdatetimeÚ	timedeltaÚtimezone)ÚJWTErrorÚjwt)ÚCryptContext)ÚsettingsÚbcryptÚauto)ÚschemesÚ
+deprecatedÚplain_passwordÚhashed_passwordÚreturnc                 C   s   t  | |¡S ©N)Úpwd_contextÚverify)r   r   © r   õC   /home/null/Ø§Ù„ØªÙ†Ø²ÙŠÙ„Ø§Øª/Ø¹Ø¨Ø§Ø¯/backend/app/core/security.pyÚverify_password   s   r   Úpasswordc                 C   s
+   t  | ¡S r   )r   Úhash)r   r   r   r   Úget_password_hash   s   
+r   NÚdataÚexpires_deltac                 C   sH   |   ¡ }t tj¡|pttjd }| |ddœ¡ t	j
+|tjtjdS )N©ÚminutesÚaccess©ÚexpÚtype©Ú	algorithm)Úcopyr   Únowr   Úutcr   r   Úaccess_token_expire_minutesÚupdater   ÚencodeÚ
+secret_keyr"   )r   r   Ú	to_encodeÚexpirer   r   r   Úcreate_access_token   s   
+ÿr,   c                 C   sD   |   ¡ }t tj¡ttjd }| |ddœ¡ t	j
+|tjtjdS )Nr   Úrefreshr   r!   )r#   r   r$   r   r%   r   r   Úrefresh_token_expire_minutesr'   r   r(   r)   r"   ©r   r*   r+   r   r   r   Úcreate_refresh_token   s   ÿr0   c                 C   sB   |   ¡ }t tj¡tdd }| |ddœ¡ tj|t	j
+t	jdS )ztPart 22: short-lived (30 min) reset token, distinct type so it can
+    never be replayed as an access/refresh token.é   r   Úpassword_resetr   r!   )r#   r   r$   r   r%   r   r'   r   r(   r   r)   r"   r/   r   r   r   Úcreate_password_reset_token%   s   r3   Útokenc                 C   s.   zt j| tjtjgdW S  ty   Y d S w )N)Ú
+algorithms)r   Údecoder   r)   r"   r   )r4   r   r   r   Údecode_token.   s
+   ÿr7   r   )r   r   r   Újoser   r   Úpasslib.contextr   Úapp.core.configr   r   ÚstrÚboolr   r   Údictr,   r0   r3   r7   r   r   r   r   Ú<module>   s    			File: backend/app/core/url_security.py
+"""SSRF protections for user-controlled URL fetching (Phase 7, Task 5).
+
+Used for RSS/feed URLs that come from source configuration. Operator-
+configured provider endpoints (OpenAI, Ollama, GDELT, ...) are trusted
+environment configuration and are NOT passed through this validator â€”
+Ollama legitimately runs on loopback in local deployments.
+
+Residual risk (documented): DNS is resolved for validation and then
+resolved again by httpx, so a hostile DNS server could rebind between
+checks (TOCTOU). Full pinning would require connecting to the validated
+IP with custom TLS handling; see docs/SECURITY.md.
+"""
+import asyncio
+import ipaddress
+import socket
+from urllib.parse import urlparse
+
+import httpx
+
+from app.core.config import settings
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+MAX_REDIRECTS = 5
+
+
+def _ip_is_blocked(ip: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return True
+    return not addr.is_global  # loopback/private/link-local/reserved/multicast
+
+
+async def validate_public_fetch_url(url: str, *, allow_private: bool | None = None) -> str:
+    """Validate a user-controlled fetch URL. Returns the URL unchanged or
+    raises ValueError with a safe, generic message (no internal details)."""
+    if allow_private is None:
+        allow_private = settings.allow_private_feed_urls
+    if not url or not isinstance(url, str) or len(url) > 2000:
+        raise ValueError("invalid feed URL")
+    try:
+        p = urlparse(url.strip())
+    except Exception:
+        raise ValueError("invalid feed URL")
+    if p.scheme.lower() not in ("http", "https"):
+        raise ValueError("feed URL must use http or https")
+    if not p.hostname or p.username or p.password:
+        raise ValueError("invalid feed URL")
+    if allow_private:
+        return url.strip()
+    host = p.hostname
+    # IP literal host: check directly without DNS.
+    try:
+        ipaddress.ip_address(host)
+        literal = True
+    except ValueError:
+        literal = False
+    if literal:
+        if _ip_is_blocked(host):
+            raise ValueError("feed URL resolves to a non-public address")
+        return url.strip()
+    try:
+        infos = await asyncio.to_thread(
+            socket.getaddrinfo, host, None, 0, socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError):
+        raise ValueError("feed URL host could not be resolved")
+    if not infos:
+        raise ValueError("feed URL host could not be resolved")
+    for info in infos:
+        ip = info[4][0]
+        if _ip_is_blocked(ip):
+            raise ValueError("feed URL resolves to a non-public address")
+    return url.strip()
+
+
+async def fetch_bytes_safely(url: str, *, timeout: float = 30.0,
+                             max_bytes: int | None = None,
+                             headers: dict | None = None) -> bytes:
+    """GET with per-hop SSRF validation, bounded redirects and size cap.
+    Raises ValueError for blocked URLs, httpx errors otherwise."""
+    if max_bytes is None:
+        max_bytes = settings.max_feed_response_bytes
+    current = url
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        for _ in range(MAX_REDIRECTS + 1):
+            current = await validate_public_fetch_url(current)
+            async with client.stream("GET", current, headers=headers) as resp:
+                if resp.status_code in (301, 302, 303, 307, 308):
+                    location = resp.headers.get("location")
+                    if not location:
+                        raise ValueError("feed redirect without location")
+                    from urllib.parse import urljoin
+                    current = urljoin(current, location)
+                    continue
+                resp.raise_for_status()
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in resp.aiter_bytes():
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise ValueError("feed response exceeds size limit")
+                    chunks.append(chunk)
+                return b"".join(chunks)
+    raise ValueError("feed exceeded maximum redirects")
+File: backend/app/core/security.py
+from datetime import datetime, timedelta, timezone
+
+from jose import JWTError, jwt
+from passlib.context import CryptContext
+
+from app.core.config import settings
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+
+def get_password_hash(password: str) -> str:
+    return pwd_context.hash(password)
+
+
+def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + (
+        expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
+    )
+    to_encode.update({"exp": expire, "type": "access"})
+    return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
+
+
+def create_refresh_token(data: dict) -> str:
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(
+        minutes=settings.refresh_token_expire_minutes
+    )
+    to_encode.update({"exp": expire, "type": "refresh"})
+    return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
+
+
+def create_password_reset_token(data: dict) -> str:
+    """Part 22: short-lived (30 min) reset token, distinct type so it can
+    never be replayed as an access/refresh token."""
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(minutes=30)
+    to_encode.update({"exp": expire, "type": "password_reset"})
+    return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
+
+
+def decode_token(token: str) -> dict | None:
+    try:
+        return jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+    except JWTError:
+        return None
+File: backend/app/schemas/auth.py
+from datetime import datetime
+from typing import Optional
+
+from pydantic import AliasChoices, BaseModel, EmailStr, Field, field_validator
+
+
+def _check_password_policy(v: str) -> str:
+    if len(v) < 10:
+        raise ValueError("Password must be at least 10 characters")
+    if not any(c.isalpha() for c in v) or not any(c.isdigit() for c in v):
+        raise ValueError("Password must contain at least one letter and one digit")
+    return v
+
+
+class UserBase(BaseModel):
+    email: EmailStr
+    full_name: Optional[str] = None
+    # Part 22: optional unique username (login by username OR email).
+    username: Optional[str] = Field(default=None, min_length=3, max_length=100)
+
+
+class UserCreate(UserBase):
+    password: str = Field(..., min_length=10, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def password_policy(cls, v: str) -> str:
+        return _check_password_policy(v)
+
+
+class UserLogin(BaseModel):
+    """login_id accepts a username OR an email address. The legacy field
+    name `email` is still accepted for backward compatibility."""
+
+    login_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=255,
+        validation_alias=AliasChoices("login_id", "identifier", "email"),
+    )
+    password: str
+
+    model_config = {"populate_by_name": True}
+
+
+class UserRead(UserBase):
+    id: int
+    is_active: bool
+    is_superuser: bool
+    # Part 22 account lifecycle + forced-change flag.
+    account_status: str = "active"
+    must_change_password: bool = False
+    roles: list[str] = []
+    last_login: Optional[datetime] = None
+    avatar_url: Optional[str] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class Token(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    # Part 22: frontend redirects to change-password when true.
+    must_change_password: bool = False
+    account_status: str = "active"
+
+
+class TokenPayload(BaseModel):
+    sub: Optional[str] = None
+    type: Optional[str] = None
+    exp: Optional[int] = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(..., min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_policy(cls, v: str) -> str:
+        return _check_password_policy(v)
+
+
+class PasswordResetRequest(BaseModel):
+    """Always answered generically (no account enumeration)."""
+
+    login_id: str = Field(
+        ..., min_length=1, max_length=255,
+        validation_alias=AliasChoices("login_id", "identifier", "email"))
+    model_config = {"populate_by_name": True}
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str
+    new_password: str = Field(..., min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_policy(cls, v: str) -> str:
+        return _check_password_policy(v)
+File: backend/app/schemas/__pycache__/auth.cpython-310.pyc
+o
+    âökQ  ã                   @   sÚ   d dl m Z  d dlmZ d dlmZmZmZmZmZ de	de	fdd„Z
+G dd	„ d	eƒZG d
+d„ deƒZG dd„ deƒZG dd„ deƒZG dd„ deƒZG dd„ deƒZG dd„ deƒZG dd„ deƒZG dd„ deƒZdS )é    )Údatetime)ÚOptional)ÚAliasChoicesÚ	BaseModelÚEmailStrÚFieldÚfield_validatorÚvÚreturnc                 C   sD   t | ƒdk r
+tdƒ‚tdd„ | D ƒƒrtdd„ | D ƒƒs tdƒ‚| S )Né
+   z'Password must be at least 10 charactersc                 s   ó    | ]}|  ¡ V  qd S ©N)Úisalpha©Ú.0Úc© r   õB   /home/null/Ø§Ù„ØªÙ†Ø²ÙŠÙ„Ø§Øª/Ø¹Ø¨Ø§Ø¯/backend/app/schemas/auth.pyÚ	<genexpr>
+   ó   € z)_check_password_policy.<locals>.<genexpr>c                 s   r   r   )Úisdigitr   r   r   r   r   
+   r   z7Password must contain at least one letter and one digit)ÚlenÚ
+ValueErrorÚany)r	   r   r   r   Ú_check_password_policy   s
+   $r   c                   @   s@   e Zd ZU eed< dZee ed< eddddZ	ee ed< dS )ÚUserBaseÚemailNÚ	full_nameé   éd   )ÚdefaultÚ
+min_lengthÚ
+max_lengthÚusername)
+Ú__name__Ú
+__module__Ú__qualname__r   Ú__annotations__r   r   Ústrr   r#   r   r   r   r   r      s   
+ r   c                   @   sB   e Zd ZU eddddZeed< edƒededefdd	„ƒƒZ	d
+S )Ú
+UserCreate.r   é€   ©r!   r"   Úpasswordr	   r
+   c                 C   ó   t |ƒS r   ©r   ©Úclsr	   r   r   r   Úpassword_policy   ó   zUserCreate.password_policyN)
+r$   r%   r&   r   r,   r(   r'   r   Úclassmethodr1   r   r   r   r   r)      s
+   
+ r)   c                   @   sB   e Zd ZU dZedddedddƒdZeed< eed	< d
+diZ	dS )Ú	UserLoginz€login_id accepts a username OR an email address. The legacy field
+    name `email` is still accepted for backward compatibility..é   éÿ   Úlogin_idÚ
+identifierr   ©r!   r"   Úvalidation_aliasr,   Úpopulate_by_nameTN©
+r$   r%   r&   Ú__doc__r   r   r7   r(   r'   Úmodel_configr   r   r   r   r4      s   
+ 
+ür4   c                   @   s„   e Zd ZU eed< eed< eed< dZeed< dZeed< g Z	e
+e ed< d	Zee ed
+< d	Zee ed< eed< G dd„ dƒZd	S )ÚUserReadÚidÚ	is_activeÚis_superuserÚactiveÚaccount_statusFÚmust_change_passwordÚrolesNÚ
+last_loginÚ
+avatar_urlÚ
+created_atc                   @   s   e Zd ZdZdS )zUserRead.ConfigTN)r$   r%   r&   Úfrom_attributesr   r   r   r   ÚConfig:   s    rK   )r$   r%   r&   Úintr'   ÚboolrD   r(   rE   rF   ÚlistrG   r   r   rH   rK   r   r   r   r   r?   .   s   
+ r?   c                   @   sB   e Zd ZU eed< eed< dZeed< dZeed< dZeed< d	S )
+ÚTokenÚaccess_tokenÚrefresh_tokenÚbearerÚ
+token_typeFrE   rC   rD   N)	r$   r%   r&   r(   r'   rS   rE   rM   rD   r   r   r   r   rO   >   s   
+ rO   c                   @   s>   e Zd ZU dZee ed< dZee ed< dZee	 ed< dS )ÚTokenPayloadNÚsubÚtypeÚexp)
+r$   r%   r&   rU   r   r(   r'   rV   rW   rL   r   r   r   r   rT   G   s   
+ rT   c                   @   óJ   e Zd ZU eed< eddddZeed< edƒededefd	d
+„ƒƒZ	dS )ÚChangePasswordRequestÚcurrent_password.r   r*   r+   Únew_passwordr	   r
+   c                 C   r-   r   r.   r/   r   r   r   r1   Q   r2   z%ChangePasswordRequest.password_policyN©
+r$   r%   r&   r(   r'   r   r[   r   r3   r1   r   r   r   r   rY   M   ó   
+ rY   c                   @   s:   e Zd ZU dZedddedddƒdZeed< d	d
+iZ	dS )ÚPasswordResetRequestz5Always answered generically (no account enumeration)..r5   r6   r7   r8   r   r9   r;   TNr<   r   r   r   r   r^   W   s   
+ 
+şr^   c                   @   rX   )ÚPasswordResetConfirmÚtoken.r   r*   r+   r[   r	   r
+   c                 C   r-   r   r.   r/   r   r   r   r1   d   r2   z$PasswordResetConfirm.password_policyNr\   r   r   r   r   r_   `   r]   r_   N)r   Útypingr   Úpydanticr   r   r   r   r   r(   r   r   r)   r4   r?   rO   rT   rY   r^   r_   r   r   r   r   Ú<module>   s    		
+	--- Ù…Ù„ÙØ§Øª News API Routers (Ù„ÙØ­Øµ Ø³Ø¨Ø¨ Ø§Ù„Ù€ 401) ---
+File: backend/app/api/v1/news.py
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
+
+from app.api.deps import get_current_user, require_permission
+from app.core.database import AsyncSessionLocal
+from app.db.models import Bookmark, Category, Country, NewsArticle, NewsSource, User
+from app.schemas.news import (
+    CategoryRead,
+    CountryRead,
+    LocationRead,
+    NewsArticleDetailResponse,
+    NewsArticleListResponse,
+    NewsArticleRead,
+    SourceBrief,
+)
+from app.services.audit import log_action
+from app.services.threat import effective_threat, threat_level
+
+router = APIRouter(prefix="/news", tags=["news"])
+
+_EAGER = [
+    selectinload(NewsArticle.source),
+    selectinload(NewsArticle.country),
+    selectinload(NewsArticle.category),
+    selectinload(NewsArticle.location),
+    selectinload(NewsArticle.media_assets),
+]
+
+_VALID_THREAT_LEVELS = {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"}
+_VALID_VERIFICATION = {"verified", "unverified", "disputed"}
+
+
+def _thumbnail_url(article: NewsArticle) -> Optional[str]:
+    assets = getattr(article, "media_assets", None) or []
+    for asset in assets:
+        if (asset.type or "").lower() in ("image", "photo", "thumbnail"):
+            return asset.url
+    return assets[0].url if assets else None
+
+
+def _collection_delay(article: NewsArticle) -> Optional[int]:
+    """Seconds between source publication and our first fetch (derived
+    only â€” never substituted when either timestamp is missing)."""
+    pub, seen = article.published_at, article.first_seen_at or article.fetched_at
+    if pub is None or seen is None:
+        return None
+    return max(0, int((seen - pub).total_seconds()))
+
+
+def _map_article(article: NewsArticle, dedup_count: int = 1,
+                 bookmarked: bool = False) -> NewsArticleRead:
+    eff_score, eff_level, origin = effective_threat(article)
+    return NewsArticleRead(
+        id=article.id,
+        title=article.title,
+        summary=article.summary,
+        content=article.content,
+        url=article.url,
+        author=article.author,
+        language=article.language,
+        published_at=article.published_at,
+        published_at_source=article.published_at_source,
+        source_updated_at=article.source_updated_at,
+        first_seen_at=article.first_seen_at,
+        fetched_at=article.fetched_at,
+        last_checked_at=article.last_checked_at,
+        collection_delay_seconds=_collection_delay(article),
+        is_breaking=article.is_breaking,
+        verification_status=article.verification_status,
+        threat_score=eff_score,
+        threat_level=eff_level,
+        importance_score=article.importance_score,
+        region_class=article.region_class,
+        threat_factors=article.threat_factors,
+        threat_manual=(origin == "manual"),
+        dedup_group_id=article.dedup_group_id,
+        dedup_count=max(int(dedup_count or 1), 1),
+        bookmarked=bookmarked,
+        thumbnail_url=_thumbnail_url(article),
+        source=SourceBrief.model_validate(article.source) if article.source else None,
+        country=CountryRead.model_validate(article.country) if article.country else None,
+        category=CategoryRead.model_validate(article.category) if article.category else None,
+        location=LocationRead.model_validate(article.location) if article.location else None,
+    )
+
+
+async def _dedup_counts(session, articles: list[NewsArticle]) -> dict[int, int]:
+    """Articles per same-story group (group key = dedup_group_id or own id)."""
+    keys = {(a.dedup_group_id or a.id) for a in articles}
+    if not keys:
+        return {}
+    group_key = func.coalesce(NewsArticle.dedup_group_id, NewsArticle.id)
+    rows = (await session.execute(
+        select(group_key, func.count()).where(group_key.in_(keys)).group_by(group_key)
+    )).all()
+    return {int(k): int(c) for k, c in rows}
+
+
+async def _bookmarked_ids(session, user_id: int | None,
+                          articles: list[NewsArticle]) -> set[int]:
+    if user_id is None or not articles:
+        return set()
+    ids = [a.id for a in articles]
+    rows = (await session.execute(select(Bookmark.news_article_id).where(
+        Bookmark.user_id == user_id, Bookmark.news_article_id.in_(ids)))).scalars().all()
+    return set(rows)
+
+
+async def _optional_user(request: Request) -> User | None:
+    """Resolve the caller if a valid active-account token is present.
+    (The auth gate already enforces auth for /api/v1; this only personalizes
+    responses such as the bookmarked flag.)"""
+    auth = request.headers.get("authorization") or ""
+    if not auth.lower().startswith("bearer "):
+        return None
+    from app.core.security import decode_token
+    payload = decode_token(auth[7:].strip())
+    if payload is None or payload.get("type") != "access":
+        return None
+    try:
+        user_id = int(payload.get("sub"))
+    except (TypeError, ValueError):
+        return None
+    async with AsyncSessionLocal() as session:
+        user = (await session.execute(select(User).where(
+            User.id == user_id))).scalar_one_or_none()
+    if user is None or not user.is_active or (
+            getattr(user, "account_status", None) or "active") != "active":
+        return None
+    return user
+
+
+def _apply_filters(stmt, count_stmt, *, country_id, category_id, source_id,
+                   is_breaking, language, q, date_from, date_to,
+                   verification_status=None, region_class=None,
+                   threat_level_filter=None, min_threat_score=None,
+                   has_geo=None):
+    conditions = []
+    if country_id is not None:
+        conditions.append(NewsArticle.country_id == country_id)
+    if category_id is not None:
+        conditions.append(NewsArticle.category_id == category_id)
+    if source_id is not None:
+        conditions.append(NewsArticle.source_id == source_id)
+    if is_breaking is not None:
+        conditions.append(NewsArticle.is_breaking.is_(is_breaking))
+    if language:
+        conditions.append(NewsArticle.language == language)
+    if date_from is not None:
+        conditions.append(NewsArticle.published_at >= date_from)
+    if date_to is not None:
+        conditions.append(NewsArticle.published_at <= date_to)
+    if verification_status:
+        conditions.append(NewsArticle.verification_status == verification_status)
+    if region_class:
+        conditions.append(NewsArticle.region_class == region_class)
+    if threat_level_filter:
+        lvl = threat_level_filter.upper()
+        # Effective level: manual override wins when present.
+        conditions.append(or_(
+            NewsArticle.manual_threat_level == lvl,
+            (NewsArticle.manual_threat_score.is_(None)) &
+            (NewsArticle.threat_level == lvl),
+        ))
+    if min_threat_score is not None:
+        conditions.append(func.coalesce(NewsArticle.manual_threat_score,
+                                        NewsArticle.threat_score) >= min_threat_score)
+    if has_geo is not None:
+        if has_geo:
+            conditions.append(NewsArticle.location_id.is_not(None))
+        else:
+            conditions.append(NewsArticle.location_id.is_(None))
+    if q:
+        like = f"%{q}%"
+        conditions.append(or_(NewsArticle.title.ilike(like), NewsArticle.summary.ilike(like)))
+    for cond in conditions:
+        stmt = stmt.where(cond)
+        count_stmt = count_stmt.where(cond)
+    return stmt, count_stmt
+
+
+def _order(sort: str):
+    eff_threat = func.coalesce(NewsArticle.manual_threat_score,
+                                NewsArticle.threat_score)
+    if sort == "date_asc":
+        return NewsArticle.published_at.asc().nulls_last()
+    if sort == "threat_desc":
+        return eff_threat.desc().nulls_last()
+    if sort == "importance_desc":
+        return NewsArticle.importance_score.desc().nulls_last()
+    if sort == "fetched_desc":
+        return func.coalesce(NewsArticle.first_seen_at,
+                             NewsArticle.fetched_at).desc().nulls_last()
+    return NewsArticle.published_at.desc().nulls_last()
+
+
+@router.get("/bookmarks", response_model=NewsArticleListResponse)
+async def list_bookmarks(request: Request,
+                         user: User = Depends(get_current_user),
+                         page: int = Query(1, ge=1),
+                         size: int = Query(20, ge=1, le=100)):
+    async with AsyncSessionLocal() as session:
+        count_stmt = (select(func.count()).select_from(Bookmark)
+                      .where(Bookmark.user_id == user.id))
+        total = (await session.execute(count_stmt)).scalar_one()
+        stmt = (select(NewsArticle).join(Bookmark,
+                                         Bookmark.news_article_id == NewsArticle.id)
+                .where(Bookmark.user_id == user.id)
+                .options(*_EAGER)
+                .order_by(Bookmark.created_at.desc())
+                .offset((page - 1) * size).limit(size))
+        articles = (await session.execute(stmt)).scalars().all()
+        counts = await _dedup_counts(session, articles)
+        items = [_map_article(a, counts.get(a.dedup_group_id or a.id, 1), True)
+                 for a in articles]
+    return NewsArticleListResponse(items=items, total=total, page=page, size=size)
+
+
+@router.get("", response_model=NewsArticleListResponse)
+async def list_news(
+    request: Request,
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+    country_id: Optional[int] = None,
+    country_code: Optional[str] = None,
+    category_id: Optional[int] = None,
+    source_id: Optional[int] = None,
+    is_breaking: Optional[bool] = None,
+    language: Optional[str] = None,
+    q: Optional[str] = None,
+    date_from: Optional[datetime] = None,
+    date_to: Optional[datetime] = None,
+    verification_status: Optional[str] = None,
+    region_class: Optional[str] = None,
+    threat_level: Optional[str] = None,
+    min_threat_score: Optional[int] = Query(None, ge=0, le=100),
+    has_geo: Optional[bool] = None,
+    sort: str = Query("date_desc", pattern="^(date_desc|date_asc|threat_desc|importance_desc|fetched_desc)$"),
+):
+    if threat_level is not None and threat_level.upper() not in _VALID_THREAT_LEVELS:
+        raise HTTPException(422, f"Unknown threat_level: {threat_level}")
+    caller = await _optional_user(request)
+    async with AsyncSessionLocal() as session:
+        stmt = select(NewsArticle).options(*_EAGER).order_by(_order(sort))
+        count_stmt = select(func.count()).select_from(NewsArticle)
+        if country_code:
+            code = country_code.strip().upper()
+            stmt = stmt.join(Country, NewsArticle.country_id == Country.id)
+            count_stmt = count_stmt.join(Country, NewsArticle.country_id == Country.id)
+            stmt = stmt.where(Country.code == code)
+            count_stmt = count_stmt.where(Country.code == code)
+        stmt, count_stmt = _apply_filters(
+            stmt, count_stmt, country_id=country_id, category_id=category_id,
+            source_id=source_id, is_breaking=is_breaking, language=language,
+            q=q, date_from=date_from, date_to=date_to,
+            verification_status=verification_status, region_class=region_class,
+            threat_level_filter=threat_level, min_threat_score=min_threat_score,
+            has_geo=has_geo)
+        total = (await session.execute(count_stmt)).scalar_one()
+        stmt = stmt.offset((page - 1) * size).limit(size)
+        result = await session.execute(stmt)
+        articles = result.scalars().all()
+        counts = await _dedup_counts(session, articles)
+        bookmarked = await _bookmarked_ids(
+            session, caller.id if caller else None, articles)
+        items = [_map_article(a, counts.get(a.dedup_group_id or a.id, 1),
+                              a.id in bookmarked) for a in articles]
+
+    return NewsArticleListResponse(items=items, total=total, page=page, size=size)
+
+
+@router.get("/{article_id}", response_model=NewsArticleDetailResponse)
+async def get_news_detail(article_id: int, request: Request):
+    caller = await _optional_user(request)
+    async with AsyncSessionLocal() as session:
+        article = (await session.execute(
+            select(NewsArticle).options(*_EAGER).where(NewsArticle.id == article_id)
+        )).scalar_one_or_none()
+        if not article:
+            raise HTTPException(404, "article not found")
+
+        related_stmt = select(NewsArticle).options(*_EAGER).where(NewsArticle.id != article_id)
+        if article.category_id is not None:
+            related_stmt = related_stmt.where(NewsArticle.category_id == article.category_id)
+        elif article.country_id is not None:
+            related_stmt = related_stmt.where(NewsArticle.country_id == article.country_id)
+        related_stmt = related_stmt.order_by(NewsArticle.published_at.desc().nulls_last()).limit(5)
+        related = (await session.execute(related_stmt)).scalars().all()
+
+        counts = await _dedup_counts(session, [article, *related])
+        bookmarked = await _bookmarked_ids(
+            session, caller.id if caller else None, [article])
+        return NewsArticleDetailResponse(
+            article=_map_article(article, counts.get(article.dedup_group_id or article.id, 1),
+                                 article.id in bookmarked),
+            related=[_map_article(a, counts.get(a.dedup_group_id or a.id, 1))
+                     for a in related],
+        )
+
+
+@router.post("/{article_id}/bookmark")
+async def add_bookmark(article_id: int, request: Request,
+                       user: User = Depends(get_current_user)):
+    async with AsyncSessionLocal() as session:
+        article = (await session.execute(select(NewsArticle).where(
+            NewsArticle.id == article_id))).scalar_one_or_none()
+        if not article:
+            raise HTTPException(404, "article not found")
+        existing = (await session.execute(select(Bookmark).where(
+            Bookmark.user_id == user.id,
+            Bookmark.news_article_id == article_id))).scalar_one_or_none()
+        if existing is None:
+            session.add(Bookmark(user_id=user.id, news_article_id=article_id))
+            try:
+                await session.flush()
+            except IntegrityError:  # concurrent duplicate -> idempotent
+                await session.rollback()
+                return {"article_id": article_id, "bookmarked": True}
+            await log_action(session, user_id=user.id, action="news.bookmarked",
+                             resource_type="news_article", resource_id=article_id,
+                             user_agent=request.headers.get("user-agent"))
+            await session.commit()
+    return {"article_id": article_id, "bookmarked": True}
+
+
+@router.delete("/{article_id}/bookmark")
+async def remove_bookmark(article_id: int, request: Request,
+                          user: User = Depends(get_current_user)):
+    async with AsyncSessionLocal() as session:
+        existing = (await session.execute(select(Bookmark).where(
+            Bookmark.user_id == user.id,
+            Bookmark.news_article_id == article_id))).scalar_one_or_none()
+        if existing is not None:
+            await session.delete(existing)
+            await log_action(session, user_id=user.id, action="news.bookmark_removed",
+                             resource_type="news_article", resource_id=article_id,
+                             user_agent=request.headers.get("user-agent"))
+            await session.commit()
+    return {"article_id": article_id, "bookmarked": False}
+
+
+class VerificationUpdate(BaseModel):
+    verification_status: Optional[str] = None
+    manual_threat_score: Optional[int] = Field(None, ge=0, le=100)
+    manual_threat_level: Optional[str] = None
+    clear_manual_threat: bool = False
+
+
+@router.patch("/{article_id}/verification", response_model=NewsArticleRead)
+async def review_article(article_id: int, payload: VerificationUpdate,
+                         request: Request,
+                         user: User = Depends(require_permission("events:review"))):
+    """Analyst review: verification status + optional manual threat
+    override (Part 22 Â§10). Only verified|unverified|disputed are valid;
+    the manual override always records reviewer + timestamp."""
+    if payload.verification_status is not None and \
+            payload.verification_status not in _VALID_VERIFICATION:
+        raise HTTPException(422, "verification_status must be one of: "
+                                 "verified, unverified, disputed")
+    if payload.manual_threat_level is not None and \
+            payload.manual_threat_level.upper() not in _VALID_THREAT_LEVELS:
+        raise HTTPException(422, f"Unknown manual_threat_level: {payload.manual_threat_level}")
+    if payload.verification_status is None and payload.manual_threat_score is None \
+            and not payload.clear_manual_threat:
+        raise HTTPException(422, "Nothing to update")
+
+    async with AsyncSessionLocal() as session:
+        article = (await session.execute(
+            select(NewsArticle).options(*_EAGER).where(NewsArticle.id == article_id)
+        )).scalar_one_or_none()
+        if not article:
+            raise HTTPException(404, "article not found")
+        changes: dict = {}
+        if payload.verification_status is not None:
+            article.verification_status = payload.verification_status
+            changes["verification_status"] = payload.verification_status
+        if payload.clear_manual_threat:
+            article.manual_threat_score = None
+            article.manual_threat_level = None
+            article.threat_reviewed_by = None
+            article.threat_reviewed_at = None
+            changes["manual_threat_cleared"] = True
+        elif payload.manual_threat_score is not None:
+            article.manual_threat_score = payload.manual_threat_score
+            article.manual_threat_level = (
+                payload.manual_threat_level.upper() if payload.manual_threat_level
+                else threat_level(payload.manual_threat_score))
+            article.threat_reviewed_by = user.id
+            article.threat_reviewed_at = datetime.now(timezone.utc)
+            changes["manual_threat_score"] = payload.manual_threat_score
+            changes["manual_threat_level"] = article.manual_threat_level
+        await log_action(session, user_id=user.id, action="news.verification_reviewed",
+                         resource_type="news_article", resource_id=article_id,
+                         details=changes,
+                         user_agent=request.headers.get("user-agent"))
+        await session.commit()
+        await session.refresh(article)
+        # Eager relationships survive refresh via _EAGER re-query:
+        article = (await session.execute(
+            select(NewsArticle).options(*_EAGER).where(NewsArticle.id == article_id)
+        )).scalar_one()
+        counts = await _dedup_counts(session, [article])
+        return _map_article(article, counts.get(article.dedup_group_id or article.id, 1))
+File: backend/app/connectors/newsapi.py
+import httpx
+
+from app.core.config import settings
+from app.core.logging import get_logger
+from app.services.normalize import normalize_article
+from .base import BaseConnector, ConnectorNotConfiguredError, ConnectorRegistry
+
+logger = get_logger(__name__)
+
+
+class NewsAPIConnector(BaseConnector):
+    """NewsAPI.org. config: endpoint(top-headlines|everything), query/q, sources,
+    country, category, language, page_size. Requires NEWSAPI_KEY."""
+
+    def _key(self) -> str:
+        creds = self.config.credentials or {}
+        return creds.get("api_key") or settings.newsapi_key
+
+    async def fetch(self):
+        key = self._key()
+        if not key:
+            raise ConnectorNotConfiguredError("NEWSAPI_KEY is not configured")
+        cfg = self.config.config or {}
+        endpoint = cfg.get("endpoint", "top-headlines" if not cfg.get("query") else "everything")
+        params: dict = {"apiKey": key, "pageSize": int(cfg.get("page_size", 25))}
+        if endpoint == "top-headlines":
+            for k in ("country", "category", "sources"):
+                if cfg.get(k):
+                    params[k] = cfg[k]
+            if cfg.get("query"):
+                params["q"] = cfg["query"]
+        else:
+            if cfg.get("query"):
+                params["q"] = cfg["query"]
+            if cfg.get("sources"):
+                params["sources"] = cfg["sources"]
+            if cfg.get("language"):
+                params["language"] = cfg["language"]
+            if cfg.get("from"):
+                params["from"] = cfg["from"]
+            params["sortBy"] = cfg.get("sort_by", "publishedAt")
+        async with httpx.AsyncClient(timeout=self.config.timeout) as client:
+            resp = await client.get(f"https://newsapi.org/v2/{endpoint}", params=params)
+            resp.raise_for_status()
+            return resp.json().get("articles", [])
+
+    async def normalize(self, raw_data):
+        cfg = self.config.config or {}
+        out = []
+        for item in raw_data:
+            n = normalize_article({
+                "title": item.get("title"),
+                "url": item.get("url"),
+                "summary": item.get("description"),
+                "content": item.get("content"),
+                "author": item.get("author"),
+                "published_at": item.get("publishedAt"),
+                "language": cfg.get("language"),
+            }, source_language=cfg.get("language"), country_code=cfg.get("country"))
+            if n:
+                out.append(n)
+        return out
+
+    async def health_check(self) -> bool:
+        if not self._key():
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                r = await client.get("https://newsapi.org/v2/top-headlines",
+                                     params={"apiKey": self._key(), "pageSize": 1})
+                return r.status_code == 200
+        except Exception:
+            return False
+
+
+ConnectorRegistry.register("newsapi", NewsAPIConnector)
+File: backend/app/schemas/news.py
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, HttpUrl
+
+
+class CategoryRead(BaseModel):
+    id: int
+    name: str
+    slug: str
+    color: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class CountryRead(BaseModel):
+    id: int
+    code: str
+    name_en: str
+    name_ar: Optional[str] = None
+    region: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class SourceBrief(BaseModel):
+    id: int
+    name: str
+    type: str
+    url: str
+    language: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class NewsArticleRead(BaseModel):
+    id: int
+    title: str
+    summary: Optional[str] = None
+    content: Optional[str] = None
+    url: str
+    author: Optional[str] = None
+    language: Optional[str] = None
+    # Part 22 Â§5: honest timekeeping â€” published_at is the source's own
+    # time (None when the source did not provide one); first_seen/fetched
+    # are OUR ingestion times; delay is derived, never substituted.
+    published_at: Optional[datetime] = None
+    published_at_source: Optional[str] = None
+    source_updated_at: Optional[datetime] = None
+    first_seen_at: Optional[datetime] = None
+    fetched_at: Optional[datetime] = None
+    last_checked_at: Optional[datetime] = None
+    collection_delay_seconds: Optional[int] = None
+    is_breaking: bool
+    verification_status: str
+    # Part 22 Â§10 threat/importance (effective values: manual override
+    # wins over the deterministic assessment when an analyst set one).
+    threat_score: Optional[int] = None
+    threat_level: Optional[str] = None
+    importance_score: Optional[int] = None
+    region_class: Optional[str] = None
+    threat_factors: Optional[dict] = None
+    threat_manual: bool = False
+    # Part 22 Â§4 dedup group size (same-story coverage incl. this article).
+    dedup_group_id: Optional[int] = None
+    dedup_count: int = 1
+    bookmarked: bool = False
+    thumbnail_url: Optional[str] = None
+    source: Optional[SourceBrief] = None
+    country: Optional[CountryRead] = None
+    category: Optional[CategoryRead] = None
+    location: Optional["LocationRead"] = None
+
+    class Config:
+        from_attributes = True
+
+
+class LocationRead(BaseModel):
+    id: int
+    city: Optional[str] = None
+    place_name: Optional[str] = None
+    country_id: Optional[int] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    # Part 22 Â§8 geo provenance.
+    precision: Optional[str] = None
+    coordinate_source: Optional[str] = None
+    verification_status: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class NewsArticleDetailResponse(BaseModel):
+    article: NewsArticleRead
+    related: list[NewsArticleRead] = []
+
+
+class NewsArticleListResponse(BaseModel):
+    items: list[NewsArticleRead]
+    total: int
+    page: int
+    size: int
+
+==================== 4. ÙØ­Øµ Ø§Ù„ÙØ±ÙˆÙ†Øª Ø¥Ù†Ø¯ (React Hooks & Dashboard) ====================
+--- frontend/src/lib/use-live.ts ---
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+
+import { getToken } from "@/lib/api";
+
+export type LiveStatus = "live" | "connecting" | "disconnected";
+
+/** Derives the WebSocket base URL from NEXT_PUBLIC_API_URL.
+ *  - If NEXT_PUBLIC_API_URL is set (e.g. https://api.example.com), WS connects to wss://api.example.com/ws/news
+ *  - If empty (same-origin /api/v1 via Next rewrites), WS connects to same-origin /ws/news (Nginx proxies /ws/ to backend) */
+function getWsUrl(): string {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (!apiUrl) return `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws/news`;
+
+  try {
+    const u = new URL(apiUrl);
+    const wsProto = u.protocol === "https:" ? "wss:" : "ws:";
+    return `${wsProto}//${u.host}/ws/news`;
+  } catch {
+    return `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws/news`;
+  }
+}
+
+/** Connects to the backend /ws/news feed, invalidates
+ *  news/stats/sources queries on collection events, auto-reconnects. */
+export function useLiveFeed(): LiveStatus {
+  const [status, setStatus] = useState<LiveStatus>("connecting");
+  const queryClient = useQueryClient();
+  const retryRef = useRef(1000);
+
+  useEffect(() => {
+    let socket: WebSocket | null = null;
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const connect = () => {
+      if (closed) return;
+      setStatus("connecting");
+      const token = getToken();
+      const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+      socket = new WebSocket(`${getWsUrl()}${qs}`);
+      socket.onopen = () => {
+        retryRef.current = 1000;
+        setStatus("live");
+      };
+      socket.onmessage = () => {
+        void queryClient.invalidateQueries({ queryKey: ["news"] });
+        void queryClient.invalidateQueries({ queryKey: ["stats"] });
+        void queryClient.invalidateQueries({ queryKey: ["sources"] });
+        void queryClient.invalidateQueries({ queryKey: ["meta"] });
+        void queryClient.invalidateQueries({ queryKey: ["social"] });
+        void queryClient.invalidateQueries({ queryKey: ["social-jobs"] });
+        void queryClient.invalidateQueries({ queryKey: ["media"] });
+        void queryClient.invalidateQueries({ queryKey: ["media-stats"] });
+        void queryClient.invalidateQueries({ queryKey: ["rules"] });
+      };
+      socket.onerror = () => socket?.close();
+      socket.onclose = () => {
+        if (closed) return;
+        setStatus("disconnected");
+        timer = setTimeout(connect, retryRef.current);
+        retryRef.current = Math.min(retryRef.current * 2, 30000);
+      };
+    };
+
+    connect();
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      socket?.close();
+    };
+  }, [queryClient]);
+
+  return status;
+}
+--- frontend/src/app/dashboard/page.tsx ---
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IntelMap } from "@/components/feed/intel-map";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import {
+  ShieldAlert,
+  Newspaper,
+  Activity,
+  Clock3,
+  Globe,
+  Play,
+  Zap,
+  Users,
+  Lock,
+  Terminal,
+} from "lucide-react";
+import { api, ApiError, type DashboardStats, type NewsArticle } from "@/lib/api";
+import { useI18n, type DictKey } from "@/lib/i18n";
+import { formatDate, formatNumber, timeAgo, type UiLang } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+function StatCard({
+  label,
+  value,
+  icon: Icon,
+  variant = "default",
+}: {
+  label: string;
+  value: string | number;
+  icon: typeof Zap;
+  variant?: "default" | "warning" | "success" | "destructive";
+}) {
+  const border = variant === "warning" ? "border-warning/30" : variant === "success" ? "border-success/30" : variant === "destructive" ? "border-destructive/30" : "border-primary/30";
+  const text = variant === "warning" ? "text-warning" : variant === "success" ? "text-success" : variant === "destructive" ? "text-destructive" : "text-primary";
+  return (
+    <Card className={cn("glass p-3", border, "hover:border-primary/50 transition-colors")}>
+      <div className="flex items-center justify-between mb-2">
+        <Icon className={cn("h-4 w-4", text)} />
+        <Badge variant={variant === "default" ? "secondary" : variant === "warning" ? "outline" : variant === "success" ? "outline" : variant} className={cn(
+          "h-6 px-1.5 text-[10px]",
+          variant === "warning" && "border-warning/40 text-warning bg-warning/10",
+          variant === "success" && "border-success/40 text-success bg-success/10",
+          variant === "destructive" && "border-destructive/40 text-destructive bg-destructive/10"
+        )}>
+          {variant === "warning" ? "ØªÙ†Ø¨ÙŠÙ‡" : variant === "success" ? "Ø³Ù„ÙŠÙ…" : variant === "destructive" ? "Ø­Ø±Ø¬" : "Ø¹Ø§Ù…"}
+        </Badge>
+      </div>
+      <div className="flex items-baseline gap-1">
+        <span className="font-mono text-xl font-bold tabular-nums text-foreground">{value}</span>
+        <span className="text-xs font-medium text-muted-foreground uppercase tracking-tight">{label}</span>
+      </div>
+    </Card>
+  );
+}
+
+function NewsItem({ article, lang }: { article: NewsArticle; lang: UiLang }) {
+  const threatLevel = article.threat_level;
+  const isBreaking = article.is_breaking;
+  return (
+    <Link
+      href={`/news/${article.id}`}
+      className="block rounded-xl border border-transparent p-3 transition-all duration-200 group hover:bg-primary/5 hover:border-primary/20 hover:-translate-y-0.5"
+      aria-label={article.title}
+    >
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h4 className="text-[12px] font-bold leading-snug group-hover:text-primary line-clamp-2 text-foreground" dir="auto">
+            {article.title}
+          </h4>
+          <div className="mt-1.5 flex items-center gap-x-1.5 gap-y-0.5 text-[9px] text-muted-foreground">
+            {article.source && (
+              <span className="flex items-center gap-0.5">
+                <Globe className="h-2.5 w-2.5 shrink-0" />
+                <span dir="auto">{article.source.name}</span>
+              </span>
+            )}
+            {article.published_at && (
+              <span className="flex items-center gap-0.5">
+                <Clock3 className="h-2.5 w-2.5 shrink-0" />
+                <time>{timeAgo(article.published_at, lang)}</time>
+              </span>
+            )}
+            {article.location?.city && (
+              <span className="inline-flex items-center gap-0.5 text-primary/90">
+                <span className="h-1 w-1 rounded-full bg-primary inline-block" />
+                <span dir="auto">{article.location.city}</span>
+              </span>
+            )}
+            {threatLevel && (
+              <span className={cn(
+                "px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border",
+                threatLevel === "CRITICAL" && "bg-red-500/20 text-red-400 border-red-500/40",
+                threatLevel === "HIGH" && "bg-orange-500/20 text-orange-400 border-orange-500/40",
+                threatLevel === "MEDIUM" && "bg-amber-500/20 text-amber-300 border-amber-500/40",
+                threatLevel === "LOW" && "bg-lime-500/20 text-lime-300 border-lime-500/40"
+              )}>{threatLevel}</span>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {isBreaking && (
+            <span className="h-1.5 w-1.5 rounded-full bg-destructive animate-pulse shadow-[0_0_8px_hsl(358,78%,56%/0.6)]" aria-label={lang === "ar" ? "Ø¹Ø§Ø¬Ù„" : "Breaking"} />
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+function IntelligenceFeed({ articles, lang, t }: { articles: NewsArticle[]; lang: UiLang; t: (key: DictKey) => string }) {
+  if (articles.length === 0) {
+    return (
+      <Card className="glass border-glow p-4">
+        <CardHeader className="px-0 py-0 flex flex-row items-center justify-between mb-3">
+          <div className="flex items-center gap-1.5">
+            <Newspaper className="h-3.5 w-3.5 text-primary" />
+            <CardTitle className="text-xs font-bold tracking-tight">{t("nav_news")}</CardTitle>
+          </div>
+          <Link href="/news" className="text-[9px] text-primary hover:underline font-medium">{t("all")}</Link>
+        </CardHeader>
+        <CardContent className="p-0 pt-2">
+          <EmptyState message={t("noResults")} />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="glass border-glow overflow-hidden flex flex-col h-full">
+      <CardHeader className="px-3 py-2 border-b border-border/60 flex flex-row items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          <Newspaper className="h-3.5 w-3.5 text-primary" />
+          <CardTitle className="text-xs font-bold tracking-tight">{t("nav_news")}</CardTitle>
+        </div>
+        <Link href="/news" className="text-[9px] text-primary hover:underline font-medium">{t("all")}</Link>
+      </CardHeader>
+      <CardContent className="p-1.5 space-y-1.5 flex-1 overflow-y-auto">
+        {articles.map((a) => (
+          <NewsItem key={a.id} article={a} lang={lang} />
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function StatusRow({ healthy, label }: { healthy: boolean | null; label: string }) {
+  const { t } = useI18n();
+  const color = healthy === null ? "bg-muted-foreground/50" : healthy ? "bg-success" : "bg-destructive";
+  const text = healthy === null ? "â€”" : healthy ? t("health_healthy") : t("health_unhealthy");
+  const txtColor = healthy === null ? "text-muted-foreground" : healthy ? "text-success" : "text-destructive";
+  return (
+    <div className="flex items-center gap-1.5 text-[10px]" title={label}>
+      <span className={cn("h-2 w-2 rounded-full shrink-0", color)} />
+      <span className={cn("font-mono tabular-nums", txtColor)}>{text}</span>
+      <span className="text-muted-foreground truncate">{label}</span>
+    </div>
+  );
+}
+
+function OperationalStatus({
+  stats,
+  health,
+  ready,
+  lang,
+  t,
+}: {
+  stats: DashboardStats;
+  health: { status: string; environment: string } | null;
+  ready: { status: string; checks: { name: string; healthy: boolean; detail: string }[] } | null;
+  lang: UiLang;
+  t: (key: DictKey) => string;
+}) {
+  const activeSources = stats.sources.filter((s) => s.is_active && s.sync_status === "ok").length;
+  const dbHealthy = ready?.checks.find((c) => c.name === "database")?.healthy ?? null;
+  const redisHealthy = ready?.checks.find((c) => c.name === "redis")?.healthy ?? null;
+  const backendOk = health?.status === "ok";
+
+  return (
+    <Card className="glass border-glow overflow-hidden">
+      <CardHeader className="px-3 py-2 border-b border-border/60 flex flex-row items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          <Activity className="h-3.5 w-3.5 text-primary" />
+          <CardTitle className="text-xs font-bold tracking-tight">{t("health_title")}</CardTitle>
+        </div>
+        <Link href="/system-health" className="text-[9px] text-primary hover:underline font-medium">{t("js_details")}</Link>
+      </CardHeader>
+      <CardContent className="px-3 py-2 space-y-2.5">
+        <div className="space-y-1">
+          <StatusRow healthy={backendOk} label={t("health_title")} />
+          <StatusRow healthy={dbHealthy} label={t("health_db")} />
+          <StatusRow healthy={redisHealthy} label={t("health_redis")} />
+        </div>
+
+        <div className="border-t border-border/40 pt-2 space-y-1.5">
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-muted-foreground">{t("dash_activeSources")}</span>
+            <Badge variant="secondary">{activeSources} / {stats.total_sources}</Badge>
+          </div>
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-muted-foreground">{t("dash_lastSuccess")}</span>
+            <span className="font-mono tabular-nums text-primary">
+              {stats.last_successful_collection
+                ? `${formatDate(stats.last_successful_collection, lang)} (${timeAgo(stats.last_successful_collection, lang)})`
+                : t("never")}
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-muted-foreground">{t("dash_recentFailed")}</span>
+            <Badge variant={stats.failed_jobs_24h > 20 ? "destructive" : "secondary"}>
+              {formatNumber(stats.failed_jobs_24h, lang)}
+            </Badge>
+          </div>
+        </div>
+
+        <div className="border-t border-border/40 pt-2 space-y-1.5">
+          <StatCard
+            label={t("dash_total")}
+            value={formatNumber(stats.total_articles, lang)}
+            icon={Zap}
+            variant="default"
+          />
+          <StatCard
+            label={t("dash_breaking")}
+            value={formatNumber(stats.breaking_articles, lang)}
+            icon={Play}
+            variant="warning"
+          />
+          <StatCard
+            label={t("dash_activeSources")}
+            value={`${activeSources}/${stats.total_sources}`}
+            icon={Users}
+            variant="success"
+          />
+        </div>
+
+        {stats.by_country.length > 0 && (
+          <div className="border-t border-border/40 pt-2 space-y-1">
+            <p className="text-[9px] font-medium text-muted-foreground uppercase tracking-tight">{t("dash_byCountry")}</p>
+            <div className="space-y-0.5 max-h-32 overflow-y-auto">
+              {stats.by_country.slice(0, 6).map((c) => (
+                <div key={c.code} className="flex items-center justify-between text-[10px]">
+                  <span className="text-muted-foreground truncate" dir="auto">
+                    {lang === "ar" && c.name_ar ? c.name_ar : c.name_en}
+                  </span>
+                  <span className="font-mono tabular-nums text-foreground">{formatNumber(c.count, lang)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="border-t border-border/40 pt-2">
+          <Link
+            href="/ai"
+            className="flex items-center justify-center gap-1.5 w-full text-[10px] font-medium px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors"
+          >
+            <Zap className="h-3 w-3" />
+            {t("nav_ai")}
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function DashboardPage() {
+  const { t, lang } = useI18n();
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [latestNews, setLatestNews] = useState<NewsArticle[]>([]);
+  const [health, setHealth] = useState<{ status: string; environment: string } | null>(null);
+  const [ready, setReady] = useState<{ status: string; checks: { name: string; healthy: boolean; detail: string }[] } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [s, n] = await Promise.all([
+          api.getStats(),
+          api.getNews({ sort: "date_desc", size: 10 }),
+        ]);
+        if (!cancelled) {
+          setStats(s);
+          setLatestNews(n.items ?? []);
+        }
+      } catch (e) {
+        if (!cancelled) {
+          const status = e instanceof ApiError ? e.status : 0;
+          if (status === 401 || status === 403) {
+            setError("auth-required");
+          } else {
+            setError("ÙØ´Ù„ ØªØ­Ù…ÙŠÙ„ Ø¨ÙŠØ§Ù†Ø§Øª Ù„ÙˆØ­Ø© Ø§Ù„ØªØ­ÙƒÙ…");
+          }
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [h, r] = await Promise.all([api.getHealth(), api.getHealthReady()]);
+        if (!cancelled) {
+          setHealth(h);
+          setReady(r);
+        }
+      } catch { /* keep existing */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (error === "auth-required") router.replace("/login");
+  }, [error, router]);
+
+  if (loading) return (
+    <div className="mx-auto max-w-6xl py-12">
+      <LoadingState rows={6} />
+    </div>
+  );
+  if (error === "auth-required") {
+    return null;
+  }
+  if (error) return <ErrorState onRetry={() => void queryClient.invalidateQueries()} />;
+  if (!stats) return <ErrorState onRetry={() => void queryClient.invalidateQueries()} />;
+
+  const activeCount = stats.sources.filter((s) => s.is_active && s.sync_status === "ok").length;
+
+  return (
+    <div className="min-h-screen space-y-0">
+      {/* Top Command Strip */}
+      <header className="sticky top-0 z-40 border-b border-border/40 bg-background/80 backdrop-blur-md px-4 py-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/40 shadow-lg shadow-primary/25">
+              <ShieldAlert className="h-4.5 w-4.5 text-primary-foreground" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-bold tracking-tight text-sm text-foreground">{t("nav_dashboard_map")}</h1>
+              <p className="text-[9px] text-muted-foreground">{t("tagline")}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[10px]">
+            <StatCard
+              label={t("dash_total")}
+              value={formatNumber(stats.total_articles, lang)}
+              icon={Zap}
+              variant="default"
+            />
+            <StatCard
+              label={t("dash_breaking")}
+              value={formatNumber(stats.breaking_articles, lang)}
+              icon={Play}
+              variant="warning"
+            />
+            <StatCard
+              label={t("dash_activeSources")}
+              value={`${activeCount}/${stats.total_sources}`}
+              icon={Users}
+              variant="success"
+            />
+          </div>
+        </div>
+      </header>
+
+      {/* Quick access to secondary modules */}
+      <nav aria-label={t("dash_quickLinks")} className="flex flex-wrap items-center gap-1.5 border-b border-border/40 bg-card/50 px-4 py-1.5 backdrop-blur-sm">
+        <span className="hud-label text-primary/80">{t("dash_quickLinks")}:</span>
+        {([
+          ["/events", "nav_events"], ["/timeline", "nav_timeline"], ["/entities", "nav_entities"],
+          ["/correlations", "nav_correlations"], ["/reports", "nav_reports"], ["/map", "nav_map"],
+          ["/middle-east", "nav_middleEast"], ["/world", "nav_world"], ["/media", "nav_media"],
+          ["/json-sources", "nav_json_sources"], ["/notifications", "nav_notifications"], ["/admin/audit", "nav_audit"],
+        ] as [string, DictKey][]).map(([href, key]) => (
+          <Link key={href} href={href} className="rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary">
+            {t(key)}
+          </Link>
+        ))}
+      </nav>
+
+      {/* Main Workspace */}
+      <div className="grid grid-cols-[260px_minmax(0,1fr)_320px] gap-0 min-h-[calc(100vh-72px)]">
+        {/* LEFT â€” Live Intelligence Feed (compact rail) */}
+        <aside className="space-y-2 min-w-0">
+          <IntelligenceFeed articles={latestNews} lang={lang} t={t} />
+        </aside>
+
+        {/* CENTER â€” Dominant Intelligence Map */}
+        <main className="min-w-0 flex-1">
+          <IntelMap />
+        </main>
+
+        {/* RIGHT â€” Compact Operational Status */}
+        <aside className="space-y-2">
+          <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
+        </aside>
+      </div>
+    </div>
+  );
+}
+--- Ø§Ù„Ø¨Ø­Ø« Ø¹Ù† Hooks Ù…Ø³ØªØ®Ø¯Ù…Ø© Ø¨Ø¹Ø¯ Ø´Ø±ÙˆØ· return (Ø³Ø¨Ø¨ Ø®Ø·Ø£ #310 / #185) ---
+frontend/src/app/search/page.tsx:4:import { useState, useEffect } from "react";
+frontend/src/app/search/page.tsx:8:  const [query, setQuery] = useState("");
+frontend/src/app/search/page.tsx:9:  const [scope, setScope] = useState("all");
+frontend/src/app/search/page.tsx:10:  const [results, setResults] = useState<AiSearchItem[]>([]);
+frontend/src/app/search/page.tsx:11:  const [loading, setLoading] = useState(false);
+frontend/src/app/search/page.tsx:12:  const [error, setError] = useState<string | null>(null);
+frontend/src/app/search/page.tsx:13:  const [page, setPage] = useState(1);
+frontend/src/app/search/page.tsx:14:  const [size] = useState(20);
+frontend/src/app/search/page.tsx:17:  useEffect(() => {
+frontend/src/app/sources/page.tsx:3:import { useEffect, useState } from "react";
+frontend/src/app/sources/page.tsx:27:  const [form, setForm] = useState<FormState>(emptyForm);
+frontend/src/app/sources/page.tsx:28:  const [editingId, setEditingId] = useState<number | null>(null);
+frontend/src/app/sources/page.tsx:29:  const [formOpen, setFormOpen] = useState(false);
+frontend/src/app/sources/page.tsx:30:  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+frontend/src/app/sources/page.tsx:31:  const [email, setEmail] = useState("");
+frontend/src/app/sources/page.tsx:32:  const [password, setPassword] = useState("");
+frontend/src/app/sources/page.tsx:33:  const [me, setMe] = useState<{ email: string } | null>(null);
+frontend/src/app/sources/page.tsx:34:  const [collectingId, setCollectingId] = useState<number | null>(null);
+frontend/src/app/sources/page.tsx:40:  useEffect(() => {
+frontend/src/app/sources/page.tsx:162:    if (!s.is_active) return <Badge variant="outline">{t("src_stateDisabled")}</Badge>;
+frontend/src/app/sources/page.tsx:163:    if (s.sync_status === "error" || (s.consecutive_failures ?? 0) >= 3) return <Badge variant="destructive">{t("src_stateFailed")}</Badge>;
+frontend/src/app/sources/page.tsx:164:    if (s.sync_status === "ok" && ((s.consecutive_failures ?? 0) > 0 || s.error_count > 0)) return <Badge variant="secondary" className="border-warning/60 text-warning">{t("src_stateDegraded")}</Badge>;
+frontend/src/app/sources/page.tsx:165:    if (s.sync_status === "ok") return <Badge variant="accent">{t("src_stateActive")}</Badge>;
+frontend/src/app/login/page.tsx:3:import { Suspense, useEffect, useState } from "react";
+frontend/src/app/login/page.tsx:16:  if (raw && raw.startsWith("/") && !raw.startsWith("//") && raw !== "/login") return raw;
+frontend/src/app/login/page.tsx:25:  const [loginId, setLoginId] = useState("");
+frontend/src/app/login/page.tsx:26:  const [password, setPassword] = useState("");
+frontend/src/app/login/page.tsx:27:  const [remember, setRemember] = useState(true);
+frontend/src/app/login/page.tsx:28:  const [error, setError] = useState("");
+frontend/src/app/login/page.tsx:30:  useEffect(() => {
+frontend/src/app/correlations/page.tsx:8:import { useEffect, useState } from "react";
+frontend/src/app/correlations/page.tsx:12:  const [eventId, setEventId] = useState<number | null>(null);
+frontend/src/app/correlations/page.tsx:13:  const [correlations, setCorrelations] = useState<EventCorrelationItem[]>([]);
+frontend/src/app/correlations/page.tsx:14:  const [loading, setLoading] = useState(true);
+frontend/src/app/correlations/page.tsx:15:  const [error, setError] = useState<string | null>(null);
+frontend/src/app/correlations/page.tsx:18:    if (eventId === null) return;
+frontend/src/app/correlations/page.tsx:24:  useEffect(() => {
+frontend/src/app/global-error.tsx:4:import { useEffect, useState } from "react";
+frontend/src/app/global-error.tsx:13:  const [msg, setMsg] = useState("");
+frontend/src/app/global-error.tsx:15:  useEffect(() => {
+frontend/src/app/change-password/page.tsx:3:import { useEffect, useState } from "react";
+frontend/src/app/change-password/page.tsx:18:  const [current, setCurrent] = useState("");
+frontend/src/app/change-password/page.tsx:19:  const [next, setNext] = useState("");
+frontend/src/app/change-password/page.tsx:20:  const [confirm, setConfirm] = useState("");
+frontend/src/app/change-password/page.tsx:21:  const [error, setError] = useState("");
+frontend/src/app/change-password/page.tsx:23:  useEffect(() => {
+frontend/src/app/admin/audit/page.tsx:3:import { useState } from "react";
+frontend/src/app/admin/audit/page.tsx:28:  const [action, setAction] = useState("");
+frontend/src/app/admin/audit/page.tsx:29:  const [page, setPage] = useState(1);
+frontend/src/app/admin/audit/page.tsx:40:  if (me.isPending) return <LoadingState />;
+frontend/src/app/admin/users/page.tsx:3:import { useState } from "react";
+frontend/src/app/admin/users/page.tsx:36:  const [q, setQ] = useState("");
+frontend/src/app/admin/users/page.tsx:37:  const [status, setStatus] = useState("");
+frontend/src/app/admin/users/page.tsx:38:  const [page, setPage] = useState(1);
+frontend/src/app/admin/users/page.tsx:39:  const [error, setError] = useState("");
+frontend/src/app/admin/users/page.tsx:40:  const [issuedToken, setIssuedToken] = useState<{ user: string; token: string } | null>(null);
+frontend/src/app/admin/users/page.tsx:41:  const [copied, setCopied] = useState(false);
+frontend/src/app/admin/users/page.tsx:79:  if (me.isPending) return <LoadingState />;
+frontend/src/app/satellite/page.tsx:7:import { useEffect, useState } from "react";
+frontend/src/app/satellite/page.tsx:11:  const [scenes, setScenes] = useState<SatelliteSceneItem[]>([]);
+frontend/src/app/satellite/page.tsx:12:  const [loading, setLoading] = useState(true);
+frontend/src/app/satellite/page.tsx:13:  const [error, setError] = useState<string | null>(null);
+frontend/src/app/satellite/page.tsx:15:  useEffect(() => {
+frontend/src/app/satellite/page.tsx:22:  if (loading) return <LoadingState rows={5} />;
+frontend/src/app/satellite/page.tsx:23:  if (error) return <p className="text-destructive">{error}</p>;
+frontend/src/app/json-sources/page.tsx:3:import { useState } from "react";
+frontend/src/app/json-sources/page.tsx:130:  const [formOpen, setFormOpen] = useState(false);
+frontend/src/app/json-sources/page.tsx:131:  const [editingId, setEditingId] = useState<number | null>(null);
+frontend/src/app/json-sources/page.tsx:132:  const [form, setForm] = useState<FormState>(emptyForm);
+frontend/src/app/json-sources/page.tsx:133:  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+frontend/src/app/json-sources/page.tsx:134:  const [testResult, setTestResult] = useState<JSONTestResult | null>(null);
+frontend/src/app/json-sources/page.tsx:135:  const [deleteConfirming, setDeleteConfirming] = useState<number | null>(null);
+frontend/src/app/entities/page.tsx:3:import { useState } from "react";
+frontend/src/app/entities/page.tsx:26:  const [q, setQ] = useState("");
+frontend/src/app/entities/page.tsx:27:  const [type, setType] = useState("");
+frontend/src/app/entities/page.tsx:28:  const [page, setPage] = useState(1);
+frontend/src/app/entities/page.tsx:29:  const [selectedId, setSelectedId] = useState<number | null>(null);
+frontend/src/app/news/[id]/error.tsx:4:import { useEffect, useState } from "react";
+frontend/src/app/news/[id]/error.tsx:13:  const [msg, setMsg] = useState("");
+frontend/src/app/news/[id]/error.tsx:15:  useEffect(() => {
+frontend/src/app/news/[id]/page.tsx:3:import { useState } from "react";
+frontend/src/app/news/[id]/page.tsx:38:  if (v === null || v === undefined) return "â€”";
+frontend/src/app/news/[id]/page.tsx:40:    if (v.length === 0) return "[]";
+frontend/src/app/news/[id]/page.tsx:62:  const [status, setStatus] = useState(article.verification_status);
+frontend/src/app/news/[id]/page.tsx:63:  const [score, setScore] = useState("");
+frontend/src/app/news/[id]/page.tsx:64:  const [msg, setMsg] = useState("");
+frontend/src/app/news/[id]/page.tsx:130:  if (query.isPending) return <LoadingState rows={3} />;
+frontend/src/app/news/[id]/page.tsx:131:  if (query.isError || !query.data) return <ErrorState onRetry={() => void query.refetch()} />;
+frontend/src/app/forgot/page.tsx:3:import { useState } from "react";
+frontend/src/app/forgot/page.tsx:16:  const [loginId, setLoginId] = useState("");
+frontend/src/app/forgot/page.tsx:17:  const [requested, setRequested] = useState(false);
+frontend/src/app/forgot/page.tsx:18:  const [token, setToken] = useState("");
+frontend/src/app/forgot/page.tsx:19:  const [newPassword, setNewPassword] = useState("");
+frontend/src/app/forgot/page.tsx:20:  const [error, setError] = useState("");
+frontend/src/app/forgot/page.tsx:21:  const [resetDone, setResetDone] = useState(false);
+frontend/src/app/cameras/page.tsx:3:import { useEffect, useState } from "react";
+frontend/src/app/cameras/page.tsx:40:  const [sourceForm, setSourceForm] = useState<SourceForm>({
+frontend/src/app/cameras/page.tsx:43:  const [cameraForm, setCameraForm] = useState<CameraForm>({
+frontend/src/app/cameras/page.tsx:47:  const [openSource, setOpenSource] = useState(false);
+frontend/src/app/cameras/page.tsx:48:  const [openCamera, setOpenCamera] = useState(false);
+frontend/src/app/cameras/page.tsx:49:  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+frontend/src/app/cameras/page.tsx:124:              if (!sourceForm.name || !sourceForm.provider) return;
+frontend/src/app/cameras/page.tsx:177:              if (!cameraForm.source_id || !cameraForm.provider_camera_id || !cameraForm.name) return;
+frontend/src/app/cameras/page.tsx:238:                      if (!c.is_enabled) return;
+frontend/src/app/system-health/page.tsx:3:import { useMemo } from "react";
+frontend/src/app/system-health/page.tsx:36:  const statusCounts = useMemo(() => {
+frontend/src/app/dashboard/page.tsx:3:import { useEffect, useState } from "react";
+frontend/src/app/dashboard/page.tsx:276:  const [stats, setStats] = useState<DashboardStats | null>(null);
+frontend/src/app/dashboard/page.tsx:277:  const [latestNews, setLatestNews] = useState<NewsArticle[]>([]);
+frontend/src/app/dashboard/page.tsx:278:  const [health, setHealth] = useState<{ status: string; environment: string } | null>(null);
+frontend/src/app/dashboard/page.tsx:279:  const [ready, setReady] = useState<{ status: string; checks: { name: string; healthy: boolean; detail: string }[] } | null>(null);
+frontend/src/app/dashboard/page.tsx:280:  const [loading, setLoading] = useState(true);
+frontend/src/app/dashboard/page.tsx:281:  const [error, setError] = useState<string | null>(null);
+frontend/src/app/dashboard/page.tsx:285:  useEffect(() => {
+frontend/src/app/dashboard/page.tsx:313:  useEffect(() => {
+frontend/src/app/dashboard/page.tsx:327:  useEffect(() => {
+frontend/src/app/dashboard/page.tsx:331:  if (loading) return (
+frontend/src/app/dashboard/page.tsx:339:  if (error) return <ErrorState onRetry={() => void queryClient.invalidateQueries()} />;
+frontend/src/app/dashboard/page.tsx:340:  if (!stats) return <ErrorState onRetry={() => void queryClient.invalidateQueries()} />;
+frontend/src/app/error.tsx:4:import { useEffect, useState } from "react";
+frontend/src/app/error.tsx:13:  const [msg, setMsg] = useState("");
+frontend/src/app/error.tsx:15:  useEffect(() => {
+frontend/src/app/register/page.tsx:3:import { useState } from "react";
+frontend/src/app/register/page.tsx:16:  const [email, setEmail] = useState("");
+frontend/src/app/register/page.tsx:17:  const [username, setUsername] = useState("");
+frontend/src/app/register/page.tsx:18:  const [fullName, setFullName] = useState("");
+frontend/src/app/register/page.tsx:19:  const [password, setPassword] = useState("");
+frontend/src/app/register/page.tsx:20:  const [confirm, setConfirm] = useState("");
+frontend/src/app/register/page.tsx:21:  const [error, setError] = useState("");
+frontend/src/app/register/page.tsx:22:  const [done, setDone] = useState(false);
+
+==================== 5. Ø­Ø§Ù„Ø© Git ÙˆØ¢Ø®Ø± Ø§Ù„ØªØ¹Ø¯ÙŠÙ„Ø§Øª ====================
+On branch main
+Your branch is up to date with 'origin/main'.
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	PROJECT_CONTEXT.md
+	PROJECT_SUMMARY.txt
+	frontend/src/components/ui/error-boundary.tsx
+	scan_project.sh
+
+nothing added to commit but untracked files present (use "git add" to track)
+a13d1d5 fix: top-level auth redirect hook (React #310)
+09f2328 revert dashboard to last known good build
+4aa07fd fix: avoid conditional hook; redirect on auth-required
+39880c1 fix: move conditional useEffect to top level (React #310)
+0eb464d fix: proxy websocket to backend and set frontend API URL
+772ccbe fix CORS: frontend uses same-origin /api/v1 via Next.js rewrite proxy
+631ea25 fix client crash: swallow 401/news errors in breaking ticker
+6325046 fix client-side exception: remove useRouter/usePathname from error boundaries
+6fa17d4 v12 fix black screen: WebGL check before maplibre-gl init, fallback to list view
+3e6a779 v11 fix black screen: wrap map init in try/catch, show error card with retry instead of blank map
