@@ -15,11 +15,12 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import clustering, extraction, resolution
-from app.ai.analysis import extract_claims, summarize_article, translate_article
+from app.ai.analysis import (extract_claims, looks_arabic, summarize_article,
+                             translate_article)
 from app.ai.providers import (ProviderError, ProviderNotConfiguredError,
                               get_provider)
 from app.core.config import settings
@@ -271,3 +272,82 @@ async def process_pending_ai_jobs(max_jobs: Optional[int] = None) -> list[dict]:
     if not jobs:
         return []
     return await asyncio.gather(*(_run(jid) for jid in jobs))
+
+
+def auto_translate_target(language: Optional[str], title: Optional[str] = None,
+                          summary: Optional[str] = None) -> Optional[str]:
+    """Batch 5: decide whether an article needs automatic translation.
+
+    Returns the target language ('ar' by default) or None when the
+    article is Arabic already. An unknown declared language falls back
+    to a deterministic script check on title/summary.
+    """
+    lang = (language or "").strip().lower()
+    if lang:
+        return None if lang.startswith("ar") else settings.auto_translate_target_language
+    if looks_arabic(title) or looks_arabic(summary):
+        return None
+    return settings.auto_translate_target_language
+
+
+async def enqueue_auto_translation(session: AsyncSession, article: NewsArticle) -> bool:
+    """Enqueue an automatic translation job when one is needed and a
+    provider is configured. Idempotent: existing translations and
+    pending/running jobs are respected. Returns True when created."""
+    if not settings.auto_translate_enabled:
+        return False
+    target = auto_translate_target(article.language, article.title, article.summary)
+    if not target:
+        return False
+    if get_provider() is None:
+        return False
+    existing = (await session.execute(select(ArticleTranslation.id).where(
+        ArticleTranslation.news_article_id == article.id,
+        ArticleTranslation.target_language == target))).scalars().first()
+    if existing is not None:
+        return False
+    _job, created = await enqueue_ai_job(
+        session, "translation", news_article_id=article.id, target_language=target)
+    return created
+
+
+async def enqueue_pending_translations(limit: Optional[int] = None) -> dict:
+    """Backfill sweep (scheduler): enqueue translations for recent
+    articles that have neither an Arabic translation nor a queued job.
+    Breaking stories first; bounded by auto_translate_sweep_limit.
+    No-ops cleanly when no AI provider is configured."""
+    stats = {"considered": 0, "enqueued": 0}
+    if not settings.auto_translate_enabled:
+        return stats
+    if get_provider() is None:
+        logger.debug("auto-translation sweep skipped: no AI provider configured")
+        return stats
+    cap = max(1, limit or settings.auto_translate_sweep_limit)
+    target = settings.auto_translate_target_language
+    translated_ids = select(ArticleTranslation.news_article_id).where(
+        ArticleTranslation.target_language == target)
+    queued_ids = select(AIJob.news_article_id).where(
+        AIJob.job_type == "translation",
+        AIJob.target_language == target,
+        AIJob.status.in_(["pending", "running"]),
+        AIJob.news_article_id.is_not(None))
+    async with AsyncSessionLocal() as session:
+        stmt = (select(NewsArticle)
+                .where(~NewsArticle.id.in_(translated_ids),
+                       ~NewsArticle.id.in_(queued_ids),
+                       or_(NewsArticle.language.is_(None),
+                           ~NewsArticle.language.ilike("ar%")))
+                .order_by(NewsArticle.is_breaking.desc(),
+                          NewsArticle.published_at.desc())
+                .limit(cap * 3))
+        articles = (await session.execute(stmt)).scalars().all()
+        for article in articles:
+            if stats["considered"] >= cap:
+                break
+            stats["considered"] += 1
+            if await enqueue_auto_translation(session, article):
+                stats["enqueued"] += 1
+        await session.commit()
+    if stats["enqueued"]:
+        logger.info("auto-translation sweep: %s", stats)
+    return stats

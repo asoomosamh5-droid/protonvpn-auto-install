@@ -30,6 +30,36 @@ CITY_BY_COUNTRY: dict[str, list[tuple[str, str, float, float]]] = {}
 for _ar, _en, _code, _lat, _lng in CITY_GAZETTEER:
     CITY_BY_COUNTRY.setdefault(_code, []).append((_ar, _en, _lat, _lng))
 
+# Precomputed normalized index for fast matching at ingest scale:
+# (normalized_name, matched_text, city_dict). Names are normalized once
+# at import instead of on every article.
+_CITY_INDEX: list[tuple[str, str, dict]] = []
+for _ar, _en, _code, _lat, _lng in CITY_GAZETTEER:
+    _city = {"name_ar": _ar, "name_en": _en, "country_code": _code,
+             "latitude": _lat, "longitude": _lng}
+    for _name in (_ar, _en):
+        _CITY_INDEX.append((normalize_entity_name(_name), _name, _city))
+
+
+def _city_name_hit(normalized: str, norm_name: str) -> bool:
+    if not norm_name:
+        return False
+    if len(norm_name) >= 4:
+        return norm_name in normalized
+    # Short names (<=3 normalized chars) require clean boundaries so e.g.
+    # "اب" (Ibb) cannot match inside unrelated words.
+    start = 0
+    while True:
+        idx = normalized.find(norm_name, start)
+        if idx < 0:
+            return False
+        before_ok = idx == 0 or not normalized[idx - 1].isalpha()
+        end = idx + len(norm_name)
+        after_ok = end >= len(normalized) or not normalized[end].isalpha()
+        if before_ok and after_ok:
+            return True
+        start = idx + 1
+
 
 def validate_coordinates(lat: Optional[float], lng: Optional[float]) -> bool:
     return lat is not None and lng is not None and -90 <= lat <= 90 and -180 <= lng <= 180
@@ -102,12 +132,10 @@ def match_city_in_text(text: str) -> Optional[dict]:
     """Longest gazetteer city match (AR or EN) in text."""
     normalized = normalize_entity_name(text)
     best: Optional[dict] = None
-    for name_ar, name_en, code, lat, lng in CITY_GAZETTEER:
-        for name in (name_ar, name_en):
-            if _contains_name(normalized, name):
-                if best is None or len(name) > len(best["matched_text"]):
-                    best = {"name_ar": name_ar, "name_en": name_en, "country_code": code,
-                            "latitude": lat, "longitude": lng, "matched_text": name}
+    for norm_name, matched, city in _CITY_INDEX:
+        if _city_name_hit(normalized, norm_name):
+            if best is None or len(matched) > len(best["matched_text"]):
+                best = {**city, "matched_text": matched}
     return best
 
 

@@ -88,9 +88,28 @@ TRANSLATION_SYSTEM = (
 )
 
 
+def looks_arabic(text: Optional[str]) -> bool:
+    """Heuristic: True when Arabic-script letters dominate the sample.
+
+    Used only when an article carries no declared language, so the
+    auto-translation pipeline never mistakes Arabic copy for a foreign
+    language (or vice versa). Pure and deterministic.
+    """
+    if not text:
+        return False
+    letters = 0
+    arabic = 0
+    for ch in text[:2000]:
+        if ch.isalpha():
+            letters += 1
+            if "\u0600" <= ch <= "\u06ff":
+                arabic += 1
+    return letters > 0 and arabic / letters >= 0.3
+
+
 async def translate_article(session: AsyncSession, article: NewsArticle,
                             provider: AIProvider, target_language: str) -> dict:
-    source_language = article.language or "ar"
+    source_language = (article.language or "").strip().lower() or ("ar" if looks_arabic(article.title) else "und")
     if target_language == source_language:
         raise ValueError(f"target_language '{target_language}' equals source language")
     target_name = LANG_NAMES.get(target_language, target_language)

@@ -75,12 +75,12 @@ function NewsItem({ article, lang }: { article: NewsArticle; lang: UiLang }) {
         threatLevel === "HIGH" && "border-s-orange-500/70",
         threatLevel === "MEDIUM" && "border-s-amber-500/70",
         threatLevel === "LOW" && "border-s-lime-500/60")}
-      aria-label={article.title}
+      aria-label={(lang === "ar" && article.title_ar) || article.title}
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h4 className="text-[12px] font-bold leading-snug group-hover:text-primary line-clamp-2 text-foreground" dir="auto">
-            {article.title}
+            {(lang === "ar" && article.title_ar) || article.title}
           </h4>
           <div className="mt-1.5 flex items-center gap-x-1.5 gap-y-0.5 text-[9px] text-muted-foreground">
             {article.source && (

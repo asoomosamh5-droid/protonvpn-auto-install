@@ -187,7 +187,12 @@ export default function NewsDetailPage({ params }: { params: { id: string } }) {
           )}
         </div>
 
-        <h1 className="text-2xl font-bold leading-snug lg:text-3xl" dir="auto">{a.title}</h1>
+        <h1 className="text-2xl font-bold leading-snug lg:text-3xl" dir="auto">{lang === "ar" && a.title_ar ? a.title_ar : a.title}</h1>
+        {lang === "ar" && a.title_ar && a.title_ar !== a.title && (
+          <p className="text-sm text-muted-foreground" dir="auto">
+            <span className="hud-label text-primary/70">{t("tr_translated")} · </span>{a.title}
+          </p>
+        )}
 
         <dl className="grid gap-2 rounded-lg border bg-card p-4 text-sm sm:grid-cols-2">
           {a.source && (
@@ -249,7 +254,9 @@ export default function NewsDetailPage({ params }: { params: { id: string } }) {
 
         <NewsTranslationPanel article={a} />
 
-        {a.summary && (
+        {lang === "ar" && a.summary_ar ? (
+          <p className="text-base leading-relaxed text-foreground/90" dir="auto">{a.summary_ar}</p>
+        ) : a.summary && (
           <p className="text-base leading-relaxed text-foreground/90" dir="auto">{a.summary}</p>
         )}
 

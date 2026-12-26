@@ -160,7 +160,7 @@ async def route_record_to_pipeline(session, record: dict, source) -> tuple[str, 
 
     if kind == "article":
         from app.services.collector import _persist_article
-        ok, _ = await _persist_article(session, source, record)
+        ok, _, _new_id = await _persist_article(session, source, record)
         return "article", ok
 
     elif kind == "social":
@@ -181,7 +181,7 @@ async def route_record_to_pipeline(session, record: dict, source) -> tuple[str, 
     else:
         # Default to article
         from app.services.collector import _persist_article
-        ok, _ = await _persist_article(session, source, record)
+        ok, _, _new_id = await _persist_article(session, source, record)
         return "article", ok
 
 

@@ -120,6 +120,13 @@ services:
       # first collection runs immediately after boot).
       - key: ENABLE_SCHEDULER
         value: "true"
+      # Batch 5: auto-translate collected news into Arabic when an AI
+      # provider is configured (OPENAI_API_KEY, or a reachable Ollama
+      # endpoint via OLLAMA_ENABLED/OLLAMA_BASE_URL).
+      - key: AUTO_TRANSLATE_ENABLED
+        value: "true"
+      - key: AUTO_TRANSLATE_TARGET_LANGUAGE
+        value: "ar"
       - key: COLLECT_INTERVAL_SECONDS
         value: "120"
       # External provider keys (leave empty / sync: false for secrets)

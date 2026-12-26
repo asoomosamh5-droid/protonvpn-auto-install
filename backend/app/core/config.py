@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     ai_job_batch_size: int = 5
     ai_worker_concurrency: int = 1
     ai_max_attempts: int = 3
+    # Batch 5: automatic translation of collected news into Arabic.
+    auto_translate_enabled: bool = True
+    auto_translate_target_language: str = "ar"
+    auto_translate_sweep_limit: int = 50
+    auto_translate_batch_size: int = 25
 
     # Collection scheduler
     enable_scheduler: bool = False

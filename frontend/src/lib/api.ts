@@ -162,6 +162,8 @@ export interface NewsArticle {
   url: string;
   author: string | null;
   language: string | null;
+  title_ar: string | null;
+  summary_ar: string | null;
   published_at: string | null;
   published_at_source: string | null;
   source_updated_at: string | null;

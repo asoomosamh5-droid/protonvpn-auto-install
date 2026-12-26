@@ -9,7 +9,8 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user, require_permission
 from app.core.database import AsyncSessionLocal
-from app.db.models import Bookmark, Category, Country, NewsArticle, NewsSource, User
+from app.db.models import (ArticleTranslation, Bookmark, Category, Country,
+                           NewsArticle, NewsSource, User)
 from app.schemas.news import (
     CategoryRead,
     CountryRead,
@@ -55,7 +56,8 @@ def _collection_delay(article: NewsArticle) -> Optional[int]:
 
 
 def _map_article(article: NewsArticle, dedup_count: int = 1,
-                 bookmarked: bool = False) -> NewsArticleRead:
+                 bookmarked: bool = False,
+                 translation_ar: Optional[ArticleTranslation] = None) -> NewsArticleRead:
     eff_score, eff_level, origin = effective_threat(article)
     return NewsArticleRead(
         id=article.id,
@@ -65,6 +67,8 @@ def _map_article(article: NewsArticle, dedup_count: int = 1,
         url=article.url,
         author=article.author,
         language=article.language,
+        title_ar=translation_ar.translated_title if translation_ar else None,
+        summary_ar=translation_ar.translated_summary if translation_ar else None,
         published_at=article.published_at,
         published_at_source=article.published_at_source,
         source_updated_at=article.source_updated_at,
@@ -111,6 +115,19 @@ async def _bookmarked_ids(session, user_id: int | None,
     rows = (await session.execute(select(Bookmark.news_article_id).where(
         Bookmark.user_id == user_id, Bookmark.news_article_id.in_(ids)))).scalars().all()
     return set(rows)
+
+
+async def _arabic_translations(session, articles) -> dict[int, ArticleTranslation]:
+    """Batch 5: Arabic machine translations for these articles (one
+    query per page/list — no per-row N+1)."""
+    ids = [a.id for a in articles]
+    if not ids:
+        return {}
+    rows = (await session.execute(
+        select(ArticleTranslation).where(
+            ArticleTranslation.news_article_id.in_(ids),
+            ArticleTranslation.target_language == "ar"))).scalars().all()
+    return {r.news_article_id: r for r in rows}
 
 
 async def _optional_user(request: Request) -> User | None:
@@ -218,7 +235,9 @@ async def list_bookmarks(request: Request,
                 .offset((page - 1) * size).limit(size))
         articles = (await session.execute(stmt)).scalars().all()
         counts = await _dedup_counts(session, articles)
-        items = [_map_article(a, counts.get(a.dedup_group_id or a.id, 1), True)
+        translations = await _arabic_translations(session, articles)
+        items = [_map_article(a, counts.get(a.dedup_group_id or a.id, 1), True,
+                              translations.get(a.id))
                  for a in articles]
     return NewsArticleListResponse(items=items, total=total, page=page, size=size)
 
@@ -270,8 +289,10 @@ async def list_news(
         counts = await _dedup_counts(session, articles)
         bookmarked = await _bookmarked_ids(
             session, caller.id if caller else None, articles)
+        translations = await _arabic_translations(session, articles)
         items = [_map_article(a, counts.get(a.dedup_group_id or a.id, 1),
-                              a.id in bookmarked) for a in articles]
+                              a.id in bookmarked, translations.get(a.id))
+                 for a in articles]
 
     return NewsArticleListResponse(items=items, total=total, page=page, size=size)
 
@@ -297,10 +318,12 @@ async def get_news_detail(article_id: int, request: Request):
         counts = await _dedup_counts(session, [article, *related])
         bookmarked = await _bookmarked_ids(
             session, caller.id if caller else None, [article])
+        translations = await _arabic_translations(session, [article, *related])
         return NewsArticleDetailResponse(
             article=_map_article(article, counts.get(article.dedup_group_id or article.id, 1),
-                                 article.id in bookmarked),
-            related=[_map_article(a, counts.get(a.dedup_group_id or a.id, 1))
+                                 article.id in bookmarked, translations.get(article.id)),
+            related=[_map_article(a, counts.get(a.dedup_group_id or a.id, 1),
+                                  translation_ar=translations.get(a.id))
                      for a in related],
         )
 
@@ -407,4 +430,6 @@ async def review_article(article_id: int, payload: VerificationUpdate,
             select(NewsArticle).options(*_EAGER).where(NewsArticle.id == article_id)
         )).scalar_one()
         counts = await _dedup_counts(session, [article])
-        return _map_article(article, counts.get(article.dedup_group_id or article.id, 1))
+        translations = await _arabic_translations(session, [article])
+        return _map_article(article, counts.get(article.dedup_group_id or article.id, 1),
+                            translation_ar=translations.get(article.id))

@@ -88,9 +88,20 @@ async def _loop() -> None:
             except Exception as exc:
                 logger.warning("scheduled monitoring rules failed: %s", exc)
             try:
+                from app.ai.jobs import enqueue_pending_translations
+
+                await enqueue_pending_translations()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("scheduled auto-translation sweep failed: %s", exc)
+            try:
                 from app.ai.jobs import process_pending_ai_jobs
 
-                ai_results = await process_pending_ai_jobs()
+                _batch = settings.ai_job_batch_size
+                if settings.auto_translate_enabled:
+                    _batch = max(_batch, settings.auto_translate_batch_size)
+                ai_results = await process_pending_ai_jobs(max_jobs=_batch)
                 if ai_results:
                     logger.info("scheduled AI jobs: %s processed", len(ai_results))
             except asyncio.CancelledError:
@@ -100,7 +111,7 @@ async def _loop() -> None:
             try:
                 from app.services.geo import normalize_unlocated_articles
 
-                geo_stats = await normalize_unlocated_articles(limit=20)
+                geo_stats = await normalize_unlocated_articles(limit=60)
                 if geo_stats["country_set"] or geo_stats["location_set"]:
                     logger.info("scheduled geo normalization: %s", geo_stats)
             except asyncio.CancelledError:

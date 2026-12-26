@@ -44,6 +44,10 @@ class NewsArticleRead(BaseModel):
     url: str
     author: Optional[str] = None
     language: Optional[str] = None
+    # Batch 5: Arabic machine translation when available (originals
+    # above are never altered; the UI may prefer these in Arabic mode).
+    title_ar: Optional[str] = None
+    summary_ar: Optional[str] = None
     # Part 22 §5: honest timekeeping — published_at is the source's own
     # time (None when the source did not provide one); first_seen/fetched
     # are OUR ingestion times; delay is derived, never substituted.

@@ -6,6 +6,7 @@ one-off social collection.
 """
 
 from datetime import datetime, timezone
+from typing import Optional
 
 from sqlalchemy import select
 
@@ -76,7 +77,7 @@ async def _resolve_category(session, slug: str | None):
         Category.slug == slug))).scalar_one_or_none()
 
 
-async def _persist_article(session, source: NewsSource, item: dict) -> tuple[bool, int]:
+async def _persist_article(session, source: NewsSource, item: dict) -> tuple[bool, int, Optional[int]]:
     """Returns (inserted, media_inserted).
 
     Part 22: dedup by canonical URL first (refresh last_checked), then by
@@ -92,7 +93,7 @@ async def _persist_article(session, source: NewsSource, item: dict) -> tuple[boo
         upd = item.get("source_updated_at")
         if upd and (existing.source_updated_at is None or upd > existing.source_updated_at):
             existing.source_updated_at = upd
-        return False, 0
+        return False, 0, None
     fp = dedup_fingerprint(item["url"], item.get("title"))
     tfp = title_fingerprint(item.get("title"))
     group_id = None
@@ -154,6 +155,14 @@ async def _persist_article(session, source: NewsSource, item: dict) -> tuple[boo
     article.importance_score = result["importance_score"]
     article.region_class = result["region_class"]
     article.threat_factors = result["factors"]
+    # Batch 5: localize at ingest so the live map shows each story at its
+    # real city immediately (deterministic gazetteer match; provenance in
+    # article_metadata["geo"]). Geo must never fail ingestion.
+    try:
+        from app.services.geo import apply_geo_to_article
+        await apply_geo_to_article(session, article, [])
+    except Exception as exc:  # noqa: BLE001 - logged, ingestion continues
+        logger.warning("geo normalization skipped for article %s: %s", article.id, exc)
     media_inserted = 0
     for m in item.get("media") or []:
         if isinstance(m, dict):
@@ -169,7 +178,7 @@ async def _persist_article(session, source: NewsSource, item: dict) -> tuple[boo
                 metadata={"origin": "article_media"})
         if asset:
             media_inserted += 1
-    return True, media_inserted
+    return True, media_inserted, article.id
 
 
 async def _persist_camera_item(session, camera_data: dict, source: NewsSource) -> bool:
@@ -415,16 +424,19 @@ async def collect_with_connector(
             items = await connector.collect()
             logger.info("collect fetched platform=%s items=%s", connector.config.type, len(items))
             inserted = skipped = media_inserted = 0
+            inserted_article_ids: list[int] = []
             camera_count = satellite_count = 0
             for item in items:
                 if item["kind"] == "article":
                     if source is None:
                         skipped += 1
                         continue
-                    ok, media_n = await _persist_article(session, source, item)
+                    ok, media_n, new_id = await _persist_article(session, source, item)
                     if ok:
                         inserted += 1
                         media_inserted += media_n
+                        if new_id:
+                            inserted_article_ids.append(new_id)
                     else:
                         skipped += 1
                 elif item["kind"] == "camera":
@@ -484,6 +496,24 @@ async def collect_with_connector(
                                           "satellite_count": satellite_count,
                                           "platform": connector.config.type})
             await session.commit()
+            # Batch 5: auto-translate newly inserted non-Arabic articles
+            # into Arabic (provider-guarded inside the helper; never
+            # blocks or fails collection).
+            if inserted_article_ids:
+                try:
+                    from app.ai.jobs import enqueue_auto_translation
+                    async with AsyncSessionLocal() as job_session:
+                        enqueued = 0
+                        for aid in inserted_article_ids:
+                            art = (await job_session.execute(
+                                select(NewsArticle).where(NewsArticle.id == aid))).scalar_one_or_none()
+                            if art and await enqueue_auto_translation(job_session, art):
+                                enqueued += 1
+                        await job_session.commit()
+                    if enqueued:
+                        logger.info("auto-translation enqueued for %s articles (job %s)", enqueued, job_id)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("auto-translation enqueue skipped (job %s): %s", job_id, exc)
             summary.update(status="completed", inserted=inserted, skipped=skipped,
                            media_inserted=media_inserted)
             logger.info("collect ok platform=%s inserted=%s skipped=%s media=%s camera=%s satellite=%s",

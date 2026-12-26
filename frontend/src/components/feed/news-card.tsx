@@ -96,6 +96,10 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
   const hasGeo = article.location && article.location.latitude !== null && article.location.longitude !== null;
   const place = article.location?.place_name?.trim() || article.location?.city?.trim() || null;
   const fetchedIso = article.fetched_at || article.first_seen_at;
+  // Batch 5: prefer the Arabic machine translation in Arabic mode.
+  const displayTitle = lang === "ar" && article.title_ar ? article.title_ar : article.title;
+  const displaySummary = lang === "ar" && article.summary_ar ? article.summary_ar : article.summary;
+  const usingArTranslation = displayTitle !== article.title;
 
   const thumb = article.thumbnail_url ? (
     // eslint-disable-next-line @next/next/no-img-element
@@ -218,12 +222,17 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
     <>
       <Link href={`/news/${article.id}`} className="block">
         <h3 className="font-semibold leading-snug group-hover:text-primary line-clamp-2" dir="auto">
-          {article.title}
+          {displayTitle}
         </h3>
+        {usingArTranslation && (
+          <p className="text-[11px] text-muted-foreground line-clamp-1" dir="auto" title={article.title}>
+            <span className="hud-label text-primary/70">{t("tr_translated")} · </span>{article.title}
+          </p>
+        )}
       </Link>
-      {article.summary && (
+      {displaySummary && (
         <p className="text-sm text-muted-foreground line-clamp-2" dir="auto">
-          {article.summary}
+          {displaySummary}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-muted-foreground">
