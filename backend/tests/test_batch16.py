@@ -77,7 +77,7 @@ def test_yemen_rail_purity():
     assert 'region_class: "yemen"' not in dash
     assert 'country_code: "YE"' in dash
     # Client-side guard on both Yemen rails (hero + filter rail)
-    assert dash.count('a.country.code?.toUpperCase() === "YE"') >= 2
+    assert dash.count("filter(yemenClean)") == 2  # Batch 18 guard v2 (fingerprint-aware)
 
 
 def test_yemen_page_and_feed_guard():
@@ -85,4 +85,4 @@ def test_yemen_page_and_feed_guard():
     assert 'preset={{ country_code: "YE" }}' in page  # Batch 17: no region_class condition
     feed = _read("src/components/feed/news-feed.tsx")
     assert "Preset-country purity" in feed
-    assert "a.country.code?.toUpperCase() === code" in feed
+    assert "a.country.code?.toUpperCase() !== code" in feed  # Batch 18 guard v2

@@ -177,6 +177,7 @@ export interface NewsArticle {
   threat_level: string | null;
   importance_score: number | null;
   region_class: string | null;
+  geo_matched_country?: string | null;
   threat_factors: Record<string, unknown> | null;
   threat_manual: boolean;
   dedup_group_id: number | null;

@@ -66,9 +66,19 @@ def validate_coordinates(lat: Optional[float], lng: Optional[float]) -> bool:
 
 
 def _contains_name(normalized_text: str, name: str) -> bool:
+    """Bounded name hit (Batch 18 root-cause fix).
+
+    Previously this was a raw substring test over (name_ar, name_en,
+    code): the 2-letter country CODE matched inside unrelated words —
+    "ye" inside "yesterday/years", "in" inside half of English — so
+    any article mentioning no full country name inherited an arbitrary
+    country (in production: "YE" for world/sports news). Short names
+    now require clean boundaries via _city_name_hit; full names keep
+    substring semantics.
+    """
     if not name:
         return False
-    return normalize_entity_name(name) in normalized_text
+    return _city_name_hit(normalized_text, normalize_entity_name(name))
 
 
 async def seed_geo(session: AsyncSession) -> dict:
@@ -116,7 +126,10 @@ def match_country_in_text(text: str, countries: list[Country]) -> Optional[tuple
     normalized = normalize_entity_name(text)
     best: Optional[tuple[Country, str, int]] = None
     for country in countries:
-        for name in (country.name_ar, country.name_en, country.code):
+        # Batch 18: country CODES are not matched in free text at all —
+        # even word-bounded they collide with English function words
+        # ("in", "us", "am"...). Names (AR/EN) carry the signal.
+        for name in (country.name_ar, country.name_en):
             if not name or len(name.strip()) < 2:
                 continue
             if _contains_name(normalized, name):
@@ -171,7 +184,9 @@ async def normalize_geo_for_text(session: AsyncSession, text: str,
     countries = (await session.execute(select(Country))).scalars().all()
     by_norm_name: dict[str, Country] = {}
     for c in countries:
-        for name in (c.name_ar, c.name_en, c.code):
+        # Batch 18: country CODES are excluded from the entity index —
+        # a bare extracted entity "YE"/"IN" is noise, never a country.
+        for name in (c.name_ar, c.name_en):
             if name:
                 by_norm_name[normalize_entity_name(name)] = c
 

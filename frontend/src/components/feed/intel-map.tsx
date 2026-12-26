@@ -22,7 +22,7 @@ const inputCls =
 const labelCls = "text-xs font-medium text-muted-foreground";
 // Batch 14: Esri official services (keyless, verified HTTP 200) —
 // Carto raster tiles began serving "API KEY REQUIRED" watermarks.
-const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"; // Batch 18: near-black landmass (reference look), keyless, verified HTTP 200
 const LIGHT_TILE_URL = process.env.NEXT_PUBLIC_MAP_LIGHT_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
 const SATELLITE_TILE_URL = process.env.NEXT_PUBLIC_MAP_SATELLITE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const SATELLITE_LABELS_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
@@ -747,7 +747,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
   const listToggleVariant: "default" | "outline" = view === "list" ? "default" : "outline";
 
   return (
-    <div className={compact ? "flex h-full min-h-[420px] flex-col overflow-hidden" : "h-[calc(100dvh-168px)] min-h-[480px] flex flex-col gap-2 overflow-hidden"}>
+    <div className={compact ? "flex h-full min-h-0 flex-col overflow-hidden" : "h-[calc(100dvh-168px)] min-h-[480px] flex flex-col gap-2 overflow-hidden"}>
       {!compact && counts && (
         <div className="flex flex-wrap gap-1 text-[10px]">
           <Badge variant="outline">{t("map_geolocated")}: {formatNumber(counts.articles_geolocated + counts.events_geolocated + counts.social_geolocated, lang)}</Badge>
@@ -784,7 +784,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
               which overrides Tailwind's `absolute` — the container then collapses
               to 2px height, the canvas overflows, and real mouse clicks never
               reach it (verified via elementsFromPoint in-browser). */}
-          <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className={compact ? "rounded-sm border border-primary/25 overflow-hidden bg-muted [filter:brightness(0.62)_contrast(1.18)_saturate(0.85)]" : "rounded-sm border border-primary/25 overflow-hidden bg-muted"} aria-label={t("map_title")} />
+          <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className="rounded-sm border border-primary/25 overflow-hidden bg-muted" aria-label={t("map_title")} />
 
           {/* Filter overlay bottom-inline-start */}
           <div className="absolute bottom-3 start-3 z-20 flex flex-col gap-1.5 bg-background/70 backdrop-blur-md border border-primary/25 rounded-sm p-2">
@@ -897,7 +897,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
                 <span className="flex items-center gap-0.5">{t("sat_cloudCover")}: <input className="h-6 w-12 rounded-md border border-input bg-background px-1 text-[10px]" type="number" min="0" max="100" step="1" value={satMaxCloudCover ?? ""} onChange={(e) => setSatMaxCloudCover(e.target.value ? Number(e.target.value) : null)} /></span>
               </div>
             )}
-            {!compact && (<p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · Esri World Imagery · © OpenStreetMap contributors</p>)}
+            {!compact && (<p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · © OpenStreetMap contributors · CARTO</p>)}
           </div>
 
           {/* Selected detail floating panel */}

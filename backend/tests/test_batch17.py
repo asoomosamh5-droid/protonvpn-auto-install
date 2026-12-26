@@ -41,7 +41,7 @@ def test_yemen_rail_not_emptied_by_region_class():
     dash = _read("src/app/dashboard/page.tsx")
     assert 'region_class: "yemen"' not in dash  # Batch 16 regression reverted
     assert 'country_code: "YE"' in dash
-    assert dash.count('a.country.code?.toUpperCase() === "YE"') >= 2
+    assert dash.count("filter(yemenClean)") == 2  # Batch 18 guard v2
     page = _read("src/app/yemen/page.tsx")
     assert "region_class" not in page
 
@@ -49,7 +49,7 @@ def test_yemen_rail_not_emptied_by_region_class():
 def test_compact_map_framing_and_mood():
     m = _read("src/components/feed/intel-map.tsx")
     assert "compact ? [40, 29]" in m  # Arabian Peninsula framing
-    assert "[filter:brightness(0.62)_contrast(1.18)_saturate(0.85)]" in m
+    assert "[filter:brightness" not in m  # Batch 18: filter blacked out the map; CARTO dark instead
     assert '"rgba(34,211,238,0.30)"' in m  # solid glow clusters
 
 

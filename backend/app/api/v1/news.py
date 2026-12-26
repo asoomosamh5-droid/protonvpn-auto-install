@@ -92,6 +92,7 @@ def _map_article(article: NewsArticle, dedup_count: int = 1,
         country=CountryRead.model_validate(article.country) if article.country else None,
         category=CategoryRead.model_validate(article.category) if article.category else None,
         location=LocationRead.model_validate(article.location) if article.location else None,
+        geo_matched_country=((article.article_metadata or {}).get("geo") or {}).get("matched_country_text"),
     )
 
 

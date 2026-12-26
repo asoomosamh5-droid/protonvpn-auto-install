@@ -66,6 +66,10 @@ class NewsArticleRead(BaseModel):
     threat_level: Optional[str] = None
     importance_score: Optional[int] = None
     region_class: Optional[str] = None
+    # Batch 18: gazetteer text that produced the country assignment
+    # (geo provenance). The UI uses a bare 2-letter code here as the
+    # fingerprint of the pre-fix substring-matching pollution.
+    geo_matched_country: Optional[str] = None
     threat_factors: Optional[dict] = None
     threat_manual: bool = False
     # Part 22 §4 dedup group size (same-story coverage incl. this article).

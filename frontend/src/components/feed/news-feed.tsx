@@ -161,7 +161,15 @@ export function NewsFeed({
     // miscategorised the source.
     if (preset?.country_code) {
       const code = preset.country_code.toUpperCase();
-      return all.filter((a) => !a.country || a.country.code?.toUpperCase() === code);
+      return all.filter((a) => {
+        if (a.country && a.country.code?.toUpperCase() !== code) return false;
+        // Batch 18: drop pre-fix code-substring artifacts (bare 2-letter
+        // geo match) and geo country/location disagreements.
+        const m = (a.geo_matched_country ?? "").trim();
+        if (m.length === 1 || m.length === 2) return false;
+        if (a.location && a.country && a.location.country_id != null && a.location.country_id !== a.country.id) return false;
+        return true;
+      });
     }
     return all;
   }, [news.data, preset?.country_code]);

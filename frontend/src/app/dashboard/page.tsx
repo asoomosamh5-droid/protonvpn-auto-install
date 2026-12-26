@@ -45,13 +45,29 @@ const FILTERS: { key: FilterKey; label: DictKey }[] = [
   { key: "bookmarks", label: "nav_bookmarks" },
 ];
 
+/**
+ * Batch 18 — Yemen purity v2. The backend matcher fix stops NEW
+ * miscategorisation, but rows ingested under the old substring bug
+ * carry a bare 2-letter code as geo_matched_country ("YE" matched
+ * inside "yesterday") — that fingerprint is dropped here, along with
+ * region/location country disagreements.
+ */
+function yemenClean(a: NewsArticle): boolean {
+  if (a.country && a.country.code?.toUpperCase() !== "YE") return false;
+  const m = (a.geo_matched_country ?? "").trim();
+  if (m.length === 1 || m.length === 2) return false;
+  if (a.region_class && a.region_class !== "yemen") return false;
+  if (a.location && a.country && a.location.country_id != null && a.location.country_id !== a.country.id) return false;
+  return true;
+}
+
 async function fetchFilter(f: FilterKey): Promise<NewsArticle[]> {
   switch (f) {
     case "yemen":
       const items = (await api.getNews({ country_code: "YE", sort: "date_desc", size: 14 })).items ?? [];
       // Client guard: the Yemen rail must never surface a non-Yemen item,
       // even when a source was miscategorised at ingest time.
-      return items.filter((a) => !a.country || a.country.code?.toUpperCase() === "YE");
+      return items.filter(yemenClean);
     case "breaking":
       return (await api.getNews({ is_breaking: true, sort: "date_desc", size: 14 })).items ?? [];
     case "mideast":
@@ -267,7 +283,7 @@ export default function DashboardPage() {
         ]);
         if (!cancelled) {
           setStats(s);
-          setYemenHero((y?.items ?? []).filter((a) => !a.country || a.country.code?.toUpperCase() === "YE"));
+          setYemenHero((y?.items ?? []).filter(yemenClean));
         }
       } catch (e) {
         if (!cancelled) {
@@ -363,10 +379,10 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-[1700px] flex-col gap-3 p-3 lg:p-4 xl:h-[calc(100dvh-108px)] xl:min-h-[620px]">
+    <div className="flex w-full flex-col gap-3 p-2.5 lg:p-3 xl:h-[calc(100dvh-108px)] xl:min-h-[620px]">
       {/* THEATER 01 — Yemen situation bar (first, always) */}
       <section
-        className="hero-yemen surface-card relative shrink-0 overflow-hidden px-4 py-3.5 text-black sm:px-5"
+        className="hero-yemen surface-card relative shrink-0 overflow-hidden px-4 py-2.5 text-black sm:px-5"
         style={{ background: "linear-gradient(100deg, #f59e0b, #fbbf24 55%, #f59e0b)" }}
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -479,7 +495,7 @@ export default function DashboardPage() {
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#f59e0b" }} />{t("ai_events")}</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#a78bfa" }} />{t("nav_social")}</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#10b981" }} />{t("cam_cameras")}</span>
-            <span className="ms-auto hidden font-mono text-[9px] tracking-[0.2em] sm:inline" dir="ltr">ESRI DARK BASE // AUTO-REFRESH</span>
+            <span className="ms-auto hidden font-mono text-[9px] tracking-[0.2em] sm:inline" dir="ltr">CARTO DARK BASE // AUTO-REFRESH</span>
           </div>
         </section>
 
@@ -508,7 +524,7 @@ export default function DashboardPage() {
       <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3">
         <HudPanel title={t("nav_live_tv")} kicker="LIVE FEED" icon={Tv} href="/live">
           <div className="p-3">
-            <div className="scanlines relative h-[170px] w-full overflow-hidden rounded-[3px] border border-primary/20 bg-black">
+            <div className="scanlines relative h-[124px] w-full overflow-hidden rounded-[3px] border border-primary/20 bg-black">
               {liveStarted ? (
                 <iframe
                   key={liveCh.channelId}
@@ -589,7 +605,7 @@ export default function DashboardPage() {
                     alt={c.name}
                     loading="lazy"
                     referrerPolicy="no-referrer"
-                    className="h-28 w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
+                    className="h-[76px] w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
                   />
                   <span className="absolute start-2 top-2 inline-flex items-center gap-1 bg-black/70 px-1.5 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-red-300" dir="ltr">
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
