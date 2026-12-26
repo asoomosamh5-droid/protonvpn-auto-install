@@ -118,7 +118,8 @@ class SourceRead(BaseModel):
 # ── Camera Source endpoints ────────────────────────────────────────────────
 
 @router.get("/sources", response_model=List[SourceRead])
-async def list_camera_sources(active_only: bool = False):
+async def list_camera_sources(active_only: bool = False,
+                              user: User = Depends(require_permission("cameras:read"))):
     async with AsyncSessionLocal() as session:
         sources = await list_sources(session, enabled_only=active_only)
         return [_source_read(s) for s in sources]
@@ -151,7 +152,8 @@ async def create_camera_source(
 
 
 @router.get("/sources/{source_id}", response_model=SourceRead)
-async def get_camera_source(source_id: int):
+async def get_camera_source(source_id: int,
+                            user: User = Depends(require_permission("cameras:read"))):
     async with AsyncSessionLocal() as session:
         source = await get_source(session, source_id)
         if not source:
@@ -174,7 +176,8 @@ class CameraQuery(BaseModel):
 
 
 @router.get("", response_model=object)
-async def list_cameras_endpoint(q: CameraQuery = Depends()):
+async def list_cameras_endpoint(q: CameraQuery = Depends(),
+                                user: User = Depends(require_permission("cameras:read"))):
     async with AsyncSessionLocal() as session:
         items, total, pages = await list_cameras(
             session,
@@ -254,7 +257,8 @@ async def create_camera(
 
 
 @router.get("/{camera_id}", response_model=CameraRead)
-async def get_camera_endpoint(camera_id: int):
+async def get_camera_endpoint(camera_id: int,
+                              user: User = Depends(require_permission("cameras:read"))):
     async with AsyncSessionLocal() as session:
         camera = await get_camera(session, camera_id)
         if not camera:
@@ -340,8 +344,14 @@ async def delete_camera(
 # ── Health tracking ────────────────────────────────────────────────────────
 
 @router.post("/{camera_id}/touch")
-async def camera_touch_last_seen(camera_id: int, when: Optional[str] = None):
-    """Update last_seen_at / last_checked_at (internal health tracking)."""
+async def camera_touch_last_seen(camera_id: int, when: Optional[str] = None,
+                                 user: User = Depends(require_permission("cameras:mutate"))):
+    """Update last_seen_at / last_checked_at (internal health tracking).
+
+    Was: no permission check and no commit — the repository only flushes,
+    so every touch was silently rolled back on session close and any
+    authenticated user could call it. Now gated by cameras:mutate and
+    committed."""
     when_dt = None
     if when:
         try:
@@ -350,4 +360,5 @@ async def camera_touch_last_seen(camera_id: int, when: Optional[str] = None):
             pass
     async with AsyncSessionLocal() as session:
         await touch_camera_last_seen(session, camera_id, when_dt)
-        return {"id": camera_id, "last_seen_at": None}
+        await session.commit()
+    return {"id": camera_id, "touched": True}

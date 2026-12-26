@@ -37,10 +37,23 @@ class SecurityMiddleware:
 
     WebSocket scopes pass through untouched. Authentication is Bearer-header
     based (no cookies), so no CSRF token machinery is required.
+
+    The body cap is enforced on the actual streamed bytes, not only on the
+    Content-Length header: chunked requests carry no Content-Length and
+    previously bypassed the cap entirely (unbounded body -> memory DoS).
+    Bodies up to the cap are buffered once and replayed to the app.
     """
 
     def __init__(self, app):
         self.app = app
+
+    @staticmethod
+    async def _reject_too_large(send) -> None:
+        body = b'{"detail":"Request body too large"}'
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(b"content-type", b"application/json"),
+                                (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -51,14 +64,10 @@ class SecurityMiddleware:
         if length is not None:
             try:
                 if int(length) > settings.max_request_body_bytes:
-                    body = b'{"detail":"Request body too large"}'
-                    await send({"type": "http.response.start", "status": 413,
-                                "headers": [(b"content-type", b"application/json"),
-                                            (b"content-length", str(len(body)).encode())]})
-                    await send({"type": "http.response.body", "body": body})
+                    await self._reject_too_large(send)
                     return
             except ValueError:
-                pass
+                pass  # fall through to counted buffering below
 
         async def send_with_headers(message):
             if message["type"] == "http.response.start":
@@ -76,7 +85,43 @@ class SecurityMiddleware:
                 message = {**message, "headers": hdrs}
             await send(message)
 
-        await self.app(scope, receive, send_with_headers)
+        # Count the real bytes: chunked transfer encoding has no
+        # Content-Length, and a Content-Length under the cap can lie.
+        max_bytes = settings.max_request_body_bytes
+        chunks: list[bytes] = []
+        total = 0
+        pending: list[dict] = []
+        buffered_body: bytes | None = None
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                # e.g. http.disconnect mid-body: replay this message to
+                # the app first, then delegate to the real receive.
+                pending.append(message)
+                break
+            chunk = message.get("body", b"")
+            total += len(chunk)
+            if total > max_bytes:
+                await self._reject_too_large(send)
+                return
+            chunks.append(chunk)
+            if not message.get("more_body"):
+                buffered_body = b"".join(chunks)
+                break
+
+        replayed_body = False
+
+        async def receive_with_replay():
+            nonlocal replayed_body
+            if pending:
+                return pending.pop(0)
+            if buffered_body is not None and not replayed_body:
+                replayed_body = True
+                return {"type": "http.request", "body": buffered_body,
+                        "more_body": False}
+            return await receive()
+
+        await self.app(scope, receive_with_replay, send_with_headers)
 
 
 class AuthGateMiddleware:

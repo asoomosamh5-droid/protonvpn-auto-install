@@ -95,10 +95,10 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
     },
     "ANALYST": {
         "events:review", "ai:use", "collect:trigger",
-        "json-sources:read",
+        "json-sources:read", "cameras:read",
     },
     "VIEWER": {
-        "json-sources:read",
+        "json-sources:read", "cameras:read",
     },
 }
 
