@@ -22,7 +22,7 @@ USER appuser
 EXPOSE 8000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)" || exit 1
+    CMD python -c "import os,urllib.request; urllib.request.urlopen(f\"http://127.0.0.1:{os.environ.get('PORT','8000')}/api/v1/health\", timeout=4)" || exit 1
 
 # Migrations first (idempotent `alembic upgrade head`): Render free tier
 # does not support preDeployCommand, and this also keeps local/VPS deploys
@@ -32,4 +32,4 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
 # seed/bootstrap prerequisite is absent — but failures are now logged
 # loudly instead of swallowed by `|| true` (a silently failed bootstrap
 # used to start the app with no admin and no trace why).
-CMD ["sh", "-c", "alembic upgrade head && (python seed_data.py || echo 'WARNING: seed_data.py failed; continuing startup' >&2) && (python seed_sources.py || echo 'WARNING: seed_sources.py failed; continuing startup' >&2) && (python bootstrap_admin.py || echo 'WARNING: bootstrap_admin.py failed; continuing startup' >&2) && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && (python seed_data.py || echo 'WARNING: seed_data.py failed; continuing startup' >&2) && (python seed_sources.py || echo 'WARNING: seed_sources.py failed; continuing startup' >&2) && (python bootstrap_admin.py || echo 'WARNING: bootstrap_admin.py failed; continuing startup' >&2) && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
