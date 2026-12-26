@@ -4,19 +4,18 @@
 
 @layer base {
   :root {
-    /* ABBAD INTEL v5 — polished intelligence command theme
-       Deep navy slate surfaces, vibrant cyan-teal primary, amber warnings,
-       red critical only. Light variant: clean paper slate. No neon glow.
-       HUD-style panels with subtle borders and glassmorphism. */
+    /* ABBAD INTEL v6 (Batch 12 radical redesign) — violet command identity
+       Deep indigo-navy surfaces, violet primary, amber reserved for the
+       Yemen file, red critical only. Light variant: clean paper slate. */
     --background: 222 17% 6%;
     --foreground: 217 20% 93%;
     --card: 222 16% 9%;
     --card-foreground: 217 20% 93%;
     --popover: 222 17% 8%;
     --popover-foreground: 217 20% 93%;
-    --primary: 180 85% 52%;
-    --primary-foreground: 185 40% 4%;
-    --primary-glow: 180 85% 52% / 0.12;
+    --primary: 258 90% 68%;
+    --primary-foreground: 260 35% 7%;
+    --primary-glow: 258 90% 68% / 0.12;
     --secondary: 220 13% 13%;
     --secondary-foreground: 217 20% 93%;
     --muted: 220 12% 12%;
@@ -32,8 +31,8 @@
     --border: 220 13% 18%;
     --border-glass: 220 13% 18% / 0.5;
     --input: 220 13% 18%;
-    --ring: 180 85% 52%;
-    --radius: 0.625rem;
+    --ring: 258 90% 68%;
+    --radius: 0.9rem;
     --font-sans: var(--font-cairo), var(--font-inter), "Segoe UI", Tahoma, system-ui, sans-serif;
     --font-mono: "JetBrains Mono", monospace;
   }
@@ -45,9 +44,9 @@
     --card-foreground: 222 22% 14%;
     --popover: 0 0% 100%;
     --popover-foreground: 222 22% 14%;
-    --primary: 180 82% 44%;
-    --primary-foreground: 185 55% 5%;
-    --primary-glow: 180 82% 44% / 0.08;
+    --primary: 258 82% 56%;
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 258 82% 56% / 0.08;
     --secondary: 220 14% 90%;
     --secondary-foreground: 222 22% 14%;
     --muted: 220 14% 88%;
@@ -63,7 +62,7 @@
     --border: 220 13% 82%;
     --border-glass: 220 13% 82% / 0.5;
     --input: 220 13% 82%;
-    --ring: 180 82% 44%;
+    --ring: 258 82% 56%;
   }
 }
 
@@ -212,11 +211,24 @@
   }
   /* Batch 8: unified modern surfaces used across pages/cards */
   .surface-card {
-    border-radius: 1rem;
+    border-radius: 1.15rem;
     border: 1px solid hsl(var(--border) / 0.7);
-    background: hsl(var(--card) / 0.82);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.22), 0 18px 44px -26px rgb(0 0 0 / 0.6);
-    backdrop-filter: blur(14px) saturate(130%);
+    background:
+      linear-gradient(180deg, hsl(var(--foreground) / 0.05), transparent 42%),
+      hsl(var(--card) / 0.85);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 22px 48px -26px rgb(0 0 0 / 0.65);
+    backdrop-filter: blur(16px) saturate(135%);
+  }
+  /* Batch 12: Yemen spotlight hero + drawer motion */
+  .hero-yemen {
+    border: 1px solid hsl(43 93% 57% / 0.35);
+    background:
+      radial-gradient(55% 140% at 92% -10%, hsl(43 93% 57% / 0.2), transparent 62%),
+      radial-gradient(40% 120% at 8% 115%, hsl(var(--primary) / 0.16), transparent);
+    box-shadow: 0 24px 60px -30px hsl(43 93% 57% / 0.35);
+  }
+  .animate-drawer {
+    animation: drawer-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .page-shell {
     margin-inline: auto;
@@ -278,6 +290,10 @@
   }
 }
 
+@keyframes drawer-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
+}
 @keyframes ticker-scroll {
   from { transform: translateX(0); }
   to { transform: translateX(50%); }

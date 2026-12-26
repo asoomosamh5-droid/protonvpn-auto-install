@@ -4,9 +4,10 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Batch 8: one consistent page header for every section — icon chip,
- * balanced title, muted subtitle and optional actions. Titles stay
- * localized by callers via the i18n dictionary.
+ * Batch 12 (restyled; Batch 8 adopted it everywhere): one bold page
+ * header for every section — gradient icon chip, accent bar, large
+ * title, muted subtitle and optional actions. Titles stay localized
+ * by callers via the i18n dictionary.
  */
 export function PageHeader({
   title,
@@ -25,30 +26,39 @@ export function PageHeader({
 }) {
   return (
     <div className={cn("flex flex-wrap items-start justify-between gap-3", className)}>
-      <div className="flex min-w-0 items-start gap-3">
+      <div className="flex min-w-0 items-start gap-3.5">
         {Icon && (
           <span
             className={cn(
-              "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border shadow-sm",
+              "mt-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-lg",
               tone === "destructive"
-                ? "border-destructive/40 bg-destructive/10 text-destructive"
-                : "border-primary/30 bg-primary/10 text-primary",
+                ? "bg-gradient-to-br from-destructive to-destructive/60 text-white shadow-destructive/30"
+                : "bg-gradient-to-br from-primary to-primary/60 text-primary-foreground shadow-primary/30 ring-1 ring-primary/50",
             )}
           >
-            <Icon className="h-5 w-5" />
+            <Icon className="h-6 w-6" />
           </span>
         )}
         <div className="min-w-0">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "mb-1.5 block h-1 w-12 rounded-full",
+              tone === "destructive"
+                ? "bg-gradient-to-l from-destructive to-transparent"
+                : "bg-gradient-to-l from-primary to-transparent",
+            )}
+          />
           <h1
             className={cn(
-              "text-balance text-2xl font-extrabold tracking-tight",
+              "text-balance text-3xl font-black tracking-tight",
               tone === "destructive" && "text-destructive",
             )}
           >
             {title}
           </h1>
           {subtitle && (
-            <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-muted-foreground md:text-[15px]">
               {subtitle}
             </p>
           )}

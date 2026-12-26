@@ -32,7 +32,8 @@ def test_shell_exposes_all_core_sections():
 def test_mobile_bottom_navigation_and_search_shortcut():
     shell = _read("src/components/layout/app-shell.tsx")
     assert 'MOBILE_PRIMARY_HREFS' not in shell  # hrefs live in the map below
-    assert '["/dashboard", "/news", "/map", "/social", "/cameras"]' in shell
+    # Batch 12: Yemen first on mobile too (was dashboard/news/map/social/cameras).
+    assert '["/yemen", "/news", "/breaking", "/live"]' in shell
     assert "fixed inset-x-0 bottom-0" in shell
     assert "pb-[env(safe-area-inset-bottom)]" in shell
     # Ctrl/Cmd+K focuses global search.
@@ -63,13 +64,16 @@ def test_page_header_adopted_by_section_pages():
 
 
 def test_dashboard_is_responsive_with_map_first_on_mobile():
+    # Batch 12 supersedes the Batch 8 dashboard: Yemen spotlight first,
+    # on-demand news filters, two-column main/rail arrangement.
     dash = _read("src/app/dashboard/page.tsx")
     assert "grid-cols-1" in dash
-    assert "lg:grid-cols-[260px_minmax(0,1fr)_300px]" in dash
-    assert "order-1 min-w-0 animate-fade-up lg:order-2" in dash
-    # Quick actions to the three live surfaces + Yemen watch.
-    for key in ["dash_openLiveMap", "dash_openCameras", "dash_openSocial", "dash_openYemen"]:
-        assert f't("{key}")' in dash or f'"{key}"' in dash
+    assert "xl:grid-cols-[minmax(0,1fr)_360px]" in dash
+    assert "dash_yemen_kicker" in dash
+    assert 'country_code: "YE"' in dash
+    assert "is_breaking: true" in dash
+    assert 'region_class: "middle_east"' in dash
+    assert "listBookmarks" in dash
 
 
 def test_new_i18n_keys_exist_in_both_languages():
