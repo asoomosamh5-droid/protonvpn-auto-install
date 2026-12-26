@@ -11,7 +11,7 @@ export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
     <span
       ref={ref}
       className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset",
+        "inline-flex items-center rounded-[2px] border px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset",
         variant === "secondary"
           ? "bg-muted text-muted-foreground"
           : variant === "default"

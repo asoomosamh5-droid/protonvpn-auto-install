@@ -128,12 +128,11 @@ function TopbarClock() {
     return () => window.clearInterval(id);
   }, []);
   const locale = lang === "ar" ? "ar" : "en";
-  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(now);
-  const date = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" }).format(now);
-  const tz = (() => { try { return Intl.DateTimeFormat("en", { timeZoneName: "short" }).formatToParts(now).find((p) => p.type === "timeZoneName")?.value ?? ""; } catch { return ""; } })();
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC" }).format(now);
+  const date = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(now);
   return (
-    <div className="hidden xl:block text-end leading-tight" dir="ltr">
-      <p className="font-mono text-sm font-semibold tabular-nums text-primary">{time} <span className="text-[10px] text-muted-foreground">{tz}</span></p>
+    <div className="hidden text-end leading-tight xl:block" dir="ltr">
+      <p className="font-mono text-sm font-semibold tabular-nums text-primary">{time}Z <span className="text-[9px] font-bold tracking-[0.25em] text-muted-foreground">ZULU</span></p>
       <p className="text-[11px] leading-none text-muted-foreground">{date}</p>
     </div>
   );
@@ -180,7 +179,7 @@ function GlobalSearch() {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder={t("top_search")}
-        className="h-10 w-full rounded-full border border-input bg-background/60 ps-9 pe-14 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-10 w-full rounded-[3px] border border-input bg-background/60 ps-9 pe-14 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={t("top_search")}
       />
       <kbd className="pointer-events-none absolute end-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[9px] font-semibold text-muted-foreground lg:inline-block" dir="ltr">
@@ -384,7 +383,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-current={active ? "page" : undefined}
         title={t(key)}
         className={cn(
-          "group flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-2 text-[10px] font-semibold transition-all",
+          "group flex w-full flex-col items-center gap-1 rounded-[4px] px-1 py-2 text-[10px] font-semibold transition-all",
           yemen && !active && "text-amber-400 hover:bg-amber-500/10",
           active && yemen && "bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/60",
           active && !yemen && "bg-primary/15 text-primary ring-1 ring-primary/50",
@@ -393,11 +392,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <span
           className={cn(
-            "flex h-9 w-9 items-center justify-center rounded-xl transition-all",
+            "flex h-9 w-9 items-center justify-center rounded-[3px] transition-all",
             active && yemen
-              ? "bg-amber-500 text-black shadow-lg shadow-amber-500/40"
+              ? "bg-amber-500 text-black"
               : active
-                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/40"
+                ? "bg-primary text-primary-foreground"
                 : yemen
                   ? "bg-amber-500/15 text-amber-400 ring-1 ring-amber-400/40 group-hover:bg-amber-500/25"
                   : "bg-accent/60 group-hover:bg-accent",
@@ -422,7 +421,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors",
+          "flex items-center gap-2.5 rounded-[3px] px-3 py-2 text-sm transition-colors",
           active
             ? "bg-primary/15 text-primary font-semibold ring-1 ring-primary/40"
             : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -444,7 +443,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Batch 12: slim icon rail — few tabs, Yemen first (desktop) */}
       <aside className="sticky top-0 hidden h-screen w-[5.25rem] shrink-0 flex-col items-center border-e border-border/60 bg-card/40 backdrop-blur-xl md:flex">
         <Link href="/dashboard" className="px-2 py-3" title={t("appName")} aria-label={t("appName")}>
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/50 text-primary-foreground shadow-lg shadow-primary/30 ring-1 ring-primary/50">
+          <span className="flex h-11 w-11 items-center justify-center rounded-[4px] bg-primary text-primary-foreground ring-1 ring-primary/60">
             <Crosshair className="h-5 w-5" />
           </span>
         </Link>
@@ -454,9 +453,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label={t("nav_more")}
-            className="group flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-2 text-[10px] font-semibold text-muted-foreground transition-all hover:bg-accent/70 hover:text-foreground"
+            className="group flex w-full flex-col items-center gap-1 rounded-[4px] px-1 py-2 text-[10px] font-semibold text-muted-foreground transition-all hover:bg-accent/70 hover:text-foreground"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/60 transition-all group-hover:bg-accent">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[3px] bg-accent/60 transition-all group-hover:bg-accent">
               <LayoutGrid className="h-[18px] w-[18px]" />
             </span>
             <span className="max-w-full truncate">{t("nav_more")}</span>
@@ -465,7 +464,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex flex-col items-center gap-1 border-t border-border/50 px-2 py-2">
           <Link
             href="/notifications"
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-[3px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             title={t("nav_notifications")}
             aria-label={t("nav_notifications")}
           >
@@ -492,11 +491,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 border-b border-border/60 bg-background/75 backdrop-blur-xl">
+        <header className="sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-md">
+          <div className="border-b border-cyan-300/15 bg-cyan-300/5 px-4 py-1 text-center">
+            <span className="font-mono text-[9px] font-bold tracking-[0.35em] text-cyan-200/70" dir="ltr">
+              {lang === "ar" ? "غير مصنّف — استخبارات مفتوحة المصدر" : "UNCLASSIFIED — OPEN SOURCE INTELLIGENCE"}
+            </span>
+          </div>
           <div className="flex items-center justify-between gap-3 px-4 py-2.5">
             <div className="flex items-center gap-2 md:hidden">
               <Link href="/dashboard" className="flex items-center gap-2" aria-label={t("appName")}>
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/40">
+                <span className="flex h-8 w-8 items-center justify-center rounded-[3px] bg-primary">
                   <Crosshair className="h-4 w-4 text-primary-foreground" />
                 </span>
                 <span className="font-bold tracking-tight">{t("appName")}</span>
@@ -600,7 +604,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <aside className="animate-drawer absolute inset-y-0 start-0 flex w-[86vw] max-w-80 flex-col border-e border-border/70 bg-card/95 shadow-2xl backdrop-blur-xl">
             <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/50 text-primary-foreground">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] bg-primary text-primary-foreground">
                   <Crosshair className="h-4 w-4" />
                 </span>
                 <span className="min-w-0">

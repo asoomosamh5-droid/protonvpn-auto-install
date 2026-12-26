@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   Clock3,
   MapPin,
+  Newspaper,
   Play,
   Tv,
   Users,
@@ -25,10 +26,10 @@ import { formatDate, formatNumber, timeAgo, type UiLang } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * Batch 12 radical dashboard: Yemen spotlight FIRST (amber hero),
- * KPI strip, then a two-column workspace — on-demand news filters
- * (fetch per chip) on the wide side, map + live TV + system status
- * on the rail. No trace of the Batch 8 three-column map-first layout.
+ * Batch 13 (Gotham-grade tactical dashboard): Yemen situation bar,
+ * KPI data band, then the ops grid — a BIG interactive tactical map
+ * beside the intel rail (segmented on-demand filters + feed, live
+ * channels, system status). Sharp military panels throughout.
  */
 
 type FilterKey = "all" | "yemen" | "breaking" | "mideast" | "world" | "bookmarks";
@@ -45,17 +46,17 @@ const FILTERS: { key: FilterKey; label: DictKey }[] = [
 async function fetchFilter(f: FilterKey): Promise<NewsArticle[]> {
   switch (f) {
     case "yemen":
-      return (await api.getNews({ country_code: "YE", sort: "date_desc", size: 12 })).items ?? [];
+      return (await api.getNews({ country_code: "YE", sort: "date_desc", size: 14 })).items ?? [];
     case "breaking":
-      return (await api.getNews({ is_breaking: true, sort: "date_desc", size: 12 })).items ?? [];
+      return (await api.getNews({ is_breaking: true, sort: "date_desc", size: 14 })).items ?? [];
     case "mideast":
-      return (await api.getNews({ region_class: "middle_east", sort: "date_desc", size: 12 })).items ?? [];
+      return (await api.getNews({ region_class: "middle_east", sort: "date_desc", size: 14 })).items ?? [];
     case "world":
-      return (await api.getNews({ region_class: "international", sort: "date_desc", size: 12 })).items ?? [];
+      return (await api.getNews({ region_class: "international", sort: "date_desc", size: 14 })).items ?? [];
     case "bookmarks":
-      return (await api.listBookmarks(1, 12)).items ?? [];
+      return (await api.listBookmarks(1, 14)).items ?? [];
     default:
-      return (await api.getNews({ sort: "date_desc", size: 12 })).items ?? [];
+      return (await api.getNews({ sort: "date_desc", size: 14 })).items ?? [];
   }
 }
 
@@ -68,37 +69,6 @@ function countryLabel(a: NewsArticle, lang: UiLang): string | null {
   return lang === "ar" ? a.country.name_ar || a.country.name_en : a.country.name_en;
 }
 
-function KpiTile({
-  label,
-  value,
-  icon: Icon,
-  accent = false,
-}: {
-  label: string;
-  value: string;
-  icon: typeof Zap;
-  accent?: boolean;
-}) {
-  return (
-    <div className="surface-card flex items-center justify-between gap-3 p-4">
-      <div className="min-w-0">
-        <p className="truncate text-[11px] font-semibold text-muted-foreground">{label}</p>
-        <p className="num mt-0.5 truncate text-2xl font-black tracking-tight" dir="auto">{value}</p>
-      </div>
-      <span
-        className={cn(
-          "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl",
-          accent
-            ? "bg-amber-500/15 text-amber-400 ring-1 ring-amber-400/40"
-            : "bg-primary/12 text-primary ring-1 ring-primary/30",
-        )}
-      >
-        <Icon className="h-5 w-5" />
-      </span>
-    </div>
-  );
-}
-
 function NewsRow({ article, lang }: { article: NewsArticle; lang: UiLang }) {
   const threat = article.threat_level;
   const country = countryLabel(article, lang);
@@ -106,7 +76,7 @@ function NewsRow({ article, lang }: { article: NewsArticle; lang: UiLang }) {
     <Link
       href={`/news/${article.id}`}
       className={cn(
-        "group -mx-2 flex items-start gap-3 rounded-xl border-s-[3px] border-transparent px-2 py-3 transition-colors hover:bg-primary/5",
+        "group -mx-2 flex items-start gap-2.5 rounded-[3px] border-s-2 border-transparent px-2 py-2.5 transition-colors hover:bg-primary/5",
         threat === "CRITICAL" && "border-s-red-500",
         threat === "HIGH" && "border-s-orange-400",
         threat === "MEDIUM" && "border-s-amber-400",
@@ -116,13 +86,13 @@ function NewsRow({ article, lang }: { article: NewsArticle; lang: UiLang }) {
     >
       {article.thumbnail_url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={article.thumbnail_url} alt="" loading="lazy" className="h-20 w-28 shrink-0 rounded-xl object-cover ring-1 ring-border/60" />
+        <img src={article.thumbnail_url} alt="" loading="lazy" className="h-14 w-20 shrink-0 rounded-[3px] object-cover ring-1 ring-border/60" />
       ) : null}
       <div className="min-w-0 flex-1">
-        <h3 className="line-clamp-2 text-[15px] font-bold leading-snug group-hover:text-primary" dir="auto">
+        <h3 className="line-clamp-2 text-[13px] font-bold leading-snug group-hover:text-primary" dir="auto">
           {articleTitle(article, lang)}
         </h3>
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-muted-foreground">
           {article.source && <span dir="auto">{article.source.name}</span>}
           {article.published_at && (
             <span className="inline-flex items-center gap-1">
@@ -130,16 +100,11 @@ function NewsRow({ article, lang }: { article: NewsArticle; lang: UiLang }) {
               <time>{timeAgo(article.published_at, lang)}</time>
             </span>
           )}
-          {country && (
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3 w-3" />
-              <span dir="auto">{country}</span>
-            </span>
-          )}
+          {country && <span dir="auto">{country}</span>}
           {article.is_breaking && (
             <span className="inline-flex items-center gap-1 font-bold text-destructive">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" aria-hidden="true" />
-              {lang === "ar" ? "عاجل" : "Breaking"}
+              {lang === "ar" ? "عاجل" : "FLASH"}
             </span>
           )}
         </p>
@@ -155,9 +120,9 @@ function StatusRow({ healthy, label }: { healthy: boolean | null; label: string 
   const txtColor = healthy === null ? "text-muted-foreground" : healthy ? "text-success" : "text-destructive";
   return (
     <div className="flex items-center gap-1.5 text-[11px]" title={label}>
-      <span className={cn("h-2 w-2 rounded-full shrink-0", color)} />
+      <span className={cn("h-2 w-2 shrink-0 rounded-[1px]", color)} />
       <span className={cn("font-mono tabular-nums", txtColor)}>{text}</span>
-      <span className="text-muted-foreground truncate">{label}</span>
+      <span className="truncate text-muted-foreground">{label}</span>
     </div>
   );
 }
@@ -188,7 +153,7 @@ function OperationalStatus({
           <Activity className="h-4 w-4 text-primary" />
           {t("health_title")}
         </h2>
-        <Link href="/system-health" className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
+        <Link href="/system-health" className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-primary hover:underline">
           {t("js_details")}
           <ArrowLeft className="h-3 w-3" />
         </Link>
@@ -198,13 +163,13 @@ function OperationalStatus({
         <StatusRow healthy={dbHealthy} label={t("health_db")} />
         <StatusRow healthy={redisHealthy} label={t("health_redis")} />
       </div>
-      <div className="mt-3 border-t border-border/40 pt-3">
+      <div className="mt-3 border-t border-border/50 pt-3">
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-muted-foreground">{t("dash_activeSources")}</span>
           <Badge variant="secondary">{activeSources} / {stats.total_sources}</Badge>
         </div>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-accent/60" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full rounded-full bg-gradient-to-r from-primary to-success transition-all duration-700" style={{ width: `${pct}%` }} />
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-[2px] bg-accent/60" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full rounded-[2px] bg-gradient-to-r from-primary to-success transition-all duration-700" style={{ width: `${pct}%` }} />
         </div>
         <div className="mt-2.5 flex items-center justify-between text-[11px]">
           <span className="text-muted-foreground">{t("dash_lastSuccess")}</span>
@@ -222,8 +187,8 @@ function OperationalStatus({
         </div>
       </div>
       {stats.by_country.length > 0 && (
-        <div className="mt-3 border-t border-border/40 pt-3">
-          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("dash_byCountry")}</p>
+        <div className="mt-3 border-t border-border/50 pt-3">
+          <p className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.25em] text-muted-foreground">{t("dash_byCountry")}</p>
           <div className="space-y-1">
             {stats.by_country.slice(0, 5).map((c) => (
               <div key={c.code} className="flex items-center justify-between text-[11px]">
@@ -298,7 +263,7 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, []);
 
-  // On-demand news: refetch whenever the chip filter changes.
+  // On-demand intel: refetch whenever the segmented filter changes.
   useEffect(() => {
     let cancelled = false;
     setNewsLoading(true);
@@ -330,166 +295,165 @@ export default function DashboardPage() {
 
   const activeCount = stats.sources.filter((s) => s.is_active && s.sync_status === "ok").length;
   const heroTop = yemenHero[0];
+  const kpis = [
+    { label: t("dash_total"), value: formatNumber(stats.total_articles, lang), icon: Zap, accent: false },
+    { label: t("dash_breaking"), value: formatNumber(stats.breaking_articles, lang), icon: Play, accent: true },
+    { label: t("dash_activeSources"), value: `${activeCount}/${stats.total_sources}`, icon: Users, accent: false },
+    { label: t("dash_lastSuccess"), value: stats.last_successful_collection ? timeAgo(stats.last_successful_collection, lang) : t("never"), icon: Activity, accent: false },
+  ];
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] space-y-4 p-3 lg:p-5">
-      {/* YEMEN SPOTLIGHT — first thing on the platform (Batch 12) */}
-      <section className="hero-yemen surface-card relative overflow-hidden p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="hud-label font-bold" style={{ color: "hsl(43 93% 65%)" }}>{t("dash_yemen_kicker")}</p>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-2.5 py-1 text-[10px] font-black text-black shadow-lg shadow-amber-500/30">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-black" aria-hidden="true" />
-            {t("nav_yemen")}
-          </span>
-        </div>
-        {heroTop ? (
-          <>
-            <Link href={`/news/${heroTop.id}`} className="group mt-3 block">
-              <h1 className="max-w-3xl text-2xl font-black leading-snug tracking-tight group-hover:text-amber-300 sm:text-3xl" dir="auto">
+    <div className="mx-auto w-full max-w-[1600px] space-y-3 p-3 lg:p-4">
+      {/* THEATER 01 — Yemen situation bar (first, always) */}
+      <section className="hero-yemen surface-card relative overflow-hidden px-4 py-3.5 sm:px-5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-3xl font-black tracking-tight text-amber-300">{t("nav_yemen")}</span>
+            <span className="font-mono text-[9px] font-bold tracking-[0.35em] text-amber-200/70" dir="ltr">YEMEN OPS</span>
+          </div>
+          {heroTop ? (
+            <Link href={`/news/${heroTop.id}`} className="group min-w-0 flex-1 basis-72">
+              <p className="line-clamp-2 text-[15px] font-bold leading-snug group-hover:text-amber-200" dir="auto">
                 {articleTitle(heroTop, lang)}
-              </h1>
+              </p>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-muted-foreground">
+                {heroTop.source && <span dir="auto">{heroTop.source.name}</span>}
+                {heroTop.published_at && <span>{timeAgo(heroTop.published_at, lang)}</span>}
+                {heroTop.is_breaking && <span className="font-bold text-destructive">FLASH</span>}
+              </p>
             </Link>
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              {heroTop.source && <span dir="auto">{heroTop.source.name}</span>}
-              {heroTop.published_at && (
-                <span className="inline-flex items-center gap-1">
-                  <Clock3 className="h-3 w-3" />
-                  {timeAgo(heroTop.published_at, lang)}
-                </span>
-              )}
-            </p>
-            {yemenHero.length > 1 && (
-              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                {yemenHero.slice(1).map((a) => (
-                  <li key={a.id}>
-                    <Link href={`/news/${a.id}`} className="group flex items-start gap-2 rounded-xl border border-amber-400/15 bg-black/20 px-3 py-2 transition-colors hover:border-amber-400/40 hover:bg-black/30">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" aria-hidden="true" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold group-hover:text-amber-200" dir="auto">{articleTitle(a, lang)}</span>
-                        <span className="num text-[11px] text-muted-foreground">
-                          {a.source?.name ? <span dir="auto">{a.source.name} · </span> : null}
-                          {a.published_at ? timeAgo(a.published_at, lang) : ""}
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        ) : (
-          <h1 className="mt-3 text-3xl font-black tracking-tight">{t("nav_yemen")}</h1>
-        )}
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">{t("dash_yemen_sub")}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Link href="/yemen" className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-4 py-2 text-sm font-black text-black shadow-lg shadow-amber-500/30 transition-transform hover:scale-[1.03]">
-            {t("nav_yemen")}
+          ) : (
+            <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("dash_yemen_sub")}</p>
+          )}
+          <Link
+            href="/yemen"
+            className="inline-flex items-center gap-1.5 rounded-[3px] bg-amber-500 px-4 py-2 text-sm font-black text-black shadow-lg shadow-amber-500/25 transition-colors hover:bg-amber-400"
+          >
+            {t("dash_all_yemen")}
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <Link href="/map" className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/40 px-4 py-2 text-sm font-semibold backdrop-blur transition-colors hover:bg-accent">
-            <MapPin className="h-4 w-4 text-amber-400" />
-            {t("nav_map")}
-          </Link>
-          <Link href="/live" className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/40 px-4 py-2 text-sm font-semibold backdrop-blur transition-colors hover:bg-accent">
-            <Tv className="h-4 w-4 text-amber-400" />
-            {t("nav_live_tv")}
-          </Link>
         </div>
+        {yemenHero.length > 1 && (
+          <div className="mt-3 hidden gap-2 border-t border-amber-400/20 pt-2.5 md:grid md:grid-cols-3">
+            {yemenHero.slice(1, 4).map((a) => (
+              <Link key={a.id} href={`/news/${a.id}`} className="group min-w-0">
+                <p className="line-clamp-1 text-xs font-semibold group-hover:text-amber-200" dir="auto">{articleTitle(a, lang)}</p>
+                <p className="num mt-0.5 font-mono text-[10px] text-muted-foreground">
+                  {a.source?.name ? <span dir="auto">{a.source.name} · </span> : null}
+                  {a.published_at ? timeAgo(a.published_at, lang) : ""}
+                </p>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiTile label={t("dash_total")} value={formatNumber(stats.total_articles, lang)} icon={Zap} />
-        <KpiTile label={t("dash_breaking")} value={formatNumber(stats.breaking_articles, lang)} icon={Play} accent />
-        <KpiTile label={t("dash_activeSources")} value={`${activeCount}/${stats.total_sources}`} icon={Users} />
-        <KpiTile
-          label={t("dash_lastSuccess")}
-          value={stats.last_successful_collection ? timeAgo(stats.last_successful_collection, lang) : t("never")}
-          icon={Activity}
-        />
-      </div>
+      {/* KPI data band */}
+      <section className="grid grid-cols-2 gap-px overflow-hidden rounded-[4px] border border-border bg-border/70 lg:grid-cols-4" aria-label={t("nav_dashboard_map")}>
+        {kpis.map((k) => (
+          <div key={k.label} className="flex items-center justify-between gap-2 bg-card px-4 py-3">
+            <div className="min-w-0">
+              <p className="truncate font-mono text-[9px] font-bold uppercase tracking-[0.22em] text-muted-foreground">{k.label}</p>
+              <p className="num mt-0.5 truncate text-xl font-black tracking-tight" dir="auto">{k.value}</p>
+            </div>
+            <k.icon className={cn("h-5 w-5 shrink-0", k.accent ? "text-amber-400" : "text-primary")} />
+          </div>
+        ))}
+      </section>
 
-      {/* Main workspace: on-demand news (wide) + rail (map/live/status) */}
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="surface-card min-w-0 p-4 sm:p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-black tracking-tight">{t("dash_on_demand")}</h2>
-            <Link href="/news" className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-              {t("all")}
-              <ArrowLeft className="h-3.5 w-3.5" />
+      {/* OPS GRID: big tactical map (wide) + intel rail */}
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <section className="surface-card min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
+            <h2 className="flex items-center gap-2 text-sm font-black">
+              <MapPin className="h-4 w-4 text-primary" />
+              {t("nav_map")}
+              <span className="hidden font-mono text-[9px] font-bold tracking-[0.3em] text-muted-foreground sm:inline" dir="ltr">TAC MAP // LIVE</span>
+            </h2>
+            <Link href="/map" className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-primary hover:underline">
+              {t("dash_open_tacmap")}
+              <ArrowLeft className="h-3 w-3" />
             </Link>
           </div>
-          <div className="scrollbar-hide -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label={t("dash_on_demand")}>
-            {FILTERS.map((f) => {
-              const active = filter === f.key;
-              const yemenChip = f.key === "yemen";
-              return (
-                <button
-                  key={f.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setFilter(f.key)}
-                  className={cn(
-                    "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all",
-                    active
-                      ? yemenChip
-                        ? "border-amber-400 bg-amber-500 text-black shadow-lg shadow-amber-500/30"
-                        : "border-primary bg-primary text-primary-foreground shadow-lg shadow-primary/30"
-                      : "border-border/70 bg-background/40 text-muted-foreground hover:border-primary/50 hover:text-foreground",
-                  )}
-                >
-                  {t(f.label)}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-2">
-            {newsLoading ? (
-              <LoadingState rows={5} />
-            ) : newsError ? (
-              <ErrorState onRetry={() => setReloadTick((n) => n + 1)} />
-            ) : news.length === 0 ? (
-              <EmptyState message={t("noResults")} />
-            ) : (
-              <div className="divide-y divide-border/50">
-                {news.map((a) => (
-                  <NewsRow key={a.id} article={a} lang={lang} />
-                ))}
-              </div>
-            )}
-          </div>
+          <IntelMap />
         </section>
 
-        <aside className="min-w-0 space-y-4">
-          <section className="surface-card overflow-hidden p-2" aria-label={t("nav_map")}>
-            <IntelMap />
-          </section>
-
-          <section className="surface-card p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="flex items-center gap-1.5 text-sm font-bold">
-                <Tv className="h-4 w-4 text-primary" />
-                {t("dash_live_now")}
+        <aside className="min-w-0 space-y-3">
+          {/* Intel feed with segmented on-demand filters */}
+          <section className="surface-card p-3.5">
+            <div className="mb-2.5 flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-sm font-black">
+                <Newspaper className="h-4 w-4 text-primary" />
+                {t("dash_on_demand")}
               </h2>
-              <Link href="/live" className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
+              <Link href="/news" className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-primary hover:underline">
                 {t("all")}
                 <ArrowLeft className="h-3 w-3" />
               </Link>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-px border border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
+              {FILTERS.map((f) => {
+                const active = filter === f.key;
+                const yemenChip = f.key === "yemen";
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setFilter(f.key)}
+                    className={cn(
+                      "bg-card px-2 py-2 text-[11px] font-bold transition-colors",
+                      active
+                        ? yemenChip
+                          ? "bg-amber-500 text-black"
+                          : "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                    )}
+                  >
+                    {t(f.label)}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-1.5 max-h-[340px] overflow-y-auto">
+              {newsLoading ? (
+                <LoadingState rows={5} />
+              ) : newsError ? (
+                <ErrorState onRetry={() => setReloadTick((n) => n + 1)} />
+              ) : news.length === 0 ? (
+                <EmptyState message={t("noResults")} />
+              ) : (
+                <div className="divide-y divide-border/50">
+                  {news.map((a) => (
+                    <NewsRow key={a.id} article={a} lang={lang} />
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Live channels */}
+          <section className="surface-card p-3.5">
+            <div className="mb-2.5 flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-sm font-black">
+                <Tv className="h-4 w-4 text-primary" />
+                {t("dash_live_now")}
+              </h2>
+              <Link href="/live" className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-primary hover:underline">
+                {t("all")}
+                <ArrowLeft className="h-3 w-3" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[3px] border border-border/70 bg-border/70">
               {LIVE_CHANNELS.slice(0, 4).map((ch) => (
-                <Link
-                  key={ch.channelId}
-                  href="/live"
-                  className="group rounded-xl border border-border/60 bg-background/40 p-3 transition-colors hover:border-primary/50 hover:bg-primary/5"
-                >
+                <Link key={ch.channelId} href="/live" className="group bg-card p-3 transition-colors hover:bg-primary/5">
                   <span className="flex items-center gap-1.5 text-[13px] font-bold">
-                    <span className="h-1.5 w-1.5 rounded-full bg-red-500 shadow-[0_0_8px_hsl(358,78%,56%/0.8)]" aria-hidden="true" />
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500 shadow-[0_0_8px_hsl(358,78%,56%/0.8)]" aria-hidden="true" />
                     <span className="truncate" dir="auto">{ch.name}</span>
                   </span>
                   {ch.latinName && (
-                    <span className="mt-0.5 block truncate text-[10px] text-muted-foreground" dir="ltr">{ch.latinName}</span>
+                    <span className="mt-0.5 block truncate font-mono text-[9px] tracking-wider text-muted-foreground" dir="ltr">{ch.latinName}</span>
                   )}
                 </Link>
               ))}

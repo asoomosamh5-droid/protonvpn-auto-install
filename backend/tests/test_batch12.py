@@ -40,20 +40,21 @@ def test_reduced_tabs_secondary_in_more_drawer():
 def test_dashboard_yemen_spotlight_and_on_demand():
     dash = _read("src/app/dashboard/page.tsx")
     assert "hero-yemen" in dash
-    assert "dash_yemen_kicker" in dash
+    assert "YEMEN OPS" in dash  # Batch 13 situation-bar label
     assert "dash_on_demand" in dash
     assert 'country_code: "YE"' in dash
     assert "is_breaking: true" in dash
     assert 'region_class: "middle_east"' in dash
     assert 'region_class: "international"' in dash
     assert "listBookmarks" in dash
-    assert "xl:grid-cols-[minmax(0,1fr)_360px]" in dash
+    assert "xl:grid-cols-[minmax(0,1fr)_380px]" in dash  # Batch 13 rail
     assert "dash_live_now" in dash
 
 
 def test_violet_identity_and_surfaces():
+    # Batch 13 supersedes the violet hue with Gotham ice-cyan (198).
     css = _read("src/app/globals.css")
-    assert "--primary: 258" in css
+    assert "--primary: 198" in css
     assert ".hero-yemen" in css
     assert "drawer-in" in css
     assert ".surface-card" in css

@@ -68,8 +68,9 @@ def test_dashboard_is_responsive_with_map_first_on_mobile():
     # on-demand news filters, two-column main/rail arrangement.
     dash = _read("src/app/dashboard/page.tsx")
     assert "grid-cols-1" in dash
-    assert "xl:grid-cols-[minmax(0,1fr)_360px]" in dash
-    assert "dash_yemen_kicker" in dash
+    # Batch 13: tactical map-first grid supersedes Batch 12's rail.
+    assert "xl:grid-cols-[minmax(0,1fr)_380px]" in dash
+    assert "YEMEN OPS" in dash
     assert 'country_code: "YE"' in dash
     assert "is_breaking: true" in dash
     assert 'region_class: "middle_east"' in dash

@@ -30,10 +30,10 @@ export function PageHeader({
         {Icon && (
           <span
             className={cn(
-              "mt-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-lg",
+              "mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px]",
               tone === "destructive"
-                ? "bg-gradient-to-br from-destructive to-destructive/60 text-white shadow-destructive/30"
-                : "bg-gradient-to-br from-primary to-primary/60 text-primary-foreground shadow-primary/30 ring-1 ring-primary/50",
+                ? "bg-destructive text-white"
+                : "bg-primary text-primary-foreground",
             )}
           >
             <Icon className="h-6 w-6" />
@@ -43,7 +43,7 @@ export function PageHeader({
           <span
             aria-hidden="true"
             className={cn(
-              "mb-1.5 block h-1 w-12 rounded-full",
+              "mb-1.5 block h-[3px] w-14",
               tone === "destructive"
                 ? "bg-gradient-to-l from-destructive to-transparent"
                 : "bg-gradient-to-l from-primary to-transparent",

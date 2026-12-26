@@ -235,7 +235,7 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
           {displaySummary}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 font-mono text-[11px] text-muted-foreground">
         {article.published_at ? (
           <span title={t("publishedAt")}>
             {formatDate(article.published_at, lang)} · {timeAgo(article.published_at, lang)}
@@ -265,7 +265,7 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
   );
 
   const threatAccent = article.threat_level ? THREAT_ACCENT[article.threat_level.toUpperCase()] : undefined;
-  const cardCls = cn("group surface-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10 border-s-4 shadow-md shadow-black/25", !threatAccent && "border-s-transparent", threatAccent);
+  const cardCls = cn("group surface-card transition-colors duration-150 hover:border-primary/60 border-s-4", article.is_breaking && "border-t-2 border-t-red-500/80", !threatAccent && "border-s-transparent", threatAccent);
 
   if (grid) {
     return (
