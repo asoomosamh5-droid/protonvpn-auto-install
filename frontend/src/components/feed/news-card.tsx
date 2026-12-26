@@ -101,11 +101,15 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
   const displaySummary = lang === "ar" && article.summary_ar ? article.summary_ar : article.summary;
   const usingArTranslation = displayTitle !== article.title;
 
-  const thumb = article.thumbnail_url ? (
+  // Batch 17: many publisher thumbnails are logos/hotlink-protected —
+  // a failed load collapses to the tidy placeholder instead of a broken box.
+  const [imgOk, setImgOk] = useState(true);
+  const thumb = article.thumbnail_url && imgOk ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={article.thumbnail_url}
       alt=""
+      onError={() => setImgOk(false)}
       className={grid ? "h-44 w-full object-cover" : "h-24 w-32 sm:h-32 sm:w-48 shrink-0 rounded-xl object-cover ring-1 ring-border/60"}
       loading="lazy"
     />

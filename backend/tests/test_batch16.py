@@ -40,7 +40,7 @@ def test_dark_basemap_is_the_default():
 
 def test_cyan_holographic_clusters():
     m = _read("src/components/feed/intel-map.tsx")
-    assert '"rgba(34,211,238,0.16)"' in m
+    assert '"rgba(34,211,238,0.30)"' in m  # Batch 17: solid glow (was 0.16)
     assert '"circle-stroke-color": "#22d3ee"' in m
     assert '"#171a14"' not in m  # opaque olive cluster fill is gone
 
@@ -71,15 +71,18 @@ def test_live_panel_has_source_fallback():
 
 def test_yemen_rail_purity():
     dash = _read("src/app/dashboard/page.tsx")
-    # Server-side: country AND region class
-    assert dash.count('region_class: "yemen"') >= 2
+    # Batch 17 supersession: the region_class="yemen" condition emptied the
+    # rail against production data (older articles carry NULL region_class).
+    # country_code=YE + the client guard below carry purity alone.
+    assert 'region_class: "yemen"' not in dash
+    assert 'country_code: "YE"' in dash
     # Client-side guard on both Yemen rails (hero + filter rail)
     assert dash.count('a.country.code?.toUpperCase() === "YE"') >= 2
 
 
 def test_yemen_page_and_feed_guard():
     page = _read("src/app/yemen/page.tsx")
-    assert 'region_class: "yemen"' in page
+    assert 'preset={{ country_code: "YE" }}' in page  # Batch 17: no region_class condition
     feed = _read("src/components/feed/news-feed.tsx")
     assert "Preset-country purity" in feed
     assert "a.country.code?.toUpperCase() === code" in feed

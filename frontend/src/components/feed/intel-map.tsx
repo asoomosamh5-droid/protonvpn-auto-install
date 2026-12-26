@@ -481,7 +481,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
           { id: "basemap-light", type: "raster", source: "light", layout: { visibility: "none" } },
         ],
       },
-      center: [35, 32],
+      center: compact ? [40, 29] : [35, 32],
       zoom: 3,
     });
     map.addControl(new maplibregl.NavigationControl(), "bottom-right");
@@ -614,7 +614,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
         map.addSource("points", { type: "geojson", data: geojson, cluster: true, clusterMaxZoom: 10, clusterRadius: 45 });
         map.addLayer({
           id: "clusters", type: "circle", source: "points", filter: ["has", "point_count"],
-          paint: { "circle-color": ["step", ["get", "point_count"], "rgba(34,211,238,0.16)", 20, "rgba(34,211,238,0.26)", 50, "rgba(34,211,238,0.38)"], "circle-radius": ["step", ["get", "point_count"], 17, 15, 23, 40, 30], "circle-stroke-color": "#22d3ee", "circle-stroke-opacity": 0.85, "circle-stroke-width": 1.4 },
+          paint: { "circle-color": ["step", ["get", "point_count"], "rgba(34,211,238,0.30)", 20, "rgba(34,211,238,0.42)", 50, "rgba(34,211,238,0.55)"], "circle-radius": ["step", ["get", "point_count"], 13, 15, 19, 40, 25], "circle-stroke-color": "#22d3ee", "circle-stroke-opacity": 0.9, "circle-stroke-width": 1.3 },
         });
         // NOTE: no symbol/text layer for cluster counts — in this MapLibre
         // build a text layer stalls the whole source's tile loading
@@ -784,7 +784,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
               which overrides Tailwind's `absolute` — the container then collapses
               to 2px height, the canvas overflows, and real mouse clicks never
               reach it (verified via elementsFromPoint in-browser). */}
-          <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className="rounded-sm border border-primary/25 overflow-hidden bg-muted" aria-label={t("map_title")} />
+          <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className={compact ? "rounded-sm border border-primary/25 overflow-hidden bg-muted [filter:brightness(0.62)_contrast(1.18)_saturate(0.85)]" : "rounded-sm border border-primary/25 overflow-hidden bg-muted"} aria-label={t("map_title")} />
 
           {/* Filter overlay bottom-inline-start */}
           <div className="absolute bottom-3 start-3 z-20 flex flex-col gap-1.5 bg-background/70 backdrop-blur-md border border-primary/25 rounded-sm p-2">
