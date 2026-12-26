@@ -236,8 +236,19 @@ def test_refresh_token_is_audited():
     uid = _make_superuser(f"p7ref-{uuid.uuid4().hex[:6]}@example.com")
     try:
         refresh = create_refresh_token({"sub": str(uid)})
+        # Critical fix 5: refresh tokens are revocable server-side
+        # sessions — register the jti exactly as login does, otherwise
+        # /auth/refresh now (correctly) rejects the bare token with 401.
+        from app.core.security import decode_token
+        from app.core.refresh_sessions import register_refresh_session
+        jti = decode_token(refresh)["jti"]
+        asyncio.run(register_refresh_session(uid, jti))
         r = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
         assert r.status_code == 200, r.text
+
+        # One-time rotation: replaying the consumed token must fail.
+        replay = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
+        assert replay.status_code == 401, replay.text
 
         async def run():
             async with AsyncSessionLocal() as session:

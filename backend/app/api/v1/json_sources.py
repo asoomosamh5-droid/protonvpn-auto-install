@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
-from pydantic import BaseModel, ConfigDict, Field, validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator, validator
 from sqlalchemy import select
 
 from app.api.deps import get_current_user, require_permission
@@ -27,6 +27,7 @@ from app.connectors.json import (
     JSONValidationError,
     JSONSchemaValidator,
     JSONFieldMapper,
+    normalize_api_key_auth,
 )
 from app.db.models import NewsSource, User
 from app.services.audit import log_action
@@ -60,6 +61,18 @@ class JSONSourceCreate(BaseModel):
             raise ValueError("Endpoint must use http or https scheme")
         return parsed
 
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_legacy_api_key_auth(cls, data):
+        # Critical fix 6: accept the legacy frontend contract
+        # auth_type="apikey" + {<header-name>: <value>} and store only
+        # the canonical auth_type="api_key" + {header, value} form.
+        if isinstance(data, dict) and data.get("auth_type") is not None:
+            auth_type, auth_config = normalize_api_key_auth(
+                data.get("auth_type"), data.get("auth_config") or {})
+            data = {**data, "auth_type": auth_type, "auth_config": auth_config}
+        return data
+
 
 class JSONSourceUpdate(BaseModel):
     name: Optional[str] = None
@@ -78,6 +91,16 @@ class JSONSourceUpdate(BaseModel):
     max_response_bytes: Optional[int] = Field(None, ge=1_000, le=50_000_000)
     enabled: Optional[bool] = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_legacy_api_key_auth(cls, data):
+        # Critical fix 6: same legacy "apikey" acceptance as Create.
+        if isinstance(data, dict) and data.get("auth_type") is not None:
+            auth_type, auth_config = normalize_api_key_auth(
+                data.get("auth_type"), data.get("auth_config") or {})
+            data = {**data, "auth_type": auth_type, "auth_config": auth_config}
+        return data
+
 
 class JSONSourceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -88,6 +111,9 @@ class JSONSourceRead(BaseModel):
     endpoint: str
     method: str
     auth_type: Optional[str]
+    # Header NAME only (never the secret value) so the edit form can
+    # prefill the header-name field without exposing the credential.
+    auth_header_name: Optional[str] = None
     auth_configured: bool = False
     record_path: str
     field_mappings: List[JSONFieldMapping]
@@ -107,6 +133,10 @@ class JSONSourceRead(BaseModel):
     def _from_source(s: NewsSource) -> "JSONSourceRead":
         # Transform NewsSource to JSONSourceRead
         cfg = s.config or {}
+        # Always present the canonical auth contract on read, even for
+        # rows stored by legacy clients ("apikey"/dynamic-key config).
+        auth_type, auth_cfg = normalize_api_key_auth(
+            cfg.get("auth_type"), cfg.get("auth_config", {}))
         return JSONSourceRead(
             id=s.id,
             name=s.name,
@@ -115,8 +145,10 @@ class JSONSourceRead(BaseModel):
             category=cfg.get("category") or JSONSourceCategory.OTHER.value,
             endpoint=cfg.get("endpoint", ""),
             method=cfg.get("method", "GET"),
-            auth_type=cfg.get("auth_type"),
-            auth_configured=bool(cfg.get("auth_config", {})),
+            auth_type=auth_type,
+            auth_header_name=auth_cfg.get("header") if auth_type == "api_key" else None,
+            auth_configured=(bool(auth_cfg.get("value"))
+                             if auth_type == "api_key" else bool(auth_cfg)),
             record_path=cfg.get("record_path", "$"),
             field_mappings=[JSONFieldMapping(**m) for m in cfg.get("field_mappings", [])],
             refresh_interval_seconds=cfg.get("refresh_interval_seconds", 3600),
@@ -306,6 +338,10 @@ async def update_json_source(
                 elif field == "category" and value is not None:
                     value = value.value
                 cfg[field] = value
+        # Persist the canonical auth contract even when only one of
+        # auth_type/auth_config was sent (or the stored row is legacy).
+        cfg["auth_type"], cfg["auth_config"] = normalize_api_key_auth(
+            cfg.get("auth_type"), cfg.get("auth_config") or {})
         source.config = cfg
 
         await log_action(session, user_id=user.id, action="json_source.update",

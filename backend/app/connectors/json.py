@@ -29,6 +29,32 @@ from app.services.normalize import normalize_article
 logger = get_logger(__name__)
 
 
+def normalize_api_key_auth(auth_type: Any, auth_config: Any) -> tuple[str | None, dict[str, str]]:
+    """Canonical JSON-source auth contract (critical fix 6).
+
+    Canonical form: ``auth_type="api_key"`` with
+    ``auth_config={"header": <name>, "value": <secret>}``.
+
+    Legacy clients sent ``auth_type="apikey"`` with a dynamic single-key
+    config ``{<header-name>: <value>}``. Both shapes are accepted and
+    normalized to the canonical form so existing stored sources and old
+    clients keep working.
+    """
+    normalized_type = str(auth_type).strip().lower() if auth_type else None
+    if normalized_type == "apikey":
+        normalized_type = "api_key"
+    cfg: dict[str, str] = dict(auth_config) if isinstance(auth_config, dict) else {}
+    if (
+        normalized_type == "api_key"
+        and "header" not in cfg
+        and "value" not in cfg
+        and len(cfg) == 1
+    ):
+        (header_name, value), = cfg.items()
+        cfg = {"header": header_name, "value": value}
+    return normalized_type, cfg
+
+
 # ---------------------------------------------------------------------------
 # Source categories
 # ---------------------------------------------------------------------------
@@ -275,14 +301,18 @@ class JSONConnector(BaseConnector):
 
     def _parse_json_config(self) -> JSONSourceConfig:
         cfg = self.config.config or {}
+        # Normalize legacy "apikey"/dynamic-key auth to the canonical
+        # "api_key"/{header,value} contract before anything consumes it.
+        auth_type, auth_config = normalize_api_key_auth(
+            cfg.get("auth_type"), cfg.get("auth_config", {}))
         return JSONSourceConfig(
             name=self.config.name,
             endpoint=cfg.get("endpoint", ""),
             category=JSONSourceCategory(cfg.get("category", "other")),
             method=cfg.get("method", "GET").upper(),
             headers=cfg.get("headers", {}),
-            auth_type=cfg.get("auth_type"),
-            auth_config=cfg.get("auth_config", {}),
+            auth_type=auth_type,
+            auth_config=auth_config,
             record_path=cfg.get("record_path", "$"),
             field_mappings=[JSONFieldMapping(**m) for m in cfg.get("field_mappings", [])],
             pagination=cfg.get("pagination"),
@@ -318,8 +348,12 @@ class JSONConnector(BaseConnector):
             import base64
             creds = base64.b64encode(f"{auth['username']}:{auth['password']}".encode()).decode()
             headers["Authorization"] = f"Basic {creds}"
-        elif auth_type == "api_key" and auth.get("header") and auth.get("value"):
-            headers[auth["header"]] = auth["value"]
+        elif auth_type in ("api_key", "apikey"):
+            # Configs normally arrive normalized via _parse_json_config;
+            # resolve the legacy dynamic-key shape here as a fallback.
+            _, canonical = normalize_api_key_auth(auth_type, auth)
+            if canonical.get("header") and canonical.get("value"):
+                headers[canonical["header"]] = canonical["value"]
 
         return headers
 

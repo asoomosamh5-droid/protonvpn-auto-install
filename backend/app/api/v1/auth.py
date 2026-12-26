@@ -1,14 +1,21 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 
 from app.api import deps
 from app.api.deps import require_permission
 from app.core.database import AsyncSessionLocal
+from app.core.logging import get_logger
 from app.core.redis_client import get_redis
+from app.core.refresh_sessions import (
+    is_refresh_session_valid,
+    register_refresh_session,
+    revoke_all_refresh_sessions,
+    revoke_refresh_session,
+)
 from app.core.security import (
     verify_password,
     get_password_hash,
@@ -29,6 +36,8 @@ from app.schemas.auth import (
 )
 from app.services.audit import log_action
 
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -113,6 +122,38 @@ async def _clear_failures(key: str) -> None:
         await (await get_redis()).delete(key)
     except Exception:
         pass
+
+
+async def _issue_token_pair(user_id: int) -> tuple[str, str]:
+    """Issue an access+refresh pair and register the refresh session.
+
+    Fails closed: if the session cannot be recorded in Redis the caller
+    gets a 503 instead of an irrevocable stateless refresh token.
+    """
+    refresh_token = create_refresh_token({"sub": str(user_id)})
+    decoded = decode_token(refresh_token) or {}
+    jti = decoded.get("jti")
+    if not jti:  # pragma: no cover - create_refresh_token always sets jti
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "Authentication unavailable")
+    try:
+        await register_refresh_session(user_id, jti)
+    except Exception:
+        logger.exception("refresh session registration failed user_id=%s", user_id)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "Authentication unavailable")
+    access_token = create_access_token({"sub": str(user_id)})
+    return access_token, refresh_token
+
+
+async def _revoke_all_best_effort(user_id: int) -> None:
+    """Best-effort mass revocation after a credential change: the DB
+    change is already committed, so a Redis outage must not turn the
+    request into an error — but it is logged loudly."""
+    try:
+        await revoke_all_refresh_sessions(user_id)
+    except Exception:
+        logger.exception("refresh session revocation failed user_id=%s", user_id)
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
@@ -203,8 +244,7 @@ async def login(user_in: UserLogin, request: Request):
         user_id = user.id
         must_change = bool(getattr(user, "must_change_password", False))
 
-    access_token = create_access_token({"sub": str(user_id)})
-    refresh_token = create_refresh_token({"sub": str(user_id)})
+    access_token, refresh_token = await _issue_token_pair(user_id)
     return Token(access_token=access_token, refresh_token=refresh_token,
                  must_change_password=must_change, account_status="active")
 
@@ -229,6 +269,16 @@ async def refresh(payload: RefreshRequest, request: Request):
     except (TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
                             detail="Invalid refresh token")
+    # Legacy tokens issued before server-side sessions existed carry no
+    # jti; reject them so every live session is revocable (one re-login).
+    jti = decoded.get("jti")
+    if not jti:
+        async with AsyncSessionLocal() as session:
+            await _audit(session, user_id, "auth.refresh_failed", "user", user_id,
+                         {"reason": "legacy_token_without_session"}, request)
+            await session.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid refresh token")
     async with AsyncSessionLocal() as session:
         user = (await session.execute(select(User).where(
             User.id == user_id))).scalar_one_or_none()
@@ -239,18 +289,60 @@ async def refresh(payload: RefreshRequest, request: Request):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
                                 detail="Invalid refresh token")
         must_change = bool(getattr(user, "must_change_password", False))
+    # One-time rotation: the presented session must exist server-side
+    # and is consumed before the replacement pair is issued. A reused
+    # (already rotated/revoked) token fails here.
+    try:
+        session_valid = await is_refresh_session_valid(user_id, jti)
+    except Exception:
+        logger.exception("refresh session lookup failed user_id=%s", user_id)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Authentication unavailable")
+    if not session_valid:
+        async with AsyncSessionLocal() as session:
+            await _audit(session, user_id, "auth.refresh_failed", "user", user_id,
+                         {"reason": "revoked_or_unknown_session"}, request)
+            await session.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid refresh token")
+    try:
+        await revoke_refresh_session(jti)
+    except Exception:
+        logger.exception("refresh session consumption failed user_id=%s", user_id)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Authentication unavailable")
+    access_token, refresh_token = await _issue_token_pair(user_id)
+    async with AsyncSessionLocal() as session:
         await _audit(session, user_id, "auth.refresh", "user", user_id, {}, request)
         await session.commit()
-    return Token(access_token=create_access_token({"sub": str(user_id)}),
-                 refresh_token=create_refresh_token({"sub": str(user_id)}),
+    return Token(access_token=access_token,
+                 refresh_token=refresh_token,
                  must_change_password=must_change, account_status="active")
 
 
 @router.post("/logout")
 async def logout(request: Request,
-                 current_user: User = Depends(deps.get_current_user)):
-    """Stateless JWT: logout is client-side token discard + audit record.
-    Outstanding access tokens expire within their short TTL regardless."""
+                 current_user: User = Depends(deps.get_current_user),
+                 payload: Optional[RefreshRequest] = Body(default=None)):
+    """Revoke the presented refresh session (if any) server-side, audit,
+    and let the client discard its tokens. The short-lived access token
+    itself expires within its TTL regardless. The body is optional for
+    backward compatibility with clients that logout without one."""
+    if payload and payload.refresh_token:
+        decoded = decode_token(payload.refresh_token)
+        if decoded and decoded.get("type") == "refresh":
+            try:
+                presented_user = int(decoded.get("sub"))
+            except (TypeError, ValueError):
+                presented_user = None
+            jti = decoded.get("jti")
+            # Only ever revoke the caller's own session.
+            if jti and presented_user == current_user.id:
+                try:
+                    await revoke_refresh_session(jti)
+                except Exception:
+                    logger.exception("refresh session revocation on logout failed user_id=%s",
+                                     current_user.id)
     async with AsyncSessionLocal() as session:
         await _audit(session, current_user.id, "auth.logout", "user",
                      current_user.id, {}, request)
@@ -275,7 +367,12 @@ async def change_password(payload: ChangePasswordRequest, request: Request,
         user.must_change_password = False
         await _audit(session, user.id, "auth.password_changed", "user", user.id, {}, request)
         await session.commit()
-    return {"ok": True, "must_change_password": False}
+    # Every other session dies with the credential change; the caller
+    # receives a fresh pair so it stays logged in (frontend stores it).
+    await _revoke_all_best_effort(current_user.id)
+    access_token, refresh_token = await _issue_token_pair(current_user.id)
+    return Token(access_token=access_token, refresh_token=refresh_token,
+                 must_change_password=False, account_status="active")
 
 
 @router.post("/password-reset/request")
@@ -315,6 +412,9 @@ async def password_reset_confirm(payload: PasswordResetConfirm, request: Request
         await _audit(session, user.id, "auth.password_reset_completed", "user",
                      user.id, {}, request)
         await session.commit()
+    # A password reset must kill every session issued under the old
+    # credential, including any held by an attacker.
+    await _revoke_all_best_effort(user_id)
     return {"ok": True}
 
 
@@ -422,6 +522,10 @@ async def update_user(user_id: int, payload: AdminUserUpdate, request: Request,
         if changes:
             await _audit(session, admin.id, "user.update", "user", user_id, changes, request)
             await session.commit()
+            # Suspension/rejection/deactivation kills every live session
+            # immediately instead of waiting for refresh-token expiry.
+            if _status_of(target) != "active" or not target.is_active:
+                await _revoke_all_best_effort(user_id)
         return {"id": user_id, "is_active": target.is_active,
                 "is_superuser": target.is_superuser,
                 "account_status": _status_of(target),
@@ -453,6 +557,7 @@ async def delete_user(user_id: int, request: Request,
         except Exception:
             await session.rollback()
             raise HTTPException(409, "User is referenced by other records; suspend instead")
+    await _revoke_all_best_effort(user_id)
     return {"id": user_id, "deleted": True}
 
 

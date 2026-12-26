@@ -14,7 +14,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from app.connectors.json import JSONConnector, JSONValidationError, JSONSchemaValidator, JSONFieldMapper, JSONFieldMapping
+from app.connectors.json import JSONConnector, JSONValidationError, JSONSchemaValidator, JSONFieldMapper, JSONFieldMapping, normalize_api_key_auth
 from app.connectors.base import ConnectorConfig
 from app.core.config import settings
 from app.core.url_security import fetch_bytes_safely, validate_public_fetch_url
@@ -44,8 +44,10 @@ async def test_json_endpoint(source, limit: int = 5) -> dict[str, Any]:
         return {"connected": False, "error": f"SSRF validation failed: {e}", "endpoint": endpoint}
 
     headers = {"User-Agent": "ABBAD-INTEL/1.0 JSON Connector (healthcheck)"}
-    auth_type = cfg.get("auth_type")
-    auth = cfg.get("auth_config", {})
+    # Same canonicalization as the connector: legacy "apikey" +
+    # dynamic-key configs must authenticate identically here.
+    auth_type, auth = normalize_api_key_auth(cfg.get("auth_type"),
+                                             cfg.get("auth_config", {}))
     if auth_type == "bearer" and auth.get("token"):
         headers["Authorization"] = f"Bearer {auth['token']}"
     elif auth_type == "basic" and auth.get("username") and auth.get("password"):

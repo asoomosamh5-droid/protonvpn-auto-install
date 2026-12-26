@@ -25,7 +25,10 @@ export function getToken(): string | null {
 
 export function getRefreshToken(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(REFRESH_KEY) ?? window.sessionStorage.getItem(REFRESH_KEY);
+  // Refresh tokens live in sessionStorage only (critical fix 5). The
+  // localStorage read is a one-time migration fallback for tokens stored
+  // there before this change; the next rotation rewrites to session.
+  return window.sessionStorage.getItem(REFRESH_KEY) ?? window.localStorage.getItem(REFRESH_KEY);
 }
 
 export function setToken(token: string | null, refreshToken?: string | null, remember = true): void {
@@ -40,14 +43,24 @@ export function setToken(token: string | null, refreshToken?: string | null, rem
     window.sessionStorage.removeItem(TOKEN_KEY);
   }
   if (refreshToken !== undefined) {
+    // Critical fix 5: the long-lived refresh credential is NEVER kept in
+    // localStorage (persistent, script-readable across sessions). It goes
+    // to sessionStorage only — closing the tab ends the refresh chain
+    // even though the short-lived access token may remain for its TTL.
+    // Server-side sessions (Redis) make logout/password-change/suspension
+    // revoke it for real; storage is no longer the trust boundary.
+    window.localStorage.removeItem(REFRESH_KEY);
     if (refreshToken) {
-      target.setItem(REFRESH_KEY, refreshToken);
-      other.removeItem(REFRESH_KEY);
+      window.sessionStorage.setItem(REFRESH_KEY, refreshToken);
     } else {
-      window.localStorage.removeItem(REFRESH_KEY);
       window.sessionStorage.removeItem(REFRESH_KEY);
     }
   }
+}
+
+/** Whether the access token currently sits in the persistent tier. */
+function accessTokenRemembered(): boolean {
+  return typeof window !== "undefined" && storageOf(TOKEN_KEY) === window.localStorage;
 }
 
 export function clearTokens(): void {
@@ -57,14 +70,15 @@ export function clearTokens(): void {
 let refreshInFlight: Promise<boolean> | null = null;
 
 /** Silent access-token rotation (Part 22): exchange the stored refresh
- *  token for a fresh pair, keeping the same storage tier (remember-me). */
+ *  token for a fresh pair. The access token keeps its remember-me tier;
+ *  the rotated refresh token is stored in sessionStorage only and the
+ *  presented one is consumed server-side (one-time rotation). */
 export function refreshAccessToken(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     try {
-      const storage = storageOf(REFRESH_KEY);
       const refresh = getRefreshToken();
-      if (!storage || !refresh) return false;
+      if (!refresh) return false;
       const res = await fetch(`${API_BASE}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -72,7 +86,7 @@ export function refreshAccessToken(): Promise<boolean> {
       });
       if (!res.ok) return false;
       const tokens = (await res.json()) as { access_token: string; refresh_token: string };
-      setToken(tokens.access_token, tokens.refresh_token, storage === window.localStorage);
+      setToken(tokens.access_token, tokens.refresh_token, accessTokenRemembered());
       return true;
     } catch {
       return false;
@@ -537,6 +551,8 @@ export interface JSONSourceRead {
   endpoint: string;
   method: string;
   auth_type: string | null;
+  // Header NAME only (for the edit form); the secret value is never returned.
+  auth_header_name?: string | null;
   auth_configured: boolean;
   record_path: string;
   field_mappings: JSONFieldMapping[];
@@ -774,14 +790,27 @@ export const api = {
   register: (input: { email: string; username?: string | null; full_name?: string | null; password: string }) =>
     request<UserRead>("/auth/register", { method: "POST", body: JSON.stringify(input) }),
   logout: async () => {
+    // Present the refresh token so the server revokes the session for
+    // real (critical fix 5) instead of relying on client-side discard.
+    const refreshToken = getRefreshToken();
     try {
-      await request<{ ok: boolean }>("/auth/logout", { method: "POST" }, true);
-    } catch { /* stateless JWT: client-side discard is authoritative */ }
+      await request<{ ok: boolean }>("/auth/logout", {
+        method: "POST",
+        body: refreshToken ? JSON.stringify({ refresh_token: refreshToken }) : undefined,
+      }, true);
+    } catch { /* server revocation is best-effort; local discard still happens */ }
     clearTokens();
   },
-  changePassword: (currentPassword: string, newPassword: string) =>
-    request<{ ok: boolean; must_change_password: boolean }>("/auth/change-password",
-      { method: "POST", body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }) }, true),
+  changePassword: async (currentPassword: string, newPassword: string) => {
+    const tokens = await request<{ access_token: string; refresh_token: string; must_change_password: boolean; account_status: string }>("/auth/change-password",
+      { method: "POST", body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }) }, true);
+    // The server revoked every session on the credential change and
+    // returned a fresh pair for this caller — store it to stay logged in.
+    if (tokens?.access_token) {
+      setToken(tokens.access_token, tokens.refresh_token, accessTokenRemembered());
+    }
+    return tokens;
+  },
   requestPasswordReset: (loginId: string) =>
     request<{ ok: boolean; message: string }>("/auth/password-reset/request",
       { method: "POST", body: JSON.stringify({ login_id: loginId }) }),

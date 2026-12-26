@@ -73,7 +73,7 @@ type FormState = {
   endpoint: string;
   method: "GET" | "POST";
   headersText: string;
-  auth_type: "none" | "bearer" | "basic" | "apikey";
+  auth_type: "none" | "bearer" | "basic" | "api_key";
   auth_token: string;
   auth_username: string;
   auth_password: string;
@@ -129,6 +129,9 @@ export default function JsonSourcesPage() {
   const queryClient = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  // Auth type of the source being edited, so an edit that doesn't touch
+  // the (never-returned) secret fields keeps the stored credential.
+  const [editingAuthType, setEditingAuthType] = useState<FormState["auth_type"] | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [testResult, setTestResult] = useState<JSONTestResult | null>(null);
@@ -170,6 +173,7 @@ export default function JsonSourcesPage() {
     onSuccess: () => {
       setForm(emptyForm);
       setEditingId(null);
+      setEditingAuthType(null);
       setFormOpen(false);
       setNotice(null);
       invalidate();
@@ -220,8 +224,12 @@ export default function JsonSourcesPage() {
       auth_config.username = form.auth_username;
       auth_config.password = form.auth_password;
     }
-    if (form.auth_type === "apikey" && form.auth_header_name && form.auth_header_value) {
-      auth_config[form.auth_header_name] = form.auth_header_value;
+    if (form.auth_type === "api_key" && form.auth_header_name && form.auth_header_value) {
+      // Canonical backend contract: {header, value} — the header NAME is
+      // a field, never a dynamic config key (legacy shape is normalized
+      // server-side for old clients, but new writes are canonical).
+      auth_config.header = form.auth_header_name.trim();
+      auth_config.value = form.auth_header_value;
     }
 
     let headers: Record<string, string> = {};
@@ -234,14 +242,31 @@ export default function JsonSourcesPage() {
       }
     }
 
+    // When editing and the auth section was not changed (same type and
+    // no credential typed), omit the auth fields entirely so the stored
+    // secret — which the API never returns — survives the PATCH.
+    // (Renaming the header also requires re-entering the value.)
+    const authUntouched =
+      editingId !== null &&
+      editingAuthType !== null &&
+      form.auth_type === editingAuthType &&
+      !form.auth_token &&
+      !form.auth_username &&
+      !form.auth_password &&
+      !form.auth_header_value;
+
     return {
       name: form.name,
       category: form.category,
       endpoint: form.endpoint,
       method: form.method,
       headers,
-      auth_type: form.auth_type === "none" ? null : form.auth_type,
-      auth_config,
+      ...(authUntouched
+        ? {}
+        : {
+            auth_type: form.auth_type === "none" ? null : form.auth_type,
+            auth_config,
+          }),
       record_path: form.record_path,
       field_mappings: form.field_mappings.map((fm) => ({
         source_path: fm.source_path,
@@ -265,6 +290,12 @@ export default function JsonSourcesPage() {
 
   const startEdit = (s: any) => {
     setEditingId(s.id);
+    // Backend now returns the canonical contract, but map the legacy
+    // "apikey" defensively for any cached/older payload.
+    const normalizedAuthType = (
+      s.auth_type === "apikey" ? "api_key" : s.auth_type
+    ) as FormState["auth_type"] | null;
+    setEditingAuthType(normalizedAuthType || "none");
     setFormOpen(true);
     setForm({
       name: s.name,
@@ -272,11 +303,12 @@ export default function JsonSourcesPage() {
       endpoint: s.endpoint,
       method: s.method,
       headersText: s.headers ? JSON.stringify(s.headers, null, 2) : "",
-      auth_type: s.auth_type ? (s.auth_type as any) : "none",
+      auth_type: normalizedAuthType || "none",
       auth_token: "",
       auth_username: "",
       auth_password: "",
-      auth_header_name: "",
+      // Header NAME is returned by the API; the secret value never is.
+      auth_header_name: s.auth_header_name || "",
       auth_header_value: "",
       record_path: s.record_path,
       field_mappings: s.field_mappings || [],
@@ -291,6 +323,7 @@ export default function JsonSourcesPage() {
 
   const startNew = () => {
     setEditingId(null);
+    setEditingAuthType(null);
     setForm(emptyForm);
     setFormOpen(!formOpen);
   };
@@ -435,7 +468,7 @@ export default function JsonSourcesPage() {
                     <option value="none">{t("js_authTypeNone")}</option>
                     <option value="bearer">{t("js_authTypeBearer")}</option>
                     <option value="basic">{t("js_authTypeBasic")}</option>
-                    <option value="apikey">{t("js_authTypeApiKey")}</option>
+                    <option value="api_key">{t("js_authTypeApiKey")}</option>
                   </select>
 
                   {form.auth_type === "bearer" && (
@@ -471,7 +504,7 @@ export default function JsonSourcesPage() {
                     </div>
                   )}
 
-                  {form.auth_type === "apikey" && (
+                  {form.auth_type === "api_key" && (
                     <div className="mt-2 space-y-1">
                       <label className="text-xs text-muted-foreground">{t("js_authHeaderName")}</label>
                       <input

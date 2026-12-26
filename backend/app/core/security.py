@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt
@@ -30,7 +31,14 @@ def create_refresh_token(data: dict) -> str:
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=settings.refresh_token_expire_minutes
     )
-    to_encode.update({"exp": expire, "type": "refresh"})
+    # Every refresh token carries a unique id (jti) identifying its
+    # server-side session in Redis (app/core/refresh_sessions.py), which
+    # makes rotation-on-use and revocation (logout / password change /
+    # suspension) enforceable. Legacy tokens without a jti are rejected
+    # by /auth/refresh and force one re-login after deploy.
+    to_encode.update(
+        {"exp": expire, "type": "refresh", "jti": to_encode.get("jti") or uuid.uuid4().hex}
+    )
     return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
 
 
