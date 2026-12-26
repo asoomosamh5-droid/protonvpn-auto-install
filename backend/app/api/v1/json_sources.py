@@ -110,7 +110,9 @@ class JSONSourceRead(BaseModel):
         return JSONSourceRead(
             id=s.id,
             name=s.name,
-            category=s.type or JSONSourceCategory.OTHER.value,
+            # Category lives in config; NewsSource.type stays "json" (it
+            # selects the connector), so it must never be read back here.
+            category=cfg.get("category") or JSONSourceCategory.OTHER.value,
             endpoint=cfg.get("endpoint", ""),
             method=cfg.get("method", "GET"),
             auth_type=cfg.get("auth_type"),
@@ -262,15 +264,23 @@ async def update_json_source(
 
         update_data = payload.model_dump(exclude_unset=True)
 
+        # Validate the new endpoint *before* mutating the ORM object, so
+        # a rejected SSRF target leaves the stored source untouched.
+        if "endpoint" in update_data and update_data["endpoint"]:
+            try:
+                await validate_public_fetch_url(update_data["endpoint"])
+            except ValueError as e:
+                raise HTTPException(422, f"SSRF validation failed: {e}")
+
         # Model columns updated directly on NewsSource
         if "name" in update_data:
             source.name = update_data["name"]
         if "collect_interval_seconds" in update_data:
             source.collect_interval_seconds = update_data["collect_interval_seconds"]
 
-        # Category maps to NewsSource.type column
-        if "category" in update_data:
-            source.type = update_data["category"].value
+        # NOTE: "category" must NOT overwrite source.type — type == "json"
+        # is the connector selector used by list/get queries and by the
+        # collector registry. The category is stored in config below.
 
         # Enabled maps to is_active column
         if "enabled" in update_data:
@@ -298,16 +308,10 @@ async def update_json_source(
                 cfg[field] = value
         source.config = cfg
 
-        # Re-validate endpoint if it's being changed
-        if "endpoint" in update_data:
-            try:
-                await validate_public_fetch_url(source.endpoint)
-            except ValueError as e:
-                raise HTTPException(422, f"SSRF validation failed: {e}")
-
         await log_action(session, user_id=user.id, action="json_source.update",
                          resource_type="json_source", resource_id=source.id,
-                         details={"name": source.name, "endpoint": source.endpoint},
+                         details={"name": source.name,
+                                  "endpoint": cfg.get("endpoint") or source.url},
                          user_agent=request.headers.get("user-agent"))
         await session.commit()
         await session.refresh(source)
@@ -328,7 +332,8 @@ async def delete_json_source(source_id: int, request: Request,
         source.is_active = False
         await log_action(session, user_id=user.id, action="json_source.delete",
                          resource_type="json_source", resource_id=source.id,
-                         details={"name": source.name, "endpoint": source.endpoint},
+                         details={"name": source.name,
+                                  "endpoint": (source.config or {}).get("endpoint") or source.url},
                          user_agent=request.headers.get("user-agent"))
         await session.commit()
         return {"id": source_id, "is_active": False, "detail": "Source deactivated"}

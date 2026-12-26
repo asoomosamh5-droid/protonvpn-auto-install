@@ -83,13 +83,15 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "sources:mutate", "collect:trigger", "events:review", "ai:use",
         "media:create", "cameras:mutate", "cameras:read",
         "satellites:mutate", "satellites:read",
-        "json-sources:read",
+        "json-sources:read", "json-sources:mutate",
+        "json-sources:test", "json-sources:preview",
     },
     "EDITOR": {
         "sources:mutate", "events:review", "ai:use", "media:create",
         "collect:trigger", "cameras:read",
         "satellites:read",
-        "json-sources:read",
+        "json-sources:read", "json-sources:mutate",
+        "json-sources:test", "json-sources:preview",
     },
     "ANALYST": {
         "events:review", "ai:use", "collect:trigger",
@@ -108,9 +110,15 @@ PERSONAL_FEATURES: dict[str, set[str]] = {
 
 
 async def get_effective_roles(user: User) -> set[str]:
-    """ADMIN if superuser; else DB-assigned roles (upper-cased);
-    else the documented legacy baseline ANALYST for accounts that
-    predate role assignment (preserves Phases 1-6 behavior)."""
+    """ADMIN if superuser; else DB-assigned roles (upper-cased).
+
+    Fail-closed: an account with no assigned roles gets an empty set
+    (authenticated personal features only, no permissions). The former
+    legacy fallback to ANALYST silently escalated every role-less
+    account — e.g. one approved before the VIEWER role was seeded —
+    to events:review / ai:use / collect:trigger. Deployments must
+    assign roles explicitly (registration assigns VIEWER when seeded).
+    """
     if user.is_superuser:
         return {"ADMIN"}
     async with AsyncSessionLocal() as session:
@@ -119,7 +127,7 @@ async def get_effective_roles(user: User) -> set[str]:
                                    UserRoleAssociation.role_id == Role.id)
             .where(UserRoleAssociation.user_id == user.id))).scalars().all()
     roles = {r.upper() for r in rows if r}
-    return roles or {"ANALYST"}
+    return roles
 
 
 async def has_permission(user: User, permission: str) -> bool:

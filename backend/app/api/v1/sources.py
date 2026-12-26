@@ -80,8 +80,82 @@ class SourceRead(BaseModel):
     collect_interval_seconds: Optional[int] = None
 
 
+# Config keys whose values are credentials and must never be returned by
+# the generic /sources read endpoints. JSON sources store provider secrets
+# (bearer tokens, basic-auth passwords, API keys) inside NewsSource.config
+# under "auth_config"; before this redaction those secrets leaked to any
+# authenticated user via SourceRead.config. The sanitized copy replaces
+# them with an "auth_configured" boolean hint, mirroring JSONSourceRead.
+_SECRET_CONFIG_MARKERS = (
+    "authconfig",
+    "credential",
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "apikey",
+    "authorization",
+    "privatekey",
+)
+
+
+def _is_secret_config_key(key: object) -> bool:
+    normalized = str(key).lower().replace("-", "").replace("_", "")
+    return any(marker in normalized for marker in _SECRET_CONFIG_MARKERS)
+
+
+def _sanitize_config_value(value):
+    if isinstance(value, dict):
+        return {
+            k: _sanitize_config_value(v)
+            for k, v in value.items()
+            if not _is_secret_config_key(k)
+        }
+    if isinstance(value, list):
+        return [_sanitize_config_value(v) for v in value]
+    return value
+
+
+def sanitize_config_for_read(config: Optional[dict]) -> Optional[dict]:
+    """Return a copy of a stored source config with secrets removed.
+
+    The original dict (bound to the ORM object) is never mutated, so a
+    read cannot strip credentials needed by the collector.
+    """
+    if config is None:
+        return None
+    sanitized = _sanitize_config_value(dict(config))
+    if isinstance(sanitized, dict) and config.get("auth_config"):
+        sanitized["auth_configured"] = True
+    return sanitized
+
+
+def _preserve_existing_secrets(old_config, new_config):
+    """Restore secret entries a redacted read round-trip would drop.
+
+    The generic sources edit form round-trips the (now redacted) GET
+    config back on PATCH; without this, saving would silently wipe the
+    stored credentials. Secrets explicitly sent in the new config win;
+    removing a secret entirely stays possible via the dedicated
+    /json-sources endpoints.
+    """
+    if not isinstance(old_config, dict) or not isinstance(new_config, dict):
+        return new_config
+    merged = dict(new_config)
+    for key, old_value in old_config.items():
+        if _is_secret_config_key(key):
+            # Absent secret container: restore it whole. Present secret
+            # container: the caller sent a replacement — it wins as-is.
+            if key not in merged:
+                merged[key] = old_value
+        elif key in merged and isinstance(old_value, dict) and isinstance(merged[key], dict):
+            merged[key] = _preserve_existing_secrets(old_value, merged[key])
+    return merged
+
+
 def _to_read(s: NewsSource) -> SourceRead:
     out = SourceRead.model_validate(s)
+    out.config = sanitize_config_for_read(s.config)
     out.status = derive_status(s)
     return out
 
@@ -162,7 +236,11 @@ async def update_source(source_id: int, payload: SourceUpdate, request: Request,
             raise HTTPException(404, "source not found")
         if payload.config is not None and source.type == "rss":
             await _validate_rss_url(payload.config, source.url)
-        for field, value in payload.model_dump(exclude_unset=True).items():
+        update_data = payload.model_dump(exclude_unset=True)
+        if update_data.get("config") is not None and source.config:
+            update_data["config"] = _preserve_existing_secrets(
+                source.config, update_data["config"])
+        for field, value in update_data.items():
             setattr(source, field, value)
         await log_action(session, user_id=user.id, action="source.update",
                          resource_type="news_source", resource_id=source.id,

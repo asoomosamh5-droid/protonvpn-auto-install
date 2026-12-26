@@ -342,7 +342,7 @@ def _delete_article_fixture(article_id: int) -> None:
 
 def test_news_threat_filter_review_and_bookmarks():
     article_id, auto_score, _auto_level = _make_article_fixture()
-    analyst_id = _make_user(f"{MARK}-analyst@example.com")  # legacy ANALYST fallback
+    analyst_id = _make_role_user(f"{MARK}-analyst@example.com", "ANALYST")  # explicit role (no legacy fallback)
     viewer_id = _make_role_user(f"{MARK}-viewer@example.com", "VIEWER")
     try:
         # honest collection delay preserved (2h) and filters apply

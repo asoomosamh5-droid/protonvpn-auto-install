@@ -74,9 +74,11 @@ async def test_unrelated_permission_does_not_satisfy(monkeypatch):
         return {"ADMIN"}
     monkeypatch.setattr("app.api.deps.get_effective_roles", fake_get_roles)
     user = object()
-    # json-sources:mutate is not granted to any role
-    result = await has_permission(user, "json-sources:mutate")
-    assert result is False, "json-sources:mutate must not satisfy json-sources:read"
+    # Exact-match semantics: a permission ADMIN does not hold must not
+    # satisfy an unrelated check. (json-sources:mutate IS granted to
+    # ADMIN/EDITOR now - see test_critical_fixes_1_4.py.)
+    result = await has_permission(user, "users:delete")
+    assert result is False, "users:delete must not satisfy json-sources:read"
 
 
 # ── 3. Endpoint dependency declarations ───────────────────────────────────
