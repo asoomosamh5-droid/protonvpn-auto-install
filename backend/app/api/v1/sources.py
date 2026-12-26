@@ -13,7 +13,8 @@ from app.db.models import NewsSource, User
 from app.services.collector import collect_source
 from app.services.audit import log_action
 
-router = APIRouter(prefix="/sources", tags=["sources"])
+router = APIRouter(prefix="/sources", tags=["sources"],
+                   dependencies=[Depends(require_permission("sources:read"))])
 
 
 async def _validate_rss_url(config: Optional[dict], fallback_url: Optional[str]) -> None:

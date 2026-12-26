@@ -3,14 +3,16 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select
 
+from app.api.deps import require_permission
 from app.core.database import AsyncSessionLocal
 from app.db.models import MediaAsset, NewsArticle, SocialPost
 
-router = APIRouter(prefix="/media", tags=["media"])
+router = APIRouter(prefix="/media", tags=["media"],
+                   dependencies=[Depends(require_permission("media:read"))])
 
 
 class MediaRead(BaseModel):

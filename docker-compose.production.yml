@@ -1,3 +1,4 @@
+# Canonical compose map: see docs/COMPOSE.md before use.
 # ============================================================
 # ABBAD INTEL — Production Compose for EXTERNAL VPS
 # Runs behind Nginx on the VPS host. Only Nginx (80/443) is public.

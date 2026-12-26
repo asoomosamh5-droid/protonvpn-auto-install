@@ -41,9 +41,11 @@ function StatCard({
   const border = variant === "warning" ? "border-warning/30" : variant === "success" ? "border-success/30" : variant === "destructive" ? "border-destructive/30" : "border-primary/30";
   const text = variant === "warning" ? "text-warning" : variant === "success" ? "text-success" : variant === "destructive" ? "text-destructive" : "text-primary";
   return (
-    <Card className={cn("glass p-3", border, "hover:border-primary/50 transition-colors")}>
-      <div className="flex items-center justify-between mb-2">
-        <Icon className={cn("h-4 w-4", text)} />
+    <Card className={cn("glass lift-hover p-3.5 animate-fade-up", border)}>
+      <div className="flex items-center justify-between mb-2.5">
+        <span className={cn("flex h-8 w-8 items-center justify-center rounded-lg shadow-md", variant === "warning" ? "bg-warning/15 text-warning" : variant === "success" ? "bg-success/15 text-success" : variant === "destructive" ? "bg-destructive/15 text-destructive" : "bg-gradient-to-br from-primary/25 to-primary/5 text-primary")}>
+          <Icon className={cn("h-4 w-4", variant === "default" && text)} />
+        </span>
         <Badge variant={variant === "default" ? "secondary" : variant === "warning" ? "outline" : variant === "success" ? "outline" : variant} className={cn(
           "h-6 px-1.5 text-[10px]",
           variant === "warning" && "border-warning/40 text-warning bg-warning/10",
@@ -54,7 +56,7 @@ function StatCard({
         </Badge>
       </div>
       <div className="flex items-baseline gap-1">
-        <span className="font-mono text-xl font-bold tabular-nums text-foreground">{value}</span>
+        <span className="font-mono text-2xl font-bold tabular-nums text-foreground">{value}</span>
         <span className="text-xs font-medium text-muted-foreground uppercase tracking-tight">{label}</span>
       </div>
     </Card>
@@ -67,7 +69,12 @@ function NewsItem({ article, lang }: { article: NewsArticle; lang: UiLang }) {
   return (
     <Link
       href={`/news/${article.id}`}
-      className="block rounded-xl border border-transparent p-3 transition-all duration-200 group hover:bg-primary/5 hover:border-primary/20 hover:-translate-y-0.5"
+      className={cn("block rounded-xl border border-transparent border-s-2 p-3 transition-all duration-200 group hover:bg-primary/5 hover:border-primary/20 hover:-translate-y-0.5",
+        !threatLevel && "border-s-transparent",
+        threatLevel === "CRITICAL" && "border-s-red-500/70",
+        threatLevel === "HIGH" && "border-s-orange-500/70",
+        threatLevel === "MEDIUM" && "border-s-amber-500/70",
+        threatLevel === "LOW" && "border-s-lime-500/60")}
       aria-label={article.title}
     >
       <div className="flex items-start gap-2">
@@ -203,6 +210,9 @@ function OperationalStatus({
           <div className="flex items-center justify-between text-[10px]">
             <span className="text-muted-foreground">{t("dash_activeSources")}</span>
             <Badge variant="secondary">{activeSources} / {stats.total_sources}</Badge>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-accent/60" role="progressbar" aria-valuenow={stats.total_sources ? Math.round((activeSources / stats.total_sources) * 100) : 0} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full bg-gradient-to-r from-primary to-success transition-all duration-700" style={{ width: `${stats.total_sources ? Math.min(100, Math.round((activeSources / stats.total_sources) * 100)) : 0}%` }} />
           </div>
           <div className="flex items-center justify-between text-[10px]">
             <span className="text-muted-foreground">{t("dash_lastSuccess")}</span>
@@ -388,7 +398,7 @@ export default function DashboardPage() {
           ["/middle-east", "nav_middleEast"], ["/world", "nav_world"], ["/media", "nav_media"],
           ["/json-sources", "nav_json_sources"], ["/notifications", "nav_notifications"], ["/admin/audit", "nav_audit"],
         ] as [string, DictKey][]).map(([href, key]) => (
-          <Link key={href} href={href} className="rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary">
+          <Link key={href} href={href} className="rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-all duration-150 hover:scale-105 active:scale-95 hover:border-primary/50 hover:bg-primary/10 hover:text-primary">
             {t(key)}
           </Link>
         ))}
@@ -397,17 +407,17 @@ export default function DashboardPage() {
       {/* Main Workspace */}
       <div className="grid grid-cols-[260px_minmax(0,1fr)_320px] gap-0 min-h-[calc(100vh-72px)]">
         {/* LEFT — Live Intelligence Feed (compact rail) */}
-        <aside className="space-y-2 min-w-0">
+        <aside className="space-y-2 min-w-0 animate-fade-up">
           <IntelligenceFeed articles={latestNews} lang={lang} t={t} />
         </aside>
 
         {/* CENTER — Dominant Intelligence Map */}
-        <main className="min-w-0 flex-1">
+        <main className="min-w-0 flex-1 animate-fade-up" style={{ animationDelay: "80ms" }}>
           <IntelMap />
         </main>
 
         {/* RIGHT — Compact Operational Status */}
-        <aside className="space-y-2">
+        <aside className="space-y-2 animate-fade-up" style={{ animationDelay: "160ms" }}>
           <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
         </aside>
       </div>

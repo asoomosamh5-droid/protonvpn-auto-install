@@ -2,13 +2,15 @@
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
+from app.api.deps import require_permission
 from app.core.database import AsyncSessionLocal
 from app.db.models import Category, CollectionJob, Country, NewsArticle, NewsSource
 
-router = APIRouter(prefix="/stats", tags=["stats"])
+router = APIRouter(prefix="/stats", tags=["stats"],
+                   dependencies=[Depends(require_permission("stats:read"))])
 
 
 @router.get("/dashboard")

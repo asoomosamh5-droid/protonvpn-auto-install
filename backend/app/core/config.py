@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     enable_scheduler: bool = False
     collect_interval_seconds: int = 900
 
+    # DB connection pool (long-lived container: reuse connections instead
+    # of NullPool's connect-per-session churn; pre-ping guards against
+    # stale sockets after recycle/idle periods).
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_recycle: int = 1800
+
     # --- Phase 7 hardening ---
     # Reject bodies larger than this (bytes) before routing.
     max_request_body_bytes: int = 1_048_576

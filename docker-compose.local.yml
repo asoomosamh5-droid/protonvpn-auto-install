@@ -1,3 +1,4 @@
+# Canonical compose map: see docs/COMPOSE.md before use.
 # OA-07 — Unified Docker Compose Topology (Part 49 plan, adjusted for PART50)
 # Project: newsintel | Single project so frontend+backend share networks
 # Uses validated OA-06 candidate images. No rebuilds required.

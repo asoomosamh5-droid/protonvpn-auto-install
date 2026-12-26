@@ -10,14 +10,16 @@ and whether the marker is approximate.
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 
+from app.api.deps import require_permission
 from app.core.database import AsyncSessionLocal
 from app.db.models import Country, Event, Location, NewsArticle, NewsSource, SocialPost
 from app.services.geo import resolve_display_coordinates
 
-router = APIRouter(prefix="/map", tags=["map"])
+router = APIRouter(prefix="/map", tags=["map"],
+                   dependencies=[Depends(require_permission("map:read"))])
 
 
 def _point(kind: str, rid: int, title: str, url: Optional[str], at: Optional[datetime],

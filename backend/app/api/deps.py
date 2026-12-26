@@ -77,6 +77,17 @@ async def get_current_superuser(
 # Phase 6 personal features. DB role rows decide which roles a user
 # actually has; enforcement never relies on the frontend hiding UI.
 
+# Read permissions are granted to every role: they formalize the access
+# all approved accounts already had through AuthGateMiddleware alone, so
+# enforcement no longer depends on the middleware never exempting a path
+# by mistake. Router-level dependencies (see the v1 routers) require
+# them; write operations still require their narrower mutate perms.
+_READ_PERMS = {
+    "news:read", "events:read", "entities:read", "media:read",
+    "social:read", "map:read", "stats:read", "ai:read",
+    "sources:read", "reports:read", "meta:read",
+}
+
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "ADMIN": {
         "users:manage", "audit:read", "settings:manage",
@@ -85,21 +96,21 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "satellites:mutate", "satellites:read",
         "json-sources:read", "json-sources:mutate",
         "json-sources:test", "json-sources:preview",
-    },
+    } | _READ_PERMS,
     "EDITOR": {
         "sources:mutate", "events:review", "ai:use", "media:create",
         "collect:trigger", "cameras:read",
         "satellites:read",
         "json-sources:read", "json-sources:mutate",
         "json-sources:test", "json-sources:preview",
-    },
+    } | _READ_PERMS,
     "ANALYST": {
         "events:review", "ai:use", "collect:trigger",
         "json-sources:read", "cameras:read",
-    },
+    } | _READ_PERMS,
     "VIEWER": {
         "json-sources:read", "cameras:read",
-    },
+    } | _READ_PERMS,
 }
 
 # Personal features (own alerts/reports/notifications/monitoring rules)

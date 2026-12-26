@@ -8,12 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 
 from app.ai.resolution import entity_profile, merge_entities
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_permission
 from app.core.database import AsyncSessionLocal
 from app.db.models import Country, Entity, Event, NewsArticle, NewsEntity, SocialEntity, User
 from app.services.audit import log_action
 
-router = APIRouter(prefix="/entities", tags=["entities"])
+router = APIRouter(prefix="/entities", tags=["entities"],
+                   dependencies=[Depends(require_permission("entities:read"))])
 
 
 class EntityBrief(BaseModel):

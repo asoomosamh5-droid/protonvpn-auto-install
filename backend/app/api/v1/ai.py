@@ -25,7 +25,8 @@ from app.db.models import (AIJob, ArticleSummary, ArticleTranslation, Camera,
                            SocialPost, User)
 from app.services.audit import log_action
 
-router = APIRouter(prefix="/ai", tags=["ai"])
+router = APIRouter(prefix="/ai", tags=["ai"],
+                   dependencies=[Depends(require_permission("ai:read"))])
 
 
 # ---------------- status & stats ----------------

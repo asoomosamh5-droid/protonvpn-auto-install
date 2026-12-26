@@ -22,7 +22,8 @@ from app.schemas.news import (
 from app.services.audit import log_action
 from app.services.threat import effective_threat, threat_level
 
-router = APIRouter(prefix="/news", tags=["news"])
+router = APIRouter(prefix="/news", tags=["news"],
+                   dependencies=[Depends(require_permission("news:read"))])
 
 _EAGER = [
     selectinload(NewsArticle.source),

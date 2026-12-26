@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_permission
 from app.core.database import AsyncSessionLocal
 from app.db.models import Report, ReportSchedule, User
 from app.services.audit import log_action
@@ -17,7 +17,8 @@ from app.services.reports import (REPORT_TEMPLATES, build_report_payload,
                                   next_run_for, report_to_csv, report_to_pdf,
                                   report_to_xlsx)
 
-router = APIRouter(prefix="/reports", tags=["reports"])
+router = APIRouter(prefix="/reports", tags=["reports"],
+                   dependencies=[Depends(require_permission("reports:read"))])
 
 
 class GenerateRequest(BaseModel):

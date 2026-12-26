@@ -61,6 +61,30 @@ const config: Config = {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "monospace"],
       },
+      boxShadow: {
+        card: "0 1px 2px rgb(0 0 0 / 0.22), 0 8px 24px -12px rgb(0 0 0 / 0.35)",
+        elev: "0 12px 32px -8px rgb(0 0 0 / 0.45), 0 4px 12px rgb(0 0 0 / 0.3)",
+        glow: "0 0 24px hsl(var(--primary) / 0.22)",
+      },
+      animation: {
+        "fade-up": "fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both",
+        shimmer: "shimmer 1.8s linear infinite",
+        "pulse-dot": "pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
+      },
+      keyframes: {
+        "fade-up": {
+          from: { opacity: "0", transform: "translateY(10px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        shimmer: {
+          from: { backgroundPosition: "-400px 0" },
+          to: { backgroundPosition: "400px 0" },
+        },
+        "pulse-dot": {
+          "0%, 100%": { opacity: "1", transform: "scale(1)" },
+          "50%": { opacity: "0.55", transform: "scale(0.8)" },
+        },
+      },
     },
   },
   plugins: [],

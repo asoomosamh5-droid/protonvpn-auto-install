@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
+import { motion } from "framer-motion";
 
 import { BreakingTicker } from "@/components/feed/breaking-ticker";
 import { Button } from "@/components/ui/button";
@@ -323,7 +324,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
     >
       {isActive(href) && (
-        <span className="absolute inset-y-1 start-0 w-0.5 bg-primary rounded-r-sm shadow-[0_0_10px_hsl(var(--primary)/0.8)]" aria-hidden="true" />
+        <motion.span
+          initial={{ scaleY: 0 }}
+          animate={{ scaleY: 1 }}
+          transition={{ duration: 0.25, ease: "easeOut" }}
+          className="absolute inset-y-1 start-0 w-[3px] origin-center bg-primary rounded-r-sm shadow-[0_0_10px_hsl(var(--primary)/0.8)]"
+          aria-hidden="true"
+        />
       )}
       {num !== undefined && !(collapsed && vertical) && (
         <span className="font-mono text-[9px] tabular-nums text-primary/60" dir="ltr">{String(num).padStart(2, "0")}</span>
@@ -385,7 +392,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         className={cn(
           "hidden md:flex shrink-0 flex-col border-e border-primary/20 bg-gradient-to-b from-primary/5 via-[hsl(var(--card)/0.7)] to-[hsl(var(--card)/0.5)] backdrop-blur-xl sticky top-0 h-screen transition-all duration-300 shadow-[inset_-1px_0_0_0_hsl(var(--primary)/0.1)]",
-          collapsed ? "w-[4.5rem]" : "w-56",
+          collapsed ? "w-[4.5rem]" : "w-60",
         )}
       >
         <div className="px-3 py-3 border-b border-primary/15 flex items-start justify-between gap-2">
@@ -410,9 +417,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex-1 overflow-y-auto p-2.5">{navList(true)}</div>
         <div className="p-2.5 border-t border-primary/15 space-y-2">
           {!collapsed && userLabel && (
-            <p className="text-[10px] leading-none text-muted-foreground truncate" title={userLabel}>
-              {t("src_loggedInAs")} <span className="font-medium text-foreground" dir="ltr">{userLabel}</span>
-            </p>
+            <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-accent/30 px-2.5 py-2" title={userLabel}>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-xs font-bold uppercase ring-1 ring-primary/30">{userLabel.slice(0, 1)}</span>
+              <span className="min-w-0">
+                <span className="block text-[9px] leading-none text-muted-foreground">{t("src_loggedInAs")}</span>
+                <span className="block truncate text-xs font-medium text-foreground" dir="ltr">{userLabel}</span>
+              </span>
+            </div>
           )}
           <div className="flex items-center gap-1 flex-wrap">
             <LiveBadge />
@@ -478,7 +489,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="md:hidden px-3 pb-2 border-t border-primary/10">{navList(false)}</div>
           <BreakingTicker />
         </header>
-        <main className={cn("flex-1 p-4 lg:p-6", (pathname === "/" || pathname === "/dashboard" || pathname === "/map") && "p-0")}>{children}</main>
+        <main className={cn("flex-1 p-4 lg:p-6", (pathname === "/" || pathname === "/dashboard" || pathname === "/map") && "p-0")}>
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+          >
+            {children}
+          </motion.div>
+        </main>
         {pathname !== "/dashboard" && (
           <footer className="border-t border-primary/10 px-4 py-3 text-xs text-muted-foreground text-center">
             {t("appName")} — {t("tagline")}

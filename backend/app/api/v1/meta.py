@@ -1,12 +1,14 @@
 """Filter metadata for the frontend (countries, categories, languages, sources)."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
+from app.api.deps import require_permission
 from app.core.database import AsyncSessionLocal
 from app.db.models import Category, Country, NewsArticle, NewsSource
 
-router = APIRouter(prefix="/meta", tags=["meta"])
+router = APIRouter(prefix="/meta", tags=["meta"],
+                   dependencies=[Depends(require_permission("meta:read"))])
 
 
 @router.get("")

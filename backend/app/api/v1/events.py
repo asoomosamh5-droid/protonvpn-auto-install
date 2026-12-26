@@ -13,7 +13,8 @@ from app.db.models import (Country, Entity, Event, EventSocialSource, EventSourc
                            Location, NewsArticle, NewsEntity, SocialEntity, SocialPost, User)
 from app.services.audit import log_action
 
-router = APIRouter(prefix="/events", tags=["events"])
+router = APIRouter(prefix="/events", tags=["events"],
+                   dependencies=[Depends(require_permission("events:read"))])
 
 
 class EventBrief(BaseModel):

@@ -33,6 +33,7 @@ jobs:
           tests/test_critical_fixes_1_4.py
           tests/test_critical_fixes_5_6.py
           tests/test_batch3_security.py
+          tests/test_batch4_completion.py
           tests/test_oa01_read_permission.py
 
   frontend:

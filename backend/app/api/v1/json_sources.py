@@ -32,7 +32,8 @@ from app.connectors.json import (
 from app.db.models import NewsSource, User
 from app.services.audit import log_action
 
-router = APIRouter(prefix="/json-sources", tags=["json-sources"])
+router = APIRouter(prefix="/json-sources", tags=["json-sources"],
+                   dependencies=[Depends(require_permission("json-sources:read"))])
 
 
 # ── Data models ────────────────────────────────────────────────────────────

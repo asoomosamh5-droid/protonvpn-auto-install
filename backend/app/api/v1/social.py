@@ -16,7 +16,8 @@ from app.db.models import CollectionJob, Country, MediaAsset, NewsSource, Social
 from app.services.collector import collect_with_connector
 from app.services.monitoring import SOCIAL_PLATFORMS
 
-router = APIRouter(prefix="/social", tags=["social"])
+router = APIRouter(prefix="/social", tags=["social"],
+                   dependencies=[Depends(require_permission("social:read"))])
 
 SOCIAL_SOURCE_TYPES = {"x", "twitter", "reddit", "youtube", "telegram", "meta", "facebook", "instagram", "tiktok"}
 
