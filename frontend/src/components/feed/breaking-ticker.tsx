@@ -108,12 +108,6 @@ export function BreakingTicker() {
                   <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
                   <span dir="auto" className="max-w-md truncate" title={showOriginal ? a.title : undefined}>{mainTitle}</span>
                 </Link>
-                {showOriginal && (
-                  <span dir="auto" className="max-w-md truncate text-[10px] text-muted-foreground italic" title={a.title}>
-                    {a.title}
-                    {translated ? ` · ${t("tr_translated")}` : ""}
-                  </span>
-                )}
                 {!translated && !storedTitle && a.language && a.language !== targetLang && (
                   <button
                     type="button"

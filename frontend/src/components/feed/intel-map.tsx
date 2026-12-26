@@ -20,8 +20,10 @@ import { formatDate, formatNumber } from "@/lib/format";
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const labelCls = "text-xs font-medium text-muted-foreground";
-const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
-const LIGHT_TILE_URL = process.env.NEXT_PUBLIC_MAP_LIGHT_TILE_URL || "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+// Batch 14: Esri official services (keyless, verified HTTP 200) —
+// Carto raster tiles began serving "API KEY REQUIRED" watermarks.
+const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+const LIGHT_TILE_URL = process.env.NEXT_PUBLIC_MAP_LIGHT_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
 const SATELLITE_TILE_URL = process.env.NEXT_PUBLIC_MAP_SATELLITE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const SATELLITE_LABELS_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
 type BasemapKind = "satellite" | "dark" | "light";

@@ -213,7 +213,7 @@ export default function DashboardPage() {
   const [ready, setReady] = useState<{ status: string; checks: { name: string; healthy: boolean; detail: string }[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [filter, setFilter] = useState<FilterKey>("yemen");
   const [news, setNews] = useState<NewsArticle[]>([]);
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsError, setNewsError] = useState(false);
@@ -305,40 +305,43 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-3 p-3 lg:p-4">
       {/* THEATER 01 — Yemen situation bar (first, always) */}
-      <section className="hero-yemen surface-card relative overflow-hidden px-4 py-3.5 sm:px-5">
+      <section
+        className="hero-yemen surface-card relative overflow-hidden px-4 py-3.5 text-black sm:px-5"
+        style={{ background: "linear-gradient(100deg, #f59e0b, #fbbf24 55%, #f59e0b)" }}
+      >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex items-baseline gap-2.5">
-            <span className="text-3xl font-black tracking-tight text-amber-300">{t("nav_yemen")}</span>
-            <span className="font-mono text-[9px] font-bold tracking-[0.35em] text-amber-200/70" dir="ltr">YEMEN OPS</span>
+            <span className="text-3xl font-black tracking-tight text-black">{t("nav_yemen")}</span>
+            <span className="font-mono text-[9px] font-bold tracking-[0.35em] text-black/60" dir="ltr">YEMEN OPS</span>
           </div>
           {heroTop ? (
             <Link href={`/news/${heroTop.id}`} className="group min-w-0 flex-1 basis-72">
-              <p className="line-clamp-2 text-[15px] font-bold leading-snug group-hover:text-amber-200" dir="auto">
+              <p className="line-clamp-2 text-[15px] font-bold leading-snug group-hover:text-amber-900" dir="auto">
                 {articleTitle(heroTop, lang)}
               </p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-muted-foreground">
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-black/60">
                 {heroTop.source && <span dir="auto">{heroTop.source.name}</span>}
                 {heroTop.published_at && <span>{timeAgo(heroTop.published_at, lang)}</span>}
                 {heroTop.is_breaking && <span className="font-bold text-destructive">FLASH</span>}
               </p>
             </Link>
           ) : (
-            <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("dash_yemen_sub")}</p>
+            <p className="min-w-0 flex-1 text-sm text-black/70">{t("dash_yemen_sub")}</p>
           )}
           <Link
             href="/yemen"
-            className="inline-flex items-center gap-1.5 rounded-[3px] bg-amber-500 px-4 py-2 text-sm font-black text-black shadow-lg shadow-amber-500/25 transition-colors hover:bg-amber-400"
+            className="inline-flex items-center gap-1.5 rounded-[3px] bg-black px-4 py-2 text-sm font-black text-amber-300 transition-colors hover:bg-neutral-900"
           >
             {t("dash_all_yemen")}
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </div>
         {yemenHero.length > 1 && (
-          <div className="mt-3 hidden gap-2 border-t border-amber-400/20 pt-2.5 md:grid md:grid-cols-3">
+          <div className="mt-3 hidden gap-2 border-t border-black/20 pt-2.5 md:grid md:grid-cols-3">
             {yemenHero.slice(1, 4).map((a) => (
               <Link key={a.id} href={`/news/${a.id}`} className="group min-w-0">
-                <p className="line-clamp-1 text-xs font-semibold group-hover:text-amber-200" dir="auto">{articleTitle(a, lang)}</p>
-                <p className="num mt-0.5 font-mono text-[10px] text-muted-foreground">
+                <p className="line-clamp-1 text-xs font-semibold group-hover:text-amber-900" dir="auto">{articleTitle(a, lang)}</p>
+                <p className="num mt-0.5 font-mono text-[10px] text-black/60">
                   {a.source?.name ? <span dir="auto">{a.source.name} · </span> : null}
                   {a.published_at ? timeAgo(a.published_at, lang) : ""}
                 </p>
