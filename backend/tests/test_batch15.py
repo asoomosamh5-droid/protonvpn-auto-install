@@ -33,7 +33,7 @@ def test_defcon_style_readiness_chip():
 
 def test_ops_wall_layout_and_panels():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:absolute xl:bottom-[224px] xl:start-3" in dash  # Batch 30 full-bleed float  # Batch 16 proportions
+    assert "xl:fixed xl:right-3" in dash  # Batch 32 dock popup  # Batch 30 full-bleed float  # Batch 16 proportions
     assert "function HudPanel" in dash
     assert "mil-panel" in dash
     assert "chamfer" in dash

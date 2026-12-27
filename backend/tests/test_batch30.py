@@ -36,8 +36,8 @@ def test_full_bleed_layers():
 
 def test_floating_chrome_over_globe():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:bottom-[224px] xl:start-3 xl:top-[68px]" in dash
-    assert "xl:bottom-[224px] xl:end-[316px] xl:start-[336px]" in dash
+    assert "xl:fixed xl:right-3 xl:top-[68px] xl:bottom-[224px]" in dash  # Batch 32
+    assert "xl:bottom-[224px] xl:end-3 xl:start-[64px]" in dash  # Batch 32
     assert "xl:top-[70px] xl:z-10" in dash
 
 

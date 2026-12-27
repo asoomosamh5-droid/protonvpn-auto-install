@@ -72,6 +72,10 @@ import { api, type MapPoint } from "@/lib/api";
  * screen" fixed structurally). Label size 2.1 -> 1.5 (the
  * SANAA sprite was gigantic at immersive distance).
  *
+ * Batch 32: auto-rotation 0.15 -> 0.08 — at 0.15 the opening Gulf
+ * view drifted to empty ocean within minutes (user screenshots);
+ * 0.08 keeps the home theatre in frame for a long while.
+ *
  * Failure contract: ANY WebGL/library/data-boot failure calls
  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
  * The globe is a progressive enhancement, never a single point of
@@ -272,7 +276,7 @@ export function GlobeMap({
       controls.maxDistance = 600;
       controls.rotateSpeed = 0.55;
       controls.autoRotate = true;
-      controls.autoRotateSpeed = 0.15;
+      controls.autoRotateSpeed = 0.08;
       let userInteracted = false;
       controls.addEventListener("start", () => {
         userInteracted = true;

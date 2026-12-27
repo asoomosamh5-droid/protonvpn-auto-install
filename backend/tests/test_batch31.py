@@ -28,9 +28,9 @@ def _read(rel: str) -> str:
 
 def test_dock_state_and_buttons():
     dash = _read("src/app/dashboard/page.tsx")
-    assert 'const [openPanel, setOpenPanel] = useState<"live" | "cams" | "insights" | null>(null);' in dash
+    assert 'const [openPanel, setOpenPanel] = useState<"live" | "cams" | "insights" | "intel" | "status" | null>(null);' in dash  # Batch 32: five panels
     assert "setOpenPanel((cur) => (cur === key ? null : key))" in dash
-    assert "absolute left-[324px] top-1/2 z-40 hidden" in dash
+    assert "absolute left-3 top-1/2 z-40 hidden" in dash  # Batch 32: screen-edge dock
 
 
 def test_panels_float_when_open_hidden_when_closed():
@@ -38,4 +38,4 @@ def test_panels_float_when_open_hidden_when_closed():
     assert 'xl:fixed xl:right-[356px] xl:top-[104px] xl:z-30 xl:h-[470px] xl:w-[440px]' in dash
     assert 'xl:fixed xl:left-1/2 xl:top-[104px] xl:z-30 xl:h-[420px] xl:w-[720px]' in dash
     assert 'xl:fixed xl:left-[384px] xl:top-[104px] xl:z-30 xl:h-[500px] xl:w-[390px]' in dash
-    assert dash.count(": \"xl:hidden\"") == 3
+    assert dash.count(": \"xl:hidden\"") == 5  # Batch 32: trio + both rails

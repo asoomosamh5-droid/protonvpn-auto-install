@@ -374,7 +374,7 @@ export default function DashboardPage() {
   const [globeRetry, setGlobeRetry] = useState(0);
   const [globeRange, setGlobeRange] = useState<GlobeRange>("all");
   // Batch 31: bottom trio becomes dock-toggled floating popups (xl).
-  const [openPanel, setOpenPanel] = useState<"live" | "cams" | "insights" | null>(null);
+  const [openPanel, setOpenPanel] = useState<"live" | "cams" | "insights" | "intel" | "status" | null>(null);
   const [liveStarted, setLiveStarted] = useState(false);
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -513,8 +513,10 @@ export default function DashboardPage() {
 
       {/* Batch 31 — panel dock: small buttons on the map's left edge;
           clicking one floats its window over the globe (exclusive). */}
-      <div className="absolute left-[324px] top-1/2 z-40 hidden -translate-y-1/2 flex-col gap-2 xl:flex" role="tablist" aria-label="Panels">
+      <div className="absolute left-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col gap-2 xl:flex" role="tablist" aria-label="Panels">
         {([
+          ["intel", Newspaper, t("dash_on_demand")],
+          ["status", Zap, t("dash_flash")],
           ["live", Tv, t("nav_live_tv")],
           ["cams", Video, t("dash_webcams")],
           ["insights", Activity, t("dash_indicators")],
@@ -542,7 +544,7 @@ export default function DashboardPage() {
       {/* OPS WALL GRID: intel rail | BIG tactical map | flash + status */}
       <div className="relative flex min-h-0 flex-col xl:absolute xl:inset-0 xl:block xl:flex-1">
         {/* START rail: on-demand intel feed */}
-        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className="order-2 z-20 mt-3 min-h-0 bg-card/85 backdrop-blur-md xl:absolute xl:bottom-[224px] xl:start-3 xl:top-[68px] xl:mt-0 xl:h-auto xl:w-[320px]">
+        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className={cn("order-2 z-20 mt-3 min-h-0 bg-card/85 backdrop-blur-md xl:mt-0 xl:h-auto xl:w-[320px]", openPanel === "intel" ? "xl:fixed xl:right-3 xl:top-[68px] xl:bottom-[224px] xl:z-30" : "xl:hidden")}>
           <div className="grid grid-cols-3 gap-px border-b border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
             {FILTERS.map((f) => {
               const active = filter === f.key;
@@ -623,7 +625,7 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-primary/15 bg-black/40 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground xl:absolute xl:bottom-[268px] xl:start-[336px] xl:border xl:border-primary/20 xl:bg-black/45 xl:backdrop-blur-sm">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-primary/15 bg-black/40 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground xl:absolute xl:bottom-[268px] xl:start-[64px] xl:border xl:border-primary/20 xl:bg-black/45 xl:backdrop-blur-sm">
             <span dir="ltr">LEGEND</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#d64545" }} />{lang === "ar" ? "حرج" : "CRITICAL"}</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#e07b39" }} />{lang === "ar" ? "مرتفع" : "HIGH"}</span>
@@ -635,7 +637,7 @@ export default function DashboardPage() {
         </section>
 
         {/* END rail: flash traffic + system status */}
-        <div className="order-3 z-20 mt-3 flex flex-col gap-3 xl:absolute xl:bottom-[224px] xl:end-3 xl:top-[68px] xl:mt-0 xl:w-[300px]">
+        <div className={cn("order-3 z-20 mt-3 flex flex-col gap-3 xl:mt-0 xl:w-[300px]", openPanel === "status" ? "xl:fixed xl:left-[60px] xl:top-[68px] xl:bottom-[224px] xl:z-30" : "xl:hidden")}>
           <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking" className="min-h-0 flex-1">
             <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1">
               {flashNews.length === 0 ? (
@@ -656,7 +658,7 @@ export default function DashboardPage() {
       </div>
 
       {/* TIMELINE — reference scrubber strip; range chips drive the globe feed */}
-      <div className="flex shrink-0 items-center gap-3 border-y border-primary/15 bg-black/40 px-3 py-1.5 xl:absolute xl:bottom-[224px] xl:end-[316px] xl:start-[336px] xl:border xl:border-primary/20 xl:bg-black/50 xl:backdrop-blur-md">
+      <div className="flex shrink-0 items-center gap-3 border-y border-primary/15 bg-black/40 px-3 py-1.5 xl:absolute xl:bottom-[224px] xl:end-3 xl:start-[64px] xl:border xl:border-primary/20 xl:bg-black/50 xl:backdrop-blur-md">
         <span className="shrink-0 font-mono text-[9px] font-bold tracking-[0.25em] text-muted-foreground" dir="ltr">TIMELINE</span>
         <div className="hidden flex-1 items-start justify-between md:flex" aria-hidden="true">
           {Array.from({ length: 25 }, (_, i) => (

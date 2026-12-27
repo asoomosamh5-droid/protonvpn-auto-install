@@ -35,4 +35,4 @@ def test_sphere_fill_fit():
 def test_opening_view_and_rotation():
     g = _read("src/components/feed/globe-map.tsx")
     assert "latLngToVec3(28, 42, 380)" in g
-    assert "controls.autoRotateSpeed = 0.15;" in g  # Batch 28: slower drift
+    assert "controls.autoRotateSpeed = 0.08;" in g  # Batch 32: theatre stays in frame
