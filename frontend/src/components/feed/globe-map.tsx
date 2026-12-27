@@ -99,7 +99,7 @@ export function GlobeMap({
   onFallback,
 }: {
   range?: GlobeRange;
-  onFallback?: () => void;
+  onFallback?: (reason?: string) => void;
 }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -132,10 +132,11 @@ export function GlobeMap({
     retry: false,
   });
 
-  const fail = () => {
+  const fail = (reason?: string) => {
     if (failedRef.current) return;
     failedRef.current = true;
-    fallbackRef.current?.();
+    if (reason) console.error("[globe] fallback:", reason);
+    fallbackRef.current?.(reason);
   };
 
   // Boot once: WebGL probe -> renderer/scene/camera -> globe + controls.
@@ -152,7 +153,7 @@ export function GlobeMap({
       probe = null;
     }
     if (!probe) {
-      fail();
+      fail("WEBGL_UNAVAILABLE");
       return;
     }
 
@@ -276,8 +277,8 @@ export function GlobeMap({
         globeRef.current = null;
         el.replaceChildren();
       };
-    } catch {
-      fail();
+    } catch (err) {
+      fail("BOOT: " + (err instanceof Error ? err.message : String(err)));
       return;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -340,8 +341,8 @@ export function GlobeMap({
         .labelDotColor(() => "#22d3ee")
         .labelColor(() => "rgba(226,246,255,0.92)")
         .labelResolution(2);
-    } catch {
-      fail();
+    } catch (err) {
+      fail("DATA: " + (err instanceof Error ? err.message : String(err)));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointsKey]);

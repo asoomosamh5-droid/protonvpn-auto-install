@@ -80,7 +80,7 @@ function yemenClean(a: NewsArticle): boolean {
 async function fetchFilter(f: FilterKey): Promise<NewsArticle[]> {
   switch (f) {
     case "yemen":
-      const items = (await api.getNews({ country_code: "YE", sort: "date_desc", size: 40 })).items ?? [];
+      const items = (await api.getNews({ country_code: "YE", sort: "date_desc", size: 100 })).items ?? [];
       // Client guard: the Yemen rail must never surface a non-Yemen item,
       // even when a source was miscategorised at ingest time.
       return items.filter(yemenClean).slice(0, 14); // Batch 19: over-fetch, guard, slice
@@ -302,6 +302,8 @@ export default function DashboardPage() {
   const [camTick, setCamTick] = useState(() => Date.now());
   const [liveIdx, setLiveIdx] = useState(0);
   const [globeFailed, setGlobeFailed] = useState(false);
+  const [globeError, setGlobeError] = useState<string | null>(null);
+  const [globeRetry, setGlobeRetry] = useState(0);
   const [globeRange, setGlobeRange] = useState<GlobeRange>("all");
   const [liveStarted, setLiveStarted] = useState(false);
   const router = useRouter();
@@ -313,7 +315,7 @@ export default function DashboardPage() {
       try {
         const [s, y] = await Promise.all([
           api.getStats(),
-          api.getNews({ country_code: "YE", sort: "date_desc", size: 5 }).catch(() => null),
+          api.getNews({ country_code: "YE", sort: "date_desc", size: 20 }).catch(() => null),
         ]);
         if (!cancelled) {
           setStats(s);
@@ -504,11 +506,23 @@ export default function DashboardPage() {
               </Link>
             </span>
           </div>
-          <div className="min-h-0 flex-1">
+          <div className="relative min-h-0 flex-1">
             {globeFailed ? (
               <IntelMap compact overlayClassName="xl:start-[340px]" />
             ) : (
-              <GlobeMap range={globeRange} onFallback={() => setGlobeFailed(true)} />
+              <GlobeMap key={globeRetry} range={globeRange} onFallback={(r) => { setGlobeError(r ?? "UNKNOWN"); setGlobeFailed(true); }} />
+            )}
+            {globeFailed && globeError && (
+              <div className="absolute bottom-3 start-3 z-30 flex items-center gap-2 border border-red-500/50 bg-black/70 px-2 py-1 font-mono text-[9px] tracking-wider text-red-300 backdrop-blur-md" dir="ltr">
+                <span className="max-w-[420px] truncate">GLOBE OFFLINE: {globeError}</span>
+                <button
+                  type="button"
+                  onClick={() => { setGlobeError(null); setGlobeFailed(false); setGlobeRetry((n) => n + 1); }}
+                  className="shrink-0 bg-red-500/20 px-1.5 py-px font-bold text-red-200 transition-colors hover:bg-red-500/40"
+                >
+                  RETRY
+                </button>
+              </div>
             )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-primary/15 bg-black/40 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground">
@@ -518,7 +532,7 @@ export default function DashboardPage() {
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#d9a441" }} />{lang === "ar" ? "متوسط" : "MEDIUM"}</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#f59e0b" }} />{t("ai_events")}</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#10b981" }} />{t("cam_cameras")}</span>
-            <span className="ms-auto hidden font-mono text-[9px] tracking-[0.2em] xl:inline" dir="ltr">OPENFREEMAP DARK // LIVE</span>
+            <span className="ms-auto hidden font-mono text-[9px] tracking-[0.2em] xl:inline" dir="ltr">{globeFailed ? "2D FALLBACK // GLOBE OFFLINE" : "3D GLOBE // LIVE"}</span>
           </div>
         </section>
 
@@ -580,7 +594,7 @@ export default function DashboardPage() {
       </div>
 
       {/* BOTTOM MOSAIC — LIVE NEWS | LIVE WEBCAMS | AI INSIGHTS (reference row) */}
-      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[302px]">
+      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[264px]">
         <HudPanel title={t("nav_live_tv")} kicker="LIVE NEWS" icon={Tv} href="/live">
           <div className="flex min-h-0 flex-1 flex-col p-3 pt-2">
             <div className="scrollbar-hide flex shrink-0 gap-1 overflow-x-auto pb-2" role="tablist" aria-label={t("nav_live_tv")}>
@@ -602,7 +616,7 @@ export default function DashboardPage() {
                 </button>
               ))}
             </div>
-            <div className="scanlines relative h-[150px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
+            <div className="scanlines relative h-[128px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
               {liveStarted ? (
                 <iframe
                   key={liveCh.channelId}

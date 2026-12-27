@@ -50,7 +50,7 @@ def test_dashboard_lazy_globe_with_flat_fallback():
     assert 'import("@/components/feed/globe-map")' in dash
     assert "ssr: false" in dash
     assert "globeFailed" in dash
-    assert "<GlobeMap range={globeRange}" in dash
+    assert "<GlobeMap key={globeRetry} range={globeRange}" in dash  # Batch 22 retry remount
     assert "<IntelMap compact overlayClassName=" in dash  # fallback retained
     assert "TIMELINE" in dash
     assert "setGlobeRange(k)" in dash

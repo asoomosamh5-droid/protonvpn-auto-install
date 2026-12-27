@@ -96,4 +96,4 @@ def test_full_bleed_wall_and_slimmer_strip():
     dash = _read("src/app/dashboard/page.tsx")
     assert 'className="flex w-full flex-col gap-3 p-2.5' in dash
     assert "max-w-[1700px]" not in dash
-    assert 'h-[150px]' in dash  # Batch 20: taller live pane in fixed bottom row
+    assert 'h-[128px]' in dash  # Batch 22: slimmer strip, globe dominates
