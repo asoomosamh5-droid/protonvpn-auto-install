@@ -43,7 +43,7 @@ def test_visible_points_labels_graticules():
     g = _read("src/components/feed/globe-map.tsx")
     assert ".showGraticules(true)" in g
     assert "is_breaking ? 0.95 : 0.65" in g  # Batch 25 rounder/bigger
-    assert ".labelSize(() => 2.1)" in g
+    assert ".labelSize(() => 1.5)" in g  # Batch 30: sane at immersive size
     assert "name: HUB.name" in g
 
 

@@ -66,6 +66,12 @@ import { api, type MapPoint } from "@/lib/api";
  * sphere diameter 135% of canvas height (fit factor 1.35),
  * halo spilling past the panel edges. Immersion over containment.
  *
+ * Batch 30: the canvas is now the full dashboard backdrop
+ * (dashboard renders the globe layer absolute inset-0 at xl,
+ * hero/rails/mosaic floating over it — "doesn't cover the
+ * screen" fixed structurally). Label size 2.1 -> 1.5 (the
+ * SANAA sprite was gigantic at immersive distance).
+ *
  * Failure contract: ANY WebGL/library/data-boot failure calls
  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
  * The globe is a progressive enhancement, never a single point of
@@ -444,7 +450,7 @@ export function GlobeMap({
         .labelLng((d) => (d as CityAgg).lng)
         .labelText((d) => (d as CityAgg).name)
         .labelAltitude(() => 0.02)
-        .labelSize(() => 2.1)
+        .labelSize(() => 1.5)
         .labelDotRadius(() => 0.45)
         .labelIncludeDot(true)
         // NOTE: no .labelDotColor in three-globe 2.42 — the dot takes

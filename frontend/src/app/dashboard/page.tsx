@@ -478,9 +478,9 @@ export default function DashboardPage() {
 
 
   return (
-    <div className="flex w-full flex-col gap-3 p-2.5 lg:p-3 xl:h-[calc(100dvh-124px)] xl:min-h-[620px]">
+    <div className="flex w-full flex-col gap-3 p-2.5 lg:p-3 xl:relative xl:h-[calc(100dvh-124px)] xl:min-h-[620px]">
       {/* THEATER 01 — Yemen strip (slim, reference proportions) */}
-      <section className="hero-yemen surface-card relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 sm:px-5">
+      <section className="hero-yemen surface-card relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 sm:px-5 xl:z-20">
         <span className="flex items-center gap-2">
           <MapPin className="h-4 w-4 shrink-0 text-amber-400" />
           <span className="text-xl font-black tracking-tight text-amber-300">{t("nav_yemen")}</span>
@@ -510,9 +510,9 @@ export default function DashboardPage() {
       </section>
 
       {/* OPS WALL GRID: intel rail | BIG tactical map | flash + status */}
-      <div className="relative flex min-h-0 flex-col xl:block xl:flex-1">
+      <div className="relative flex min-h-0 flex-col xl:absolute xl:inset-0 xl:block xl:flex-1">
         {/* START rail: on-demand intel feed */}
-        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className="order-2 z-20 mt-3 min-h-0 bg-card/85 backdrop-blur-md xl:absolute xl:bottom-3 xl:start-3 xl:top-3 xl:mt-0 xl:h-auto xl:w-[320px]">
+        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className="order-2 z-20 mt-3 min-h-0 bg-card/85 backdrop-blur-md xl:absolute xl:bottom-[224px] xl:start-3 xl:top-[68px] xl:mt-0 xl:h-auto xl:w-[320px]">
           <div className="grid grid-cols-3 gap-px border-b border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
             {FILTERS.map((f) => {
               const active = filter === f.key;
@@ -556,8 +556,8 @@ export default function DashboardPage() {
         </HudPanel>
 
         {/* CENTER: big tactical map */}
-        <section className="order-1 surface-card mil-panel flex h-[440px] min-h-0 min-w-0 flex-col overflow-hidden xl:h-full" aria-label={t("nav_map")}>
-          <div className="flex shrink-0 items-center gap-3 border-b border-primary/15 bg-primary/5 px-3 py-1.5">
+        <section className="order-1 surface-card mil-panel flex h-[440px] min-h-0 min-w-0 flex-col overflow-hidden xl:absolute xl:inset-0 xl:h-full xl:border-0 xl:bg-transparent xl:shadow-none" aria-label={t("nav_map")}>
+          <div className="flex shrink-0 items-center gap-3 border-b border-primary/15 bg-primary/5 px-3 py-1.5 xl:absolute xl:inset-x-0 xl:top-[70px] xl:z-10 xl:border-b-0 xl:bg-transparent xl:px-[336px]">
             <h2 className="flex min-w-0 items-center gap-2 text-[13px] font-black">
               <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-red-500 shadow-[0_0_8px_hsl(358,78%,56%/0.9)]" aria-hidden="true" />
               <span className="truncate">{t("nav_map")}</span>
@@ -567,7 +567,7 @@ export default function DashboardPage() {
               <UtcClock />
             </span>
             <span className="ms-auto flex shrink-0 items-center gap-1.5 lg:ms-0">
-              <span className="bg-primary px-2 py-0.5 font-mono text-[9px] font-bold tracking-[0.2em] text-primary-foreground" dir="ltr">2D</span>
+              <span className="bg-primary px-2 py-0.5 font-mono text-[9px] font-bold tracking-[0.2em] text-primary-foreground" dir="ltr">{globeFailed ? "2D" : "3D"}</span>
               <Link href="/map" className="chamfer inline-flex items-center gap-1 bg-primary/15 px-2.5 py-1 font-mono text-[10px] font-bold tracking-wider text-primary ring-1 ring-primary/40 transition-colors hover:bg-primary hover:text-primary-foreground">
                 {t("dash_open_tacmap")}
                 <ArrowLeft className="h-3 w-3" />
@@ -593,7 +593,7 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-primary/15 bg-black/40 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-primary/15 bg-black/40 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground xl:absolute xl:bottom-[268px] xl:start-[336px] xl:border xl:border-primary/20 xl:bg-black/45 xl:backdrop-blur-sm">
             <span dir="ltr">LEGEND</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#d64545" }} />{lang === "ar" ? "حرج" : "CRITICAL"}</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#e07b39" }} />{lang === "ar" ? "مرتفع" : "HIGH"}</span>
@@ -605,7 +605,7 @@ export default function DashboardPage() {
         </section>
 
         {/* END rail: flash traffic + system status */}
-        <div className="order-3 z-20 mt-3 flex flex-col gap-3 xl:absolute xl:bottom-3 xl:end-3 xl:top-3 xl:mt-0 xl:w-[300px]">
+        <div className="order-3 z-20 mt-3 flex flex-col gap-3 xl:absolute xl:bottom-[224px] xl:end-3 xl:top-[68px] xl:mt-0 xl:w-[300px]">
           <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking" className="min-h-0 flex-1">
             <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1">
               {flashNews.length === 0 ? (
@@ -626,7 +626,7 @@ export default function DashboardPage() {
       </div>
 
       {/* TIMELINE — reference scrubber strip; range chips drive the globe feed */}
-      <div className="flex shrink-0 items-center gap-3 border-y border-primary/15 bg-black/40 px-3 py-1.5">
+      <div className="flex shrink-0 items-center gap-3 border-y border-primary/15 bg-black/40 px-3 py-1.5 xl:absolute xl:bottom-[224px] xl:end-[316px] xl:start-[336px] xl:border xl:border-primary/20 xl:bg-black/50 xl:backdrop-blur-md">
         <span className="shrink-0 font-mono text-[9px] font-bold tracking-[0.25em] text-muted-foreground" dir="ltr">TIMELINE</span>
         <div className="hidden flex-1 items-start justify-between md:flex" aria-hidden="true">
           {Array.from({ length: 25 }, (_, i) => (
@@ -662,7 +662,7 @@ export default function DashboardPage() {
       </div>
 
       {/* BOTTOM MOSAIC — LIVE NEWS | LIVE WEBCAMS | AI INSIGHTS (reference row) */}
-      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[192px]">
+      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:relative xl:z-20 xl:h-[192px]">
         <HudPanel title={t("nav_live_tv")} kicker="LIVE NEWS" icon={Tv} href="/live">
           <div className="flex min-h-0 flex-1 flex-col p-3 pt-2">
             <div className="scrollbar-hide flex shrink-0 gap-1 overflow-x-auto pb-2" role="tablist" aria-label={t("nav_live_tv")}>

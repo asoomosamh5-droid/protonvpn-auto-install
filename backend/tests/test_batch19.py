@@ -32,8 +32,8 @@ def _read(rel: str) -> str:
 
 def test_floating_rails_over_map():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:absolute xl:bottom-3 xl:start-3 xl:top-3" in dash  # intel rail floats
-    assert "xl:absolute xl:bottom-3 xl:end-3 xl:top-3" in dash  # flash/status floats
+    assert "xl:absolute xl:bottom-[224px] xl:start-3 xl:top-[68px]" in dash  # Batch 30 full-bleed float
+    assert "xl:absolute xl:bottom-[224px] xl:end-3 xl:top-[68px]" in dash  # Batch 30 full-bleed float
     assert "bg-card/85 backdrop-blur-md" in dash  # translucent over the map
     assert "order-1 surface-card mil-panel flex h-[440px]" in dash  # map fills area, first on mobile
     assert "xl:h-[calc(100dvh-124px)]" in dash

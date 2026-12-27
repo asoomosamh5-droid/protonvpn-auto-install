@@ -32,7 +32,7 @@ def _read(rel: str) -> str:
 def test_fixed_viewport_ops_wall():
     dash = _read("src/app/dashboard/page.tsx")
     assert "xl:h-[calc(100dvh-124px)]" in dash  # Batch 19: measured shell offset
-    assert "xl:absolute xl:bottom-3 xl:start-3" in dash  # Batch 19: floating rails over the map
+    assert "xl:absolute xl:bottom-[224px] xl:start-3" in dash  # Batch 30 full-bleed float  # Batch 19: floating rails over the map
     assert 'className="order-1 surface-card mil-panel flex h-[440px]' in dash  # map fills the area
     assert 'className="min-h-0 flex-1"' in dash  # flash rail stretches, scrolls inside
 
