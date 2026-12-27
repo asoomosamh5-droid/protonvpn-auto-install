@@ -978,6 +978,19 @@ export const api = {
     return request<CameraListResponse>(`/cameras${qs ? `?${qs}` : ""}`);
   },
   getCameraDetail: (id: number) => request<CameraItem>(`/cameras/${id}`),
+  // Batch 41: snapshot bytes proxied by the API (authed blob fetch).
+  getCameraSnapshot: async (id: number): Promise<Blob> => {
+    const doFetch = () => {
+      const token = getToken();
+      return fetch(`${API_BASE}/cameras/${id}/snapshot`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+    };
+    let res = await doFetch();
+    if (res.status === 401 && (await refreshAccessToken())) res = await doFetch();
+    if (!res.ok) throw new ApiError(res.status, res.statusText);
+    return res.blob();
+  },
   // Batch 40: resolve a channel's current live videoId (live_stream embeds are dead).
   resolveLiveStream: (channelId: string) =>
     request<{ channel_id: string; video_id: string | null; live: boolean }>(`/live/resolve/${channelId}`),

@@ -47,7 +47,7 @@ def test_live_switcher_and_real_cameras():
     assert "liveIdx" in dash
     assert "www.youtube.com/embed/${liveVideoId}" in dash  # Batch 40 by-id player
     assert "getCameras({ enabled_only: true })" in dash
-    assert "source_url" in dash
+    assert "AuthedImg" in dash  # Batch 41 proxied snapshots
     assert "camTick" not in dash  # Batch 39: busting throttled to black
 
 

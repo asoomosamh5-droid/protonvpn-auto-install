@@ -79,4 +79,4 @@ def test_thumbnails_collapse_when_broken():
     dash = _read("src/app/dashboard/page.tsx")
     assert "e.currentTarget.style.display" in dash  # NewsRow + guard
     cams = _read("src/app/cameras/page.tsx")
-    assert "e.currentTarget.style.display" in cams
+    assert "AuthedImg" in cams  # Batch 41: blob imgs render nothing on failure

@@ -12,10 +12,12 @@ and enforce RBAC via `require_permission("cameras:mutate")` / `require_permissio
 from __future__ import annotations
 
 import uuid
+
+import httpx
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
@@ -264,6 +266,45 @@ async def get_camera_endpoint(camera_id: int,
         if not camera:
             raise HTTPException(404, "camera not found")
         return _camera_read(camera)
+
+
+# ── Snapshot proxy (Batch 41) ─────────────────────────────────────────────
+# Browser-direct snapshot fetches to the upstream origin stall/blank in
+# end-user networks (hotlink throttling, lazy-in-hidden-panel stalls).
+# The API fetches server-side (DB-stored URL only, SSRF-validated) and
+# streams the bytes back; the frontend renders via an authed blob URL.
+
+_SNAPSHOT_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
+
+
+@router.get("/{camera_id}/snapshot")
+async def camera_snapshot(camera_id: int,
+                          user: User = Depends(require_permission("cameras:read"))):
+    async with AsyncSessionLocal() as session:
+        camera = await get_camera(session, camera_id)
+        if not camera or not camera.source_url:
+            raise HTTPException(404, "camera snapshot unavailable")
+        url = await _validate_cam_url(camera.source_url)
+    try:
+        async with httpx.AsyncClient(
+            timeout=12.0,
+            follow_redirects=True,
+            headers={"User-Agent": _SNAPSHOT_UA},
+        ) as client:
+            resp = await client.get(url)
+    except Exception:
+        raise HTTPException(502, "snapshot fetch failed")
+    ctype = (resp.headers.get("content-type") or "").split(";")[0].strip()
+    if resp.status_code != 200 or not ctype.startswith("image/"):
+        raise HTTPException(502, "snapshot fetch failed")
+    return Response(
+        content=resp.content,
+        media_type=ctype,
+        headers={"Cache-Control": "private, max-age=55"},
+    )
 
 
 @router.patch("/{camera_id}", response_model=CameraRead)

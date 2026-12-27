@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { AuthedImg } from "@/components/feed/authed-img";
 import {
   api,
   type CameraItem,
@@ -248,7 +249,7 @@ export default function CamerasPage() {
                   </td>
                   <td className="p-3">
                     {c.source_url ? (
-                      <img src={c.source_url} alt="" title={c.name} className="h-12 w-16 rounded-lg object-cover border" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                      <AuthedImg cameraId={c.id} alt="" title={c.name} className="h-12 w-16 rounded-lg object-cover border" />
                     ) : (
                       <div className="h-12 w-16 rounded bg-muted flex items-center justify-center text-[10px] text-muted-foreground">{t("noPreview")}</div>
                     )}

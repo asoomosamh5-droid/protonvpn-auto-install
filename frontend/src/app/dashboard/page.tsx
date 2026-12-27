@@ -37,6 +37,7 @@ const GlobeMap = dynamic(
 );
 import { LIVE_CHANNELS } from "@/components/feed/live-tv";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { AuthedImg } from "@/components/feed/authed-img";
 import { api, ApiError, type CameraItem, type DashboardStats, type NewsArticle } from "@/lib/api";
 import { useI18n, type DictKey } from "@/lib/i18n";
 import { formatDate, formatNumber, timeAgo, type UiLang } from "@/lib/format";
@@ -817,14 +818,7 @@ export default function DashboardPage() {
             <div className="grid min-h-0 flex-1 grid-cols-3 gap-px overflow-hidden bg-border/60">
               {cameras.map((c) => (
                 <Link key={c.id} href="/cameras" className="group relative block min-h-[104px] bg-black" title={c.location_name || c.name}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={c.source_url || ""}
-                    alt={c.name}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => { e.currentTarget.style.display = "none"; }}
-                    className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
-                  />
+                  <AuthedImg cameraId={c.id} alt={c.name} className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
                   <span className="absolute start-1.5 top-1.5 inline-flex items-center gap-1 bg-black/70 px-1 py-px font-mono text-[7px] font-bold tracking-[0.18em] text-red-300" dir="ltr">
                     <span className="h-1 w-1 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
                     LIVE

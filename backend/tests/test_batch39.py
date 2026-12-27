@@ -32,8 +32,8 @@ def test_cams_in_dock_column_and_raw_images():
     dash = _read("src/app/dashboard/page.tsx")
     assert "xl:fixed xl:left-[60px] xl:top-[206px] xl:z-30 xl:h-[420px]" in dash
     assert "camTick" not in dash  # Batch 39: busting removed
-    assert "src={c.source_url" in dash
-    assert 'onError={(e) => { e.currentTarget.style.display = "none"; }}' in dash
+    assert "<AuthedImg cameraId={c.id}" in dash  # Batch 41 proxied snapshots
+    assert "createObjectURL" in _read("src/components/feed/authed-img.tsx")  # Batch 41 blob render
 
 
 def test_live_embeds_canonical_host():
