@@ -978,6 +978,9 @@ export const api = {
     return request<CameraListResponse>(`/cameras${qs ? `?${qs}` : ""}`);
   },
   getCameraDetail: (id: number) => request<CameraItem>(`/cameras/${id}`),
+  // Batch 40: resolve a channel's current live videoId (live_stream embeds are dead).
+  resolveLiveStream: (channelId: string) =>
+    request<{ channel_id: string; video_id: string | null; live: boolean }>(`/live/resolve/${channelId}`),
   createCameraSource: (payload: {
     name: string; provider: string; base_url?: string | null;
     config?: Record<string, unknown> | null; is_enabled?: boolean;

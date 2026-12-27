@@ -6,7 +6,9 @@ import { ExternalLink, Play, Tv } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 /**
  * Batch 9: official live-TV channels via YouTube's public live-stream
@@ -37,20 +39,26 @@ export const LIVE_CHANNELS = [
 
 export function LiveTv() {
   const { t, lang } = useI18n();
-  const [started, setStarted] = useState<ReadonlySet<string>>(new Set());
-  const play = (id: string) =>
-    setStarted((prev) => {
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
+  // Batch 40: live_stream embeds are dead — resolve the channel's
+  // current live videoId via the backend, then embed by id.
+  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string };
+  const [status, setStatus] = useState<Record<string, LiveState>>({});
+  const play = async (id: string) => {
+    setStatus((p) => ({ ...p, [id]: { state: "loading" } }));
+    try {
+      const r = await api.resolveLiveStream(id);
+      setStatus((p) => ({ ...p, [id]: r.video_id ? { state: "ready", videoId: r.video_id } : { state: "offline" } }));
+    } catch {
+      setStatus((p) => ({ ...p, [id]: { state: "offline" } }));
+    }
+  };
 
   return (
     <div className="page-shell">
       <PageHeader icon={Tv} title={t("nav_live_tv")} subtitle={t("live_subtitle")} />
       <p className="meta-text max-w-3xl">{t("live_officialNote")}</p>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {LIVE_CHANNELS.map((ch) => (
+        {LIVE_CHANNELS.map((ch) => { const st = status[ch.channelId]; return (
           <Card key={ch.channelId} className="surface-card mil-panel relative overflow-hidden">
             <div className="flex items-center gap-2 border-b border-primary/15 bg-primary/5 px-3.5 py-2.5">
               <span className="min-w-0 flex-1">
@@ -66,20 +74,34 @@ export function LiveTv() {
               </span>
             </div>
 
-            {started.has(ch.channelId) ? (
+            {st?.state === "ready" ? (
               <iframe
                 className="aspect-video w-full border-0 bg-black"
-                src={`https://www.youtube.com/embed/live_stream?channel_id=${ch.channelId}&autoplay=0`}
+                src={`https://www.youtube.com/embed/${st.videoId}?autoplay=0`}
                 title={ch.name}
                 loading="lazy"
                 allow="accelerometer; autoplay; encrypted-media; picture-in-picture; web-share"
                 allowFullScreen
               />
+            ) : st?.state === "offline" ? (
+              <div className="scanlines relative flex aspect-video w-full flex-col items-center justify-center gap-2.5 bg-black px-3 text-center">
+                <span className="text-sm font-bold text-muted-foreground">{t("live_offline")}</span>
+                <a
+                  href={`https://www.youtube.com/channel/${ch.channelId}/live`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary/25"
+                >
+                  {t("live_openOnYouTube")}
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
             ) : (
               <button
                 type="button"
-                onClick={() => play(ch.channelId)}
-                className="scanlines relative flex aspect-video w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-primary/10 via-black to-black px-3 text-center"
+                onClick={() => void play(ch.channelId)}
+                disabled={st?.state === "loading"}
+                className={cn("scanlines relative flex aspect-video w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-primary/10 via-black to-black px-3 text-center", st?.state === "loading" && "animate-pulse opacity-70")}
                 aria-label={ch.name}
               >
                 <span className="flex h-12 w-12 items-center justify-center rounded-full border border-primary/50 bg-primary/15 text-primary shadow-[0_0_18px_hsl(var(--primary)/0.35)]">
@@ -107,7 +129,7 @@ export function LiveTv() {
               </a>
             </div>
           </Card>
-        ))}
+        ); })}
       </div>
     </div>
   );

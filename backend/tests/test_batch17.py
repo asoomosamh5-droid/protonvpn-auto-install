@@ -56,11 +56,11 @@ def test_compact_map_framing_and_mood():
 
 def test_live_click_to_load_posters():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "liveStarted" in dash
+    assert "liveVideoId" in dash  # Batch 40 resolver state
     assert "CLICK TO PLAY LIVE" in dash
-    assert "setLiveStarted(false)" in dash  # switching channel resets the poster
+    assert "setLiveVideoId(undefined)" in dash  # Batch 40: switching channel resets the poster
     tv = _read("src/components/feed/live-tv.tsx")
-    assert "started.has(ch.channelId)" in tv
+    assert "resolveLiveStream" in tv  # Batch 40 resolver flow
     assert "youtube.com/channel/${ch.channelId}/live" in tv
 
 

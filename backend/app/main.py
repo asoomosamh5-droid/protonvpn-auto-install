@@ -292,6 +292,7 @@ from app.api.v1 import alerts as alerts_router
 from app.api.v1 import reports as reports_router
 from app.api.v1 import satellites as satellites_router
 from app.api.v1 import correlation as correlation_router
+from app.api.v1 import live as live_router
 from app.core.ws import news_hub
 
 app.include_router(health_router.router, prefix=settings.api_v1_str)
@@ -314,6 +315,7 @@ app.include_router(alerts_router.router, prefix=settings.api_v1_str)
 app.include_router(alerts_router.notif_router, prefix=settings.api_v1_str)
 app.include_router(reports_router.router, prefix=settings.api_v1_str)
 app.include_router(correlation_router.router, prefix=settings.api_v1_str)
+app.include_router(live_router.router, prefix=settings.api_v1_str)
 
 
 # --- WebSocket: live activity feed (optional ?token= for user-specific events) ---

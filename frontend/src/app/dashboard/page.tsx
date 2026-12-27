@@ -374,7 +374,7 @@ export default function DashboardPage() {
   const [globeRange, setGlobeRange] = useState<GlobeRange>("all");
   // Batch 31: bottom trio becomes dock-toggled floating popups (xl).
   const [openPanel, setOpenPanel] = useState<"live" | "cams" | "insights" | "intel" | "status" | null>(null);
-  const [liveStarted, setLiveStarted] = useState(false);
+  const [liveVideoId, setLiveVideoId] = useState<string | null | undefined>(undefined);  // Batch 40: undefined=poster, null=offline, string=embed id
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -727,7 +727,7 @@ export default function DashboardPage() {
                   type="button"
                   role="tab"
                   aria-selected={idx === liveIdx}
-                  onClick={() => { setLiveIdx(idx); setLiveStarted(false); }}
+                  onClick={() => { setLiveIdx(idx); setLiveVideoId(undefined); }}
                   className={cn(
                     "shrink-0 border px-2 py-1 font-mono text-[9px] font-bold tracking-[0.12em] transition-colors",
                     idx === liveIdx
@@ -740,10 +740,10 @@ export default function DashboardPage() {
               ))}
             </div>
             <div className="scanlines relative h-[96px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black xl:h-auto xl:aspect-video">
-              {liveStarted ? (
+              {liveVideoId ? (
                 <iframe
                   key={liveCh.channelId}
-                  src={`https://www.youtube.com/embed/live_stream?channel_id=${liveCh.channelId}&autoplay=0`}
+                  src={`https://www.youtube.com/embed/${liveVideoId}?autoplay=0`}
                   title={liveCh.name}
                   loading="lazy"
                   allow="autoplay; encrypted-media; picture-in-picture"
@@ -751,10 +751,15 @@ export default function DashboardPage() {
                   className="absolute inset-0 h-full w-full"
                   referrerPolicy="strict-origin-when-cross-origin"
                 />
+              ) : liveVideoId === null ? (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-black px-3 text-center">
+                  <span className="text-[11px] font-bold text-muted-foreground">{t("live_offline")}</span>
+                  <a href={`https://www.youtube.com/channel/${liveCh.channelId}/live`} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-primary hover:underline">{t("live_openOnYouTube")}</a>
+                </div>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setLiveStarted(true)}
+                  onClick={() => { void api.resolveLiveStream(liveCh.channelId).then((r) => setLiveVideoId(r.video_id)).catch(() => setLiveVideoId(null)); }}
                   className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-b from-primary/10 via-black to-black px-3 text-center"
                   aria-label={liveCh.name}
                 >
@@ -816,7 +821,6 @@ export default function DashboardPage() {
                   <img
                     src={c.source_url || ""}
                     alt={c.name}
-                    loading="lazy"
                     referrerPolicy="no-referrer"
                     onError={(e) => { e.currentTarget.style.display = "none"; }}
                     className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"

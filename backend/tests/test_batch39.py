@@ -39,8 +39,8 @@ def test_cams_in_dock_column_and_raw_images():
 def test_live_embeds_canonical_host():
     dash = _read("src/app/dashboard/page.tsx")
     comp = _read("src/components/feed/live-tv.tsx")
-    assert "www.youtube.com/embed/live_stream?channel_id=" in dash
-    assert "www.youtube.com/embed/live_stream?channel_id=" in comp
+    assert "www.youtube.com/embed/${liveVideoId}" in dash  # Batch 40
+    assert "www.youtube.com/embed/${" in comp  # Batch 40
     assert "youtube-nocookie" not in dash
     assert "youtube-nocookie" not in comp
     assert "border border-primary/40 bg-primary/10" in comp  # fallback button
