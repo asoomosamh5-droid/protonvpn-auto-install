@@ -456,7 +456,7 @@ export default function DashboardPage() {
   useEffect(() => {
     let cancelled = false;
     api.getCameras({ enabled_only: true })
-      .then((r) => { if (!cancelled) setCameras((r.items ?? []).slice(0, 6)); })
+      .then((r) => { if (!cancelled) { const all = r.items ?? []; all.sort((a, b) => Number(!!b.stream_url) - Number(!!a.stream_url)); setCameras(all.slice(0, 6)); } })  // Batch 43: video cameras lead the tile wall
       .catch(() => { /* panel shows empty state */ })
       .finally(() => { if (!cancelled) setCamLoading(false); });
     return () => { cancelled = true; };

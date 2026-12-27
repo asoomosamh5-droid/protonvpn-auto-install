@@ -461,6 +461,7 @@ export interface CameraItem {
   name: string;
   description: string | null;
   source_url: string | null;
+  stream_url: string | null;  // Batch 43: HLS video URL when the camera streams
   metadata_url: string | null;
   content_type: string;
   camera_type: string;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
 
 import { AuthedImg } from "@/components/feed/authed-img";
@@ -8,20 +8,80 @@ import type { CameraItem } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 /**
- * Batch 42: clicking any camera (dashboard tile or /cameras
- * row) opens this live viewer. The snapshot re-pulls through
- * the API proxy every 5 seconds, so the studio view behaves
- * like a live feed instead of a frozen still. Esc / backdrop
+ * HLS player for true video cameras (Batch 43): native HLS on
+ * Safari, otherwise lazy-loaded hls.js. Any fatal playback
+ * failure reports back so the viewer falls back to the
+ * 2-second stills stream instead of a black box.
+ */
+function HlsVideo({ src, onFail }: { src: string; onFail: () => void }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const failRef = useRef(onFail);
+  failRef.current = onFail;
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    let cancelled = false;
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = src;
+      return;
+    }
+    let hls: { destroy: () => void } | null = null;
+    import("hls.js")
+      .then((mod) => {
+        if (cancelled || !videoRef.current) return;
+        const Hls = mod.default;
+        if (!Hls.isSupported()) {
+          failRef.current();
+          return;
+        }
+        const player = new Hls();
+        hls = player;
+        player.loadSource(src);
+        player.attachMedia(videoRef.current);
+        player.on(Hls.Events.ERROR, (_evt, data) => {
+          if (data?.fatal) failRef.current();
+        });
+      })
+      .catch(() => failRef.current());
+    return () => {
+      cancelled = true;
+      hls?.destroy();
+    };
+  }, [src]);
+  return (
+    <video
+      ref={videoRef}
+      className="h-full w-full"
+      autoPlay
+      muted
+      playsInline
+      controls
+      preload="auto"
+      onError={() => failRef.current()}
+    />
+  );
+}
+
+/**
+ * Batch 42/43: clicking any camera (dashboard tile or
+ * /cameras row) opens this viewer. Video cameras (HLS
+ * stream_url, e.g. Caltrans) play real motion video; snapshot
+ * cameras (HK TD publishes JPEG stills only, ~1 per minute)
+ * re-pull through the API proxy on an interval. Esc / backdrop
  * click closes.
  */
 export function CameraViewer({
   camera,
   onClose,
 }: {
-  camera: Pick<CameraItem, "id" | "name" | "source_url" | "location_name"> | null;
+  camera: Pick<CameraItem, "id" | "name" | "source_url" | "location_name" | "stream_url"> | null;
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const [videoFailed, setVideoFailed] = useState(false);
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [camera?.id]);
   useEffect(() => {
     if (!camera) return;
     const onKey = (e: KeyboardEvent) => {
@@ -31,6 +91,7 @@ export function CameraViewer({
     return () => window.removeEventListener("keydown", onKey);
   }, [camera, onClose]);
   if (!camera) return null;
+  const useStream = !!camera.stream_url && !videoFailed;
   return (
     <div
       className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 p-4"
@@ -61,19 +122,29 @@ export function CameraViewer({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="flex aspect-video w-full items-center justify-center bg-black">
-          <AuthedImg
-            cameraId={camera.id}
-            alt={camera.name}
-            refreshMs={5000}
-            className="max-h-[70dvh] w-full object-contain"
-          />
-        </div>
+        {useStream ? (
+          <div className="aspect-video w-full bg-black">
+            <HlsVideo
+              key={camera.id}
+              src={camera.stream_url as string}
+              onFail={() => setVideoFailed(true)}
+            />
+          </div>
+        ) : (
+          <div className="flex aspect-video w-full items-center justify-center bg-black">
+            <AuthedImg
+              cameraId={camera.id}
+              alt={camera.name}
+              refreshMs={camera.stream_url ? 2000 : 5000}
+              className="max-h-[70dvh] w-full object-contain"
+            />
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[11px] text-muted-foreground">
-          <span>{t("cam_autoRefresh")}</span>
-          {camera.source_url && (
+          <span>{camera.stream_url && !videoFailed ? t("cam_liveStream") : t("cam_autoRefresh")}</span>
+          {(camera.stream_url || camera.source_url) && (
             <a
-              href={camera.source_url}
+              href={(camera.stream_url || camera.source_url) as string}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 font-bold text-primary hover:underline"

@@ -292,6 +292,15 @@ CAMERA_SOURCES = [
         "base_url": "https://tdcctv.data.one.gov.hk",
         "is_enabled": True,
     },
+    {
+        # Caltrans District 7 (Los Angeles) open CCTV data: real HLS
+        # live video (wzmedia.dot.ca.gov, CORS-enabled) plus stills
+        # refreshed every 2s. Verified live playlists 2026-12-27.
+        "name": "California Traffic Cameras (Caltrans)",
+        "provider": "caltrans-d7",
+        "base_url": "https://wzmedia.dot.ca.gov",
+        "is_enabled": True,
+    },
 ]
 
 def _hk_cam(key: str, road: str, region: str,
@@ -311,6 +320,24 @@ def _hk_cam(key: str, road: str, region: str,
     }
 
 
+def _cal_cam(name, nearby, latitude, longitude, stream_url, snapshot_url):
+    idx = stream_url.rsplit("CCTV-", 1)[1].split(".")[0]
+    return {
+        "source_name": "California Traffic Cameras (Caltrans)",
+        "provider_camera_id": f"cal-cctv{idx}",
+        "name": name,
+        "source_url": snapshot_url,
+        "content_type": "stream",
+        "camera_type": "traffic",
+        "location_name": f"{nearby}, California",
+        "country_code": "US",
+        "region": "California",
+        "latitude": latitude,
+        "longitude": longitude,
+        "metadata": {"stream_url": stream_url, "snapshot_url": snapshot_url},
+    }
+
+
 CAMERAS = [
     _hk_cam("SM936F", "Cheung Pei Shan Road", "Tsuen Wan", 22.376537, 114.123052),
     _hk_cam("TC101F", "Cheung Tsing Bridge", "Kwai Tsing", 22.34896, 114.11235),
@@ -323,6 +350,36 @@ CAMERAS = [
     _hk_cam("H429F", "Aberdeen Praya Road near Fish Market", "Southern", 22.24845, 114.1505),
     _hk_cam("ST715F", "Sha Lek Highway near Prince Wales Hospital", "Sha Tin", 22.3776, 114.200431),
     _hk_cam("TC104F", "Tsing Kwai Highway Near Container Port 4", "Sham Shui Po", 22.338512, 114.132134),
+    _cal_cam("I-405 : (323) I-605", "Long Beach", 33.787076, -118.095109,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-323.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i405323i605/i405323i605.jpg"),
+    _cal_cam("I-10 : (101) Mcclure West", "Santa Monica", 34.0115, -118.4962,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-101.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i10101mcclurewest/i10101mcclurewest.jpg"),
+    _cal_cam("I-110 : (196) Avenue 26 Off Ramp", "Cypress Park", 34.0837, -118.2215,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-196.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i110196avenue26offramp/i110196avenue26offramp.jpg"),
+    _cal_cam("I-5 : (25) Meadowdale", "Elysian Park", 34.08842, -118.2369,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-25.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i525meadowdale/i525meadowdale.jpg"),
+    _cal_cam("I-5 : (31) Zoo Drive", "Los Angeles", 34.15109, -118.28078,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-31.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i531zoodrive/i531zoodrive.jpg"),
+    _cal_cam("I-5 : (40) North of Burbank Blvd", "Burbank", 34.18587, -118.32019,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-40.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i540northofburbankblvd/i540northofburbankblvd.jpg"),
+    _cal_cam("I-5 : (41) San Fernando On-Ramp", "Burbank", 34.1942, -118.33019,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-41.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i541sanfernandoonramp/i541sanfernandoonramp.jpg"),
+    _cal_cam("SR-170 : (97) Oxnard St", "North Hollywood", 34.17845, -118.39437,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-097.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/sr17097oxnardst/sr17097oxnardst.jpg"),
+    _cal_cam("I-10 : (136) Fremont Ave", "Alhambra", 34.0689, -118.15098,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-136.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i10136fremontave/i10136fremontave.jpg"),
+    _cal_cam("SR-1 : (220) Crenshaw Blvd", "Torrance", 33.79214, -118.3335,
+             "https://wzmedia.dot.ca.gov/D7/CCTV-220.stream/playlist.m3u8",
+             "https://cwwp2.dot.ca.gov/data/d7/cctv/image/sr1220crenshawblvd/sr1220crenshawblvd.jpg"),
 ]
 
 # Starter fixtures from earlier batches pointed at invented snapshot
@@ -378,6 +435,7 @@ async def _seed_cameras(session) -> tuple[int, int]:
                 latitude=cam.get("latitude"),
                 longitude=cam.get("longitude"),
                 is_enabled=True,
+                cam_metadata=cam.get("metadata"),
             ))
             created += 1
             print(f"seed_cameras: created camera name={cam['name']} source={cam['source_name']}")
@@ -388,6 +446,11 @@ async def _seed_cameras(session) -> tuple[int, int]:
             changed = existing.source_url != cam["source_url"]
             if changed:
                 existing.source_url = cam["source_url"]
+            if cam.get("metadata"):
+                merged = {**(existing.cam_metadata or {}), **cam["metadata"]}
+                if merged != existing.cam_metadata:
+                    existing.cam_metadata = merged
+                    changed = True
             if cam.get("latitude") is not None and (
                 existing.latitude != cam["latitude"]
                 or existing.longitude != cam.get("longitude")

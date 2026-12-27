@@ -23,7 +23,7 @@ def _read(rel: str) -> str:
 
 def test_viewer_component_live_refresh():
     viewer = _read("src/components/feed/camera-viewer.tsx")
-    assert "refreshMs={5000}" in viewer
+    assert "refreshMs={camera.stream_url ? 2000 : 5000}" in viewer  # Batch 43 stream-aware refresh
     assert "Escape" in viewer and "LIVE" in viewer
     assert "cam_openLive" in viewer  # original-stream fallback link
 

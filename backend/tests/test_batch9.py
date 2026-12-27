@@ -27,14 +27,14 @@ def _load_seed_sources():
 
 def test_hk_cameras_carry_official_coordinates():
     mod = _load_seed_sources()
-    assert len(mod.CAMERAS) == 11
-    for cam in mod.CAMERAS:
+    assert len(mod.CAMERAS) == 21  # Batch 43: 11 HK snapshots + 10 Caltrans HLS
+    for cam in [c for c in mod.CAMERAS if c["country_code"] == "HK"]:  # Batch 43: HK subset
         lat, lng = cam["latitude"], cam["longitude"]
         assert lat is not None and lng is not None, cam["provider_camera_id"]
         # Hong Kong bounding box (TD published coordinates).
         assert 22.1 <= lat <= 22.6, cam
         assert 113.8 <= lng <= 114.6, cam
-    coords = {(c["latitude"], c["longitude"]) for c in mod.CAMERAS}
+    coords = {(c["latitude"], c["longitude"]) for c in mod.CAMERAS if c["country_code"] == "HK"}
     assert len(coords) == 11
     # Spot-check two published values from the TD locations XML.
     by_id = {c["provider_camera_id"]: c for c in mod.CAMERAS}

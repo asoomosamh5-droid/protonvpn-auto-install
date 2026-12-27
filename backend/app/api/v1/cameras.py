@@ -98,6 +98,7 @@ def _camera_read(camera: Camera) -> CameraRead:
         last_checked_at=camera.last_checked_at,
         last_seen_at=camera.last_seen_at,
         metadata=camera.cam_metadata,
+        stream_url=(camera.cam_metadata or {}).get("stream_url") if isinstance(camera.cam_metadata, dict) else None,
     )
 
 

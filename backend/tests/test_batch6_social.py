@@ -177,13 +177,15 @@ def test_seeds_register_keyless_social_sources():
 
 def test_seeds_cameras_are_verified_hk_and_legacy_retired():
     mod = _load_seed_sources()
-    assert [s["provider"] for s in mod.CAMERA_SOURCES] == ["hk-td"]
-    assert len(mod.CAMERAS) == 11
-    for cam in mod.CAMERAS:
+    assert [s["provider"] for s in mod.CAMERA_SOURCES] == ["hk-td", "caltrans-d7"]  # Batch 43
+    assert len(mod.CAMERAS) == 21  # Batch 43: 11 HK snapshots + 10 Caltrans HLS
+    for cam in [c for c in mod.CAMERAS if c["country_code"] == "HK"]:
         assert cam["source_url"].startswith("https://tdcctv.data.one.gov.hk/")
         assert cam["source_url"].endswith(".JPG")
-        assert cam["country_code"] == "HK"
         assert cam["content_type"] == "snapshot"
+    for cam in [c for c in mod.CAMERAS if c["country_code"] == "US"]:  # Batch 43 HLS cams
+        assert cam["content_type"] == "stream"
+        assert cam["metadata"]["stream_url"].endswith("/playlist.m3u8")
     cam_ids = {c["provider_camera_id"] for c in mod.CAMERAS}
     assert set(mod.LEGACY_DEAD_CAMERA_IDS).isdisjoint(cam_ids)
     assert set(mod.LEGACY_DEAD_CAMERA_IDS) == {

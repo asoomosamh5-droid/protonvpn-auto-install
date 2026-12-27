@@ -87,5 +87,6 @@ class CameraRead(CameraBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    stream_url: Optional[str] = None  # Batch 43: HLS URL from metadata, when the camera streams video
     last_checked_at: Optional[datetime] = None
     last_seen_at: Optional[datetime] = None
