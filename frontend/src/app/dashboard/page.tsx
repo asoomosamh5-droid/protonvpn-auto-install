@@ -373,6 +373,8 @@ export default function DashboardPage() {
   const [globeError, setGlobeError] = useState<string | null>(null);
   const [globeRetry, setGlobeRetry] = useState(0);
   const [globeRange, setGlobeRange] = useState<GlobeRange>("all");
+  // Batch 31: bottom trio becomes dock-toggled floating popups (xl).
+  const [openPanel, setOpenPanel] = useState<"live" | "cams" | "insights" | null>(null);
   const [liveStarted, setLiveStarted] = useState(false);
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -508,6 +510,34 @@ export default function DashboardPage() {
           <ArrowLeft className="h-3.5 w-3.5" />
         </Link>
       </section>
+
+      {/* Batch 31 — panel dock: small buttons on the map's left edge;
+          clicking one floats its window over the globe (exclusive). */}
+      <div className="absolute left-[324px] top-1/2 z-40 hidden -translate-y-1/2 flex-col gap-2 xl:flex" role="tablist" aria-label="Panels">
+        {([
+          ["live", Tv, t("nav_live_tv")],
+          ["cams", Video, t("dash_webcams")],
+          ["insights", Activity, t("dash_indicators")],
+        ] as const).map(([key, Icon, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={openPanel === key}
+            aria-label={label}
+            title={label}
+            onClick={() => setOpenPanel((cur) => (cur === key ? null : key))}
+            className={cn(
+              "flex h-11 w-11 items-center justify-center border backdrop-blur-md transition-colors",
+              openPanel === key
+                ? "border-primary bg-primary text-black"
+                : "border-primary/40 bg-black/60 text-primary hover:bg-primary/25",
+            )}
+          >
+            <Icon className="h-5 w-5" />
+          </button>
+        ))}
+      </div>
 
       {/* OPS WALL GRID: intel rail | BIG tactical map | flash + status */}
       <div className="relative flex min-h-0 flex-col xl:absolute xl:inset-0 xl:block xl:flex-1">
@@ -663,7 +693,17 @@ export default function DashboardPage() {
 
       {/* BOTTOM MOSAIC — LIVE NEWS | LIVE WEBCAMS | AI INSIGHTS (reference row) */}
       <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:relative xl:z-20 xl:h-[192px]">
-        <HudPanel title={t("nav_live_tv")} kicker="LIVE NEWS" icon={Tv} href="/live">
+        <HudPanel
+          title={t("nav_live_tv")}
+          kicker="LIVE NEWS"
+          icon={Tv}
+          href="/live"
+          className={cn(
+            openPanel === "live"
+              ? "xl:fixed xl:right-[356px] xl:top-[104px] xl:z-30 xl:h-[470px] xl:w-[440px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+              : "xl:hidden",
+          )}
+        >
           <div className="flex min-h-0 flex-1 flex-col p-3 pt-2">
             <div className="scrollbar-hide flex shrink-0 gap-1 overflow-x-auto pb-2" role="tablist" aria-label={t("nav_live_tv")}>
               {LIVE_CHANNELS.map((ch, idx) => (
@@ -734,7 +774,17 @@ export default function DashboardPage() {
           </div>
         </HudPanel>
 
-        <HudPanel title={t("dash_webcams")} kicker="LIVE WEBCAMS" icon={Video} href="/cameras">
+        <HudPanel
+          title={t("dash_webcams")}
+          kicker="LIVE WEBCAMS"
+          icon={Video}
+          href="/cameras"
+          className={cn(
+            openPanel === "cams"
+              ? "xl:fixed xl:left-1/2 xl:top-[104px] xl:z-30 xl:h-[420px] xl:w-[720px] xl:-translate-x-1/2 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+              : "xl:hidden",
+          )}
+        >
           <div className="flex shrink-0 items-center gap-1.5 px-3 pb-2 pt-2.5">
             <span className="bg-destructive px-2 py-0.5 font-mono text-[9px] font-bold tracking-[0.2em] text-white" dir="ltr">ALL</span>
             <span className="font-mono text-[9px] tracking-[0.18em] text-muted-foreground" dir="ltr">{cameras.length} CAMERAS · HK TD</span>
@@ -768,7 +818,17 @@ export default function DashboardPage() {
           )}
         </HudPanel>
 
-        <HudPanel title={t("dash_indicators")} kicker="AI INSIGHTS" icon={Activity} href="/system-health">
+        <HudPanel
+          title={t("dash_indicators")}
+          kicker="AI INSIGHTS"
+          icon={Activity}
+          href="/system-health"
+          className={cn(
+            openPanel === "insights"
+              ? "xl:fixed xl:left-[384px] xl:top-[104px] xl:z-30 xl:h-[500px] xl:w-[390px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+              : "xl:hidden",
+          )}
+        >
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
             {flashNews[0] && (
               <div className="border border-primary/25 bg-primary/5 p-3">
