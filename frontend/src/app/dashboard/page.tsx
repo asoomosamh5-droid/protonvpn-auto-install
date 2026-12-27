@@ -85,11 +85,8 @@ const YEMEN_WORDS_EN = new Set([
  * it passed country/region signals without mentioning Yemen at all.
  * The rail/hero now require an explicit Yemen mention (title or
  * summary, AR or EN) or a verified Yemen city location. */
-function yemenMentioned(a: NewsArticle): boolean {
-  const hay = [a.title, a.title_ar, a.summary, a.summary_ar]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
+function yemenMentioned(a: NewsArticle, parts: (string | null | undefined)[]): boolean {
+  const hay = parts.filter(Boolean).join(" ").toLowerCase();
   if (!hay) return false;
   if (YEMEN_TOKENS_AR.some((t) => hay.includes(t))) return true;
   const words = new Set(hay.split(/[^a-z']+/).filter(Boolean));
@@ -114,10 +111,16 @@ function yemenClean(a: NewsArticle): boolean {
       a.location?.country_id != null && a.country != null && a.location.country_id === a.country.id;
     if (!corroborated) return false;
   }
-  // Batch 25 v4: explicit Yemen mention, or a Yemen city location.
+  // Batch 25 v4 required a mention OR a Yemen location; the
+  // Batch 26 screenshot proved the location exemption still admits
+  // the Chilean Mapocho letter (its content matched a Yemeni city).
+  // v5: the HEADLINE itself must signal Yemen, or a Yemen-located
+  // article must at least mention Yemen in its summary.
   const locatedYemen =
     a.location?.country_id != null && a.country != null && a.location.country_id === a.country.id;
-  if (!locatedYemen && !yemenMentioned(a)) return false;
+  const titleHit = yemenMentioned(a, [a.title, a.title_ar]);
+  const summaryHit = yemenMentioned(a, [a.summary, a.summary_ar]);
+  if (!titleHit && !(locatedYemen && summaryHit)) return false;
   return true;
 }
 

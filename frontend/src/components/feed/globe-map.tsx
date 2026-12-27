@@ -39,6 +39,12 @@ import { api, type MapPoint } from "@/lib/api";
  * rendered as ????? boxes. Labels now use the Latin part only
  * (latinLabel), fit margin widened, rounder/bigger points.
  *
+ * Batch 26 (user screenshot): the first-fit distance locked in a
+ * transient wrong aspect and the globe rendered tiny. fit() now
+ * re-applies the fitted distance on every resize UNTIL the user
+ * first interacts (OrbitControls "start"), after which zoom is
+ * fully theirs. Margin back to 0.90 (Batch 24 proportions).
+ *
  * Failure contract: ANY WebGL/library/data-boot failure calls
  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
  * The globe is a progressive enhancement, never a single point of
@@ -240,7 +246,9 @@ export function GlobeMap({
       controls.rotateSpeed = 0.55;
       controls.autoRotate = true;
       controls.autoRotateSpeed = 0.45;
+      let userInteracted = false;
       controls.addEventListener("start", () => {
+        userInteracted = true;
         controls.autoRotate = false;
         if (resumeTimer) clearTimeout(resumeTimer);
       });
@@ -264,11 +272,11 @@ export function GlobeMap({
       // Batch 24: distance that fits sphere+halo inside BOTH axes of
       // the (short, wide) panel — the reference shows the whole
       // globe with its halo, never clipped by the panel edges.
-      let fittedOnce = false;
+      // (Batch 26: no fittedOnce latch — see fit() below.)
       const fitDistance = (aspect: number) => {
         const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
         const halfH = Math.atan(Math.tan(halfV) * aspect);
-        const limiting = Math.min(halfV, halfH) * 0.86;
+        const limiting = Math.min(halfV, halfH) * 0.9;
         const effectiveR = 100 * (1 + 0.24); // sphere + atmosphere
         return effectiveR / Math.sin(limiting);
       };
@@ -278,8 +286,10 @@ export function GlobeMap({
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        if (!fittedOnce) {
-          fittedOnce = true;
+        if (!userInteracted) {
+          // Refit on every resize until first interaction: the very
+          // first measurement can catch a transient layout aspect
+          // (Batch 26 tiny-globe screenshot).
           const dir = camera.position.clone().normalize();
           camera.position.copy(dir.multiplyScalar(fitDistance(w / h)));
           camera.lookAt(0, 0, 0);

@@ -36,7 +36,7 @@ def test_latin_only_globe_labels():
 
 def test_globe_fit_margin_and_points():
     g = _read("src/components/feed/globe-map.tsx")
-    assert "* 0.86;" in g
+    assert "* 0.9;" in g  # Batch 26 margin (refit-until-interaction)
     assert ".pointResolution(20)" in g
     assert "is_breaking ? 0.95 : 0.65" in g
 
@@ -46,4 +46,5 @@ def test_yemen_guard_v4_requires_mention():
     assert "function yemenMentioned" in dash
     assert "YEMEN_TOKENS_AR" in dash
     assert "YEMEN_WORDS_EN" in dash
-    assert "if (!locatedYemen && !yemenMentioned(a)) return false;" in dash
+    # Batch 26 v5 supersedes the v4 exemption line (see test_batch26).
+    assert "const titleHit = yemenMentioned(a, [a.title, a.title_ar]);" in dash
