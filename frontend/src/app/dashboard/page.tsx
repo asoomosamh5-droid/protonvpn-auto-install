@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
 import {
   Activity,
   ArrowLeft,
@@ -19,6 +20,21 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { IntelMap } from "@/components/feed/intel-map";
+import type { GlobeRange } from "@/components/feed/globe-map";
+
+// Batch 21: 3D globe (three-globe) as the command-screen centerpiece.
+// Lazy client-only chunk; any failure falls back to the 2D IntelMap.
+const GlobeMap = dynamic(
+  () => import("@/components/feed/globe-map").then((m) => m.GlobeMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full items-center justify-center font-mono text-[10px] tracking-[0.3em] text-muted-foreground" dir="ltr">
+        INITIALIZING GLOBE…
+      </div>
+    ),
+  }
+);
 import { LIVE_CHANNELS } from "@/components/feed/live-tv";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
 import { api, ApiError, type CameraItem, type DashboardStats, type NewsArticle } from "@/lib/api";
@@ -285,6 +301,8 @@ export default function DashboardPage() {
   const [camLoading, setCamLoading] = useState(true);
   const [camTick, setCamTick] = useState(() => Date.now());
   const [liveIdx, setLiveIdx] = useState(0);
+  const [globeFailed, setGlobeFailed] = useState(false);
+  const [globeRange, setGlobeRange] = useState<GlobeRange>("all");
   const [liveStarted, setLiveStarted] = useState(false);
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -487,7 +505,11 @@ export default function DashboardPage() {
             </span>
           </div>
           <div className="min-h-0 flex-1">
-            <IntelMap compact overlayClassName="xl:start-[340px]" />
+            {globeFailed ? (
+              <IntelMap compact overlayClassName="xl:start-[340px]" />
+            ) : (
+              <GlobeMap range={globeRange} onFallback={() => setGlobeFailed(true)} />
+            )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-primary/15 bg-black/40 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground">
             <span dir="ltr">LEGEND</span>
@@ -519,6 +541,42 @@ export default function DashboardPage() {
             <OperationalStatus stats={stats} health={health} ready={ready} lang={lang} t={t} />
           </div>
         </div>
+      </div>
+
+      {/* TIMELINE — reference scrubber strip; range chips drive the globe feed */}
+      <div className="flex shrink-0 items-center gap-3 border-y border-primary/15 bg-black/40 px-3 py-1.5">
+        <span className="shrink-0 font-mono text-[9px] font-bold tracking-[0.25em] text-muted-foreground" dir="ltr">TIMELINE</span>
+        <div className="hidden flex-1 items-start justify-between md:flex" aria-hidden="true">
+          {Array.from({ length: 25 }, (_, i) => (
+            <span key={i} className="flex flex-col items-center gap-0.5">
+              <span className={`block w-px ${i % 3 === 0 ? "h-2 bg-primary/60" : "h-1 bg-border/60"}`} />
+              {i % 3 === 0 && <span className="font-mono text-[7px] leading-none text-muted-foreground">{String(i).padStart(2, "0")}</span>}
+            </span>
+          ))}
+        </div>
+        <span className="ms-auto flex shrink-0 gap-1 md:ms-0" role="tablist" aria-label="Globe time range">
+          {(([
+            ["24h", "24H"],
+            ["7d", "7D"],
+            ["all", "ALL"],
+          ]) as [GlobeRange, string][]).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={globeRange === k}
+              onClick={() => setGlobeRange(k)}
+              className={
+                globeRange === k
+                  ? "bg-primary px-2 py-0.5 font-mono text-[9px] font-bold tracking-[0.15em] text-primary-foreground"
+                  : "border border-border/70 px-2 py-0.5 font-mono text-[9px] font-bold tracking-[0.15em] text-muted-foreground transition-colors hover:text-foreground"
+              }
+              dir="ltr"
+            >
+              {label}
+            </button>
+          ))}
+        </span>
       </div>
 
       {/* BOTTOM MOSAIC — LIVE NEWS | LIVE WEBCAMS | AI INSIGHTS (reference row) */}

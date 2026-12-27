@@ -1,0 +1,350 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import ThreeGlobe from "three-globe";
+
+import { api, type MapPoint } from "@/lib/api";
+
+/**
+ * Batch 21 — 3D tactical globe (the analyst-display reference the user
+ * selected): dark sphere with atmosphere rim, theater-highlighted
+ * country polygons (Yemen amber, Iran red), live points from the same
+ * map endpoints as IntelMap, animated great-arc routes between the
+ * busiest cities and the Sanaa hub, and city labels.
+ *
+ * three-globe 2.45 is class-based (`new ThreeGlobe()` is an Object3D),
+ * so the renderer/scene/camera/controls are managed here directly.
+ *
+ * Failure contract: ANY WebGL/library/data-boot failure calls
+ * onFallback so the dashboard swaps back to the proven 2D IntelMap.
+ * The globe is a progressive enhancement, never a single point of
+ * failure. Data is the platform's real geolocated feed (no fixtures):
+ * only the arc *routes* are derived geometry between real cities.
+ */
+export type GlobeRange = "all" | "24h" | "7d";
+
+const COUNTRIES_URL =
+  "https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json";
+const HUB = { lat: 15.35, lng: 44.19, name: "SANAA" };
+
+const THREAT_COLORS: Record<string, string> = {
+  CRITICAL: "#ef4444",
+  HIGH: "#f97316",
+  MEDIUM: "#eab308",
+  LOW: "#9aa578",
+};
+
+function pointColor(p: MapPoint): string {
+  const t = String((p as { threat_level?: string }).threat_level ?? "").toUpperCase();
+  if (THREAT_COLORS[t]) return THREAT_COLORS[t];
+  if (p.kind === "event") return "#f59e0b";
+  if (p.kind === "camera") return "#10b981";
+  if (p.kind === "social_post") return "#a78bfa";
+  return "#22d3ee";
+}
+
+interface CityAgg {
+  lat: number;
+  lng: number;
+  name: string;
+  count: number;
+  color: string;
+}
+
+function aggregateCities(points: MapPoint[]): CityAgg[] {
+  const byKey = new Map<string, CityAgg & { score: number }>();
+  for (const p of points) {
+    const key = `${p.latitude.toFixed(1)},${p.longitude.toFixed(1)}`;
+    const threat = String((p as { threat_level?: string }).threat_level ?? "").toUpperCase();
+    const score = threat === "CRITICAL" ? 4 : threat === "HIGH" ? 3 : threat === "MEDIUM" ? 2 : 1;
+    const cur = byKey.get(key);
+    if (cur) {
+      cur.count += 1;
+      if (score > cur.score) {
+        cur.score = score;
+        cur.color = pointColor(p);
+      }
+    } else {
+      byKey.set(key, {
+        lat: p.latitude,
+        lng: p.longitude,
+        name: p.place_name || p.city || "",
+        count: 1,
+        color: pointColor(p),
+        score,
+      });
+    }
+  }
+  return [...byKey.values()]
+    .sort((a, b) => b.count - a.count)
+    .filter((c) => c.name.trim().length > 0);
+}
+
+// three-globe spherical convention (lat/lng -> cartesian, radius units).
+function latLngToVec3(lat: number, lng: number, r: number): THREE.Vector3 {
+  const phi = ((90 - lat) * Math.PI) / 180;
+  const theta = ((lng + 180) * Math.PI) / 180;
+  return new THREE.Vector3(
+    -r * Math.sin(phi) * Math.cos(theta),
+    r * Math.cos(phi),
+    r * Math.sin(phi) * Math.sin(theta)
+  );
+}
+
+export function GlobeMap({
+  range = "all",
+  onFallback,
+}: {
+  range?: GlobeRange;
+  onFallback?: () => void;
+}) {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const globeRef = useRef<any>(null);
+  const failedRef = useRef(false);
+  const fallbackRef = useRef(onFallback);
+  fallbackRef.current = onFallback;
+
+  const dateFrom =
+    range === "all"
+      ? undefined
+      : new Date(Date.now() - (range === "24h" ? 864e5 : 7 * 864e5))
+          .toISOString()
+          .slice(0, 10);
+  const query = { date_from: dateFrom };
+
+  const newsQ = useQuery({
+    queryKey: ["globe-news", query],
+    queryFn: () => api.getMapPoints("news", query),
+    retry: false,
+  });
+  const eventsQ = useQuery({
+    queryKey: ["globe-events", query],
+    queryFn: () => api.getMapPoints("events", query),
+    retry: false,
+  });
+  const socialQ = useQuery({
+    queryKey: ["globe-social", query],
+    queryFn: () => api.getMapPoints("social", query),
+    retry: false,
+  });
+
+  const fail = () => {
+    if (failedRef.current) return;
+    failedRef.current = true;
+    fallbackRef.current?.();
+  };
+
+  // Boot once: WebGL probe -> renderer/scene/camera -> globe + controls.
+  useEffect(() => {
+    const el = mountRef.current;
+    if (!el) return;
+    let probe: WebGLRenderingContext | null = null;
+    try {
+      const canvas = document.createElement("canvas");
+      probe =
+        (canvas.getContext("webgl2") as WebGLRenderingContext | null) ??
+        canvas.getContext("webgl");
+    } catch {
+      probe = null;
+    }
+    if (!probe) {
+      fail();
+      return;
+    }
+
+    let renderer: THREE.WebGLRenderer;
+    let controls: OrbitControls;
+    let raf = 0;
+    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+    let ro: ResizeObserver | null = null;
+    try {
+      const width = el.clientWidth || 1;
+      const height = el.clientHeight || 1;
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(width, height, false);
+      renderer.setClearColor(0x000000, 0);
+      el.replaceChildren(renderer.domElement);
+      renderer.domElement.style.width = "100%";
+      renderer.domElement.style.height = "100%";
+      renderer.domElement.style.display = "block";
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(42, width / height, 1, 2000);
+      camera.position.copy(latLngToVec3(24, 45, 245));
+      camera.lookAt(0, 0, 0);
+
+      const globe = new ThreeGlobe({ waitForGlobeReady: false, animateIn: false })
+        .globeMaterial(
+          new THREE.MeshBasicMaterial({ color: new THREE.Color("#0a1016") })
+        )
+        .showAtmosphere(true)
+        .atmosphereColor("#22d3ee")
+        .atmosphereAltitude(0.22);
+      scene.add(globe);
+      globeRef.current = globe;
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enablePan = false;
+      controls.enableZoom = true;
+      controls.minDistance = 130;
+      controls.maxDistance = 420;
+      controls.rotateSpeed = 0.55;
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.45;
+      controls.addEventListener("start", () => {
+        controls.autoRotate = false;
+        if (resumeTimer) clearTimeout(resumeTimer);
+      });
+      controls.addEventListener("end", () => {
+        resumeTimer = setTimeout(() => {
+          controls.autoRotate = true;
+        }, 4000);
+      });
+
+      const tick = () => {
+        raf = requestAnimationFrame(tick);
+        controls.update();
+        renderer.render(scene, camera);
+      };
+      tick();
+
+      const fit = () => {
+        const w = el.clientWidth || 1;
+        const h = el.clientHeight || 1;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (globe as any).rendererSize?.(new THREE.Vector2(w, h));
+        } catch {
+          /* internal sizing hint only */
+        }
+      };
+      fit();
+      ro = new ResizeObserver(fit);
+      ro.observe(el);
+
+      // Theater polygons (Yemen amber / Iran red over dark landmass).
+      let cancelled = false;
+      fetch(COUNTRIES_URL)
+        .then((r) => r.json())
+        .then((d: GeoJSON.FeatureCollection) => {
+          if (cancelled) return;
+          const features = (d.features ?? []).map((f) => ({
+            ...f,
+            properties: { ...(f.properties ?? {}), iso: String(f.id ?? "") },
+          }));
+          globe
+            .polygonsData(features)
+            .polygonCapColor((f: { properties?: { iso?: string } }) => {
+              const iso = f.properties?.iso ?? "";
+              if (iso === "YEM") return "rgba(245,158,11,0.30)";
+              if (iso === "IRN") return "rgba(239,68,68,0.24)";
+              return "rgba(148,163,184,0.10)";
+            })
+            .polygonSideColor(() => "rgba(0,0,0,0)")
+            .polygonStrokeColor((f: { properties?: { iso?: string } }) => {
+              const iso = f.properties?.iso ?? "";
+              if (iso === "YEM") return "rgba(245,158,11,0.95)";
+              if (iso === "IRN") return "rgba(239,68,68,0.85)";
+              return "rgba(125,211,252,0.22)";
+            })
+            .polygonAltitude(() => 0.004);
+        })
+        .catch(() => undefined);
+
+      return () => {
+        cancelled = true;
+        cancelAnimationFrame(raf);
+        if (resumeTimer) clearTimeout(resumeTimer);
+        ro?.disconnect();
+        controls.dispose();
+        renderer.dispose();
+        globe.traverse((obj: THREE.Object3D) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const mesh = obj as any;
+          if (mesh.geometry) mesh.geometry.dispose();
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const m of mats) m?.dispose?.();
+        });
+        globeRef.current = null;
+        el.replaceChildren();
+      };
+    } catch {
+      fail();
+      return;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Live data -> points, hub arcs, city labels.
+  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}`;
+  useEffect(() => {
+    const globe = globeRef.current;
+    if (!globe) return;
+    const pts: MapPoint[] = [
+      ...(newsQ.data?.points ?? []),
+      ...(eventsQ.data?.points ?? []),
+      ...(socialQ.data?.points ?? []),
+    ]
+      .filter(
+        (p) =>
+          Number.isFinite(p.latitude) &&
+          Number.isFinite(p.longitude) &&
+          Math.abs(p.latitude) <= 90
+      )
+      .sort((a, b) => Number(b.is_breaking ?? false) - Number(a.is_breaking ?? false))
+      .slice(0, 350);
+
+    const cities = aggregateCities(pts);
+    const top = cities.slice(0, 8);
+    const arcs = top
+      .filter((c) => Math.abs(c.lat - HUB.lat) > 0.5 || Math.abs(c.lng - HUB.lng) > 0.5)
+      .map((c) => ({
+        startLat: HUB.lat,
+        startLng: HUB.lng,
+        endLat: c.lat,
+        endLng: c.lng,
+        color: c.color,
+      }));
+
+    try {
+      globe
+        .pointsData(pts)
+        .pointLat((d: MapPoint) => d.latitude)
+        .pointLng((d: MapPoint) => d.longitude)
+        .pointColor((d: MapPoint) => pointColor(d))
+        .pointRadius((d: MapPoint) => (d.is_breaking ? 0.55 : 0.38))
+        .pointAltitude(() => 0.012)
+        .pointLabel((d: MapPoint) =>
+          String(d.title ?? "").replace(/</g, "&lt;").slice(0, 120)
+        )
+        .arcsData(arcs)
+        .arcColor((d: { color: string }) => d.color)
+        .arcStrokeWidth(0.35)
+        .arcDashLength(0.38)
+        .arcDashGap(0.12)
+        .arcDashAnimateTime(4200)
+        .labelsData(cities.slice(0, 12))
+        .labelLat((d: CityAgg) => d.lat)
+        .labelLng((d: CityAgg) => d.lng)
+        .labelText((d: CityAgg) => d.name)
+        .labelSize(() => 0.85)
+        .labelDotRadius(() => 0.28)
+        .labelDotColor(() => "#22d3ee")
+        .labelColor(() => "rgba(226,246,255,0.92)")
+        .labelResolution(2);
+    } catch {
+      fail();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pointsKey]);
+
+  return <div ref={mountRef} className="h-full w-full" aria-label="3D tactical globe" />;
+}
