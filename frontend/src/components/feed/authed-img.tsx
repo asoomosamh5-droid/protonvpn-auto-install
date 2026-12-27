@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
 
@@ -13,37 +13,53 @@ import { api } from "@/lib/api";
  * export) and renders via an object URL. While loading or on
  * failure it renders nothing — the cell keeps its background
  * and labels instead of a broken-image glyph.
+ *
+ * Batch 42: optional refreshMs re-pulls the snapshot on an
+ * interval (the keep-last-frame behavior means a failed poll
+ * never blanks a live view).
  */
 export function AuthedImg({
   cameraId,
   alt = "",
   title,
   className,
+  refreshMs,
 }: {
   cameraId: number;
   alt?: string;
   title?: string;
   className?: string;
+  refreshMs?: number;
 }) {
   const [url, setUrl] = useState<string | null>(null);
+  const urlRef = useRef<string | null>(null);
   useEffect(() => {
-    let objectUrl: string | null = null;
     let cancelled = false;
-    api
-      .getCameraSnapshot(cameraId)
-      .then((blob) => {
+    const load = async () => {
+      try {
+        const blob = await api.getCameraSnapshot(cameraId);
         if (cancelled) return;
-        objectUrl = URL.createObjectURL(blob);
-        setUrl(objectUrl);
-      })
-      .catch(() => {
-        if (!cancelled) setUrl(null);
-      });
+        const next = URL.createObjectURL(blob);
+        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        urlRef.current = next;
+        setUrl(next);
+      } catch {
+        if (!cancelled) {
+          /* keep the last good frame on screen */
+        }
+      }
+    };
+    void load();
+    const timer = refreshMs ? setInterval(() => { void load(); }, refreshMs) : undefined;
     return () => {
       cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (timer) clearInterval(timer);
+      if (urlRef.current) {
+        URL.revokeObjectURL(urlRef.current);
+        urlRef.current = null;
+      }
     };
-  }, [cameraId]);
+  }, [cameraId, refreshMs]);
   if (!url) return null;
   return <img src={url} alt={alt} title={title} className={className} />;
 }

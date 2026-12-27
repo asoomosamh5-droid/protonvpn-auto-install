@@ -983,6 +983,7 @@ export const api = {
     const doFetch = () => {
       const token = getToken();
       return fetch(`${API_BASE}/cameras/${id}/snapshot`, {
+        cache: "no-store",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
     };

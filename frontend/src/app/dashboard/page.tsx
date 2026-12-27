@@ -38,6 +38,7 @@ const GlobeMap = dynamic(
 import { LIVE_CHANNELS } from "@/components/feed/live-tv";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
 import { AuthedImg } from "@/components/feed/authed-img";
+import { CameraViewer } from "@/components/feed/camera-viewer";
 import { api, ApiError, type CameraItem, type DashboardStats, type NewsArticle } from "@/lib/api";
 import { useI18n, type DictKey } from "@/lib/i18n";
 import { formatDate, formatNumber, timeAgo, type UiLang } from "@/lib/format";
@@ -375,7 +376,8 @@ export default function DashboardPage() {
   const [globeRange, setGlobeRange] = useState<GlobeRange>("all");
   // Batch 31: bottom trio becomes dock-toggled floating popups (xl).
   const [openPanel, setOpenPanel] = useState<"live" | "cams" | "insights" | "intel" | "status" | null>(null);
-  const [liveVideoId, setLiveVideoId] = useState<string | null | undefined>(undefined);  // Batch 40: undefined=poster, null=offline, string=embed id
+  const [liveVideoId, setLiveVideoId] = useState<string | null | undefined>(undefined);
+  const [viewingCam, setViewingCam] = useState<CameraItem | null>(null);  // Batch 42 live viewer  // Batch 40: undefined=poster, null=offline, string=embed id
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -817,8 +819,8 @@ export default function DashboardPage() {
           ) : (
             <div className="grid min-h-0 flex-1 grid-cols-3 gap-px overflow-hidden bg-border/60">
               {cameras.map((c) => (
-                <Link key={c.id} href="/cameras" className="group relative block min-h-[104px] bg-black" title={c.location_name || c.name}>
-                  <AuthedImg cameraId={c.id} alt={c.name} className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
+                <button key={c.id} type="button" onClick={() => setViewingCam(c)} className="group relative block min-h-[104px] w-full bg-black text-start" title={t("cam_watchLive")}>
+                  <AuthedImg cameraId={c.id} alt={c.name} refreshMs={30000} className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
                   <span className="absolute start-1.5 top-1.5 inline-flex items-center gap-1 bg-black/70 px-1 py-px font-mono text-[7px] font-bold tracking-[0.18em] text-red-300" dir="ltr">
                     <span className="h-1 w-1 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
                     LIVE
@@ -826,11 +828,13 @@ export default function DashboardPage() {
                   <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1 pt-4 text-[9px] font-bold text-white" dir="auto">
                     <span className="line-clamp-1">{c.location_name || c.name}</span>
                   </span>
-                </Link>
+                </button>
               ))}
             </div>
           )}
         </HudPanel>
+
+        <CameraViewer camera={viewingCam} onClose={() => setViewingCam(null)} />
 
         <HudPanel
           title={t("dash_indicators")}

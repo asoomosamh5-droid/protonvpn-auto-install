@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { AuthedImg } from "@/components/feed/authed-img";
+import { CameraViewer } from "@/components/feed/camera-viewer";
 import {
   api,
   type CameraItem,
@@ -49,6 +50,7 @@ export default function CamerasPage() {
   const [openSource, setOpenSource] = useState(false);
   const [openCamera, setOpenCamera] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [viewing, setViewing] = useState<CameraItem | null>(null);  // Batch 42 live viewer
 
   const sources = useQuery({ queryKey: ["camera-sources"], queryFn: () => api.getCameraSources({ active_only: true }) });
   const cameras = useQuery({ queryKey: ["cameras"], queryFn: () => api.getCameras({ enabled_only: true }) });
@@ -239,7 +241,7 @@ export default function CamerasPage() {
               {camItems.map((c) => (
                 <tr key={c.id} className="group border-b transition-colors last:border-b-0 hover:bg-accent/40">
                   <td className="p-3 font-mono">{c.id}</td>
-                  <td className="p-3" dir="auto">{c.name}</td>
+                  <td className="p-3" dir="auto"><button type="button" onClick={() => setViewing(c)} className="font-bold text-primary hover:underline">{c.name}</button></td>
                   <td className="p-3 text-[11px] text-muted-foreground" dir="auto">{srcItems.find((x) => x.id === c.source_id)?.name ?? c.source_id}</td>
                   <td className="p-3 text-[11px] text-muted-foreground">{c.content_type}</td>
                   <td className="p-3">
@@ -249,7 +251,9 @@ export default function CamerasPage() {
                   </td>
                   <td className="p-3">
                     {c.source_url ? (
-                      <AuthedImg cameraId={c.id} alt="" title={c.name} className="h-12 w-16 rounded-lg object-cover border" />
+                      <button type="button" onClick={() => setViewing(c)} title={t("cam_watchLive")} className="block transition-opacity hover:opacity-80">
+                        <AuthedImg cameraId={c.id} alt="" title={c.name} className="h-12 w-16 rounded-lg object-cover border" />
+                      </button>
                     ) : (
                       <div className="h-12 w-16 rounded bg-muted flex items-center justify-center text-[10px] text-muted-foreground">{t("noPreview")}</div>
                     )}
@@ -269,6 +273,7 @@ export default function CamerasPage() {
           </table>
         </div>
       </Card>
+      <CameraViewer camera={viewing} onClose={() => setViewing(null)} />
     </div>
   );
 }
