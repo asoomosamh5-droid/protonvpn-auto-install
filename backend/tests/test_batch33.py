@@ -35,9 +35,9 @@ def test_strips_at_screen_edges():
 def test_feed_filter_popup():
     nf = _read("src/components/feed/news-feed.tsx")
     assert "const [filtersOpen, setFiltersOpen] = useState(false);" in nf
-    assert "fixed right-3 top-[38%] z-40" in nf
+    assert "fixed start-3 md:start-[96px] top-[38%] z-40" in nf  # Batch 34 rail clearance
     assert 't("advancedFilters")' in nf
-    assert "surface-card fixed right-3 top-24 z-50" in nf
+    assert "surface-card fixed start-3 md:start-[96px] top-24 z-50" in nf  # Batch 34
 
 
 def test_breaking_removed_from_sidebar():
