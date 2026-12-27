@@ -69,7 +69,7 @@ def test_dashboard_is_responsive_with_map_first_on_mobile():
     dash = _read("src/app/dashboard/page.tsx")
     assert "grid-cols-1" in dash
     # Batch 13: tactical map-first grid supersedes Batch 12's rail.
-    assert "xl:fixed xl:right-[96px]" in dash  # Batch 36 rail clearance  # Batch 32 dock popup  # Batch 30 full-bleed float  # Batch 19 floating wall
+    assert "xl:fixed xl:left-[60px]" in dash  # Batch 38 dock-adjacent  # Batch 36 rail clearance  # Batch 32 dock popup  # Batch 30 full-bleed float  # Batch 19 floating wall
     assert "YEMEN OPS" in dash
     assert 'country_code: "YE"' in dash
     assert "is_breaking: true" in dash

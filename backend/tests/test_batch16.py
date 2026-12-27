@@ -58,7 +58,7 @@ def test_dashboard_uses_compact_map_with_legend():
     assert "<IntelMap compact overlayClassName=" in dash  # Batch 20: layers offset past rail
     assert 'background: "#d64545"' in dash  # Batch 20 legend: alert levels
     assert 'background: "#f59e0b"' in dash  # events dot retained
-    assert "xl:fixed xl:right-[96px]" in dash  # Batch 36 rail clearance  # Batch 32 dock popup  # Batch 30 full-bleed float
+    assert "xl:fixed xl:left-[60px]" in dash  # Batch 38 dock-adjacent  # Batch 36 rail clearance  # Batch 32 dock popup  # Batch 30 full-bleed float
     # Flash column stretches to fill; no dead void above the status card
     assert 'className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1"' in dash
     assert 'className="mt-auto"' not in dash

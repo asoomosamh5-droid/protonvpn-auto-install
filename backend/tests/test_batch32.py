@@ -37,7 +37,7 @@ def test_five_button_dock():
 
 def test_rails_are_popups_not_permanent():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:fixed xl:right-[96px] xl:top-[206px] xl:bottom-[64px] xl:z-30" in dash  # Batch 37 strip gap
+    assert "xl:fixed xl:left-[60px] xl:top-[206px] xl:bottom-[64px] xl:z-30" in dash  # Batch 38 beside dock  # Batch 37 strip gap
     assert "xl:fixed xl:left-[60px] xl:top-[206px] xl:bottom-[64px] xl:z-30" in dash  # Batch 37
     assert "xl:bottom-3 xl:end-3 xl:start-[64px]" in dash  # Batch 33 bottom edge
 

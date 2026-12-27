@@ -42,5 +42,5 @@ def test_rails_fill_band_and_panels_hug_content():
 
 def test_popups_clear_app_rail():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:right-[96px] xl:top-[206px]" in dash  # Batch 37
+    assert "xl:right-[96px]" not in dash  # Batch 38: right column retired
     assert "xl:right-[356px]" not in dash

@@ -47,7 +47,7 @@ def test_dashboard_yemen_spotlight_and_on_demand():
     assert 'region_class: "middle_east"' in dash
     assert 'region_class: "international"' in dash
     assert "listBookmarks" in dash
-    assert "xl:fixed xl:right-[96px]" in dash  # Batch 36 rail clearance  # Batch 32 dock popup  # Batch 30 full-bleed float  # Batch 19 floating wall  # Batch 13 rail
+    assert "xl:fixed xl:left-[60px]" in dash  # Batch 38 dock-adjacent  # Batch 36 rail clearance  # Batch 32 dock popup  # Batch 30 full-bleed float  # Batch 19 floating wall  # Batch 13 rail
     assert "dash_webcams" in dash  # Batch 15 bottom mosaic
 
 
