@@ -23,12 +23,12 @@ def _read(rel: str) -> str:
 
 def test_filter_button_clears_app_rail():
     nf = _read("src/components/feed/news-feed.tsx")
-    assert "fixed start-3 md:start-[96px] top-[38%] z-40" in nf
+    assert "fixed end-3 top-[138px] z-40" in nf  # Batch 35: top opposite title
     assert "fixed right-3 top-[38%]" not in nf  # Batch 33 position gone
 
 
 def test_popup_and_badge_follow_button_side():
     nf = _read("src/components/feed/news-feed.tsx")
-    assert "surface-card fixed start-3 md:start-[96px] top-24 z-50" in nf
-    assert "absolute -start-1.5 -top-1.5" in nf
+    assert "surface-card fixed end-3 top-[190px] z-50" in nf  # Batch 35
+    assert "absolute -end-2 -top-2" in nf  # Batch 35
     assert "const [filtersOpen, setFiltersOpen] = useState(false);" in nf

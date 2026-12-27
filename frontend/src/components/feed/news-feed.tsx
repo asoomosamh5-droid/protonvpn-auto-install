@@ -251,22 +251,23 @@ export function NewsFeed({
         aria-label={t("advancedFilters")}
         title={t("advancedFilters")}
         className={cn(
-          "fixed start-3 md:start-[96px] top-[38%] z-40 flex h-12 w-12 items-center justify-center border backdrop-blur-md transition-colors",  // Batch 34: clear of the 84px app rail
+          "fixed end-3 top-[138px] z-40 inline-flex h-11 items-center gap-2 border px-3.5 text-sm font-bold shadow-lg shadow-black/50 backdrop-blur-md transition-colors",  // Batch 35: top, opposite the page title
           filtersOpen
             ? "border-primary bg-primary text-black"
-            : "border-primary/40 bg-black/60 text-primary hover:bg-primary/25",
+            : "border-primary/60 bg-black/70 text-primary hover:bg-primary/25",
         )}
       >
-        <SlidersHorizontal className="h-5 w-5" />
+        <SlidersHorizontal className="h-6 w-6" />
+        <span>{t("advancedFilters")}</span>
         {chips.length > 0 && (
-          <span className="absolute -start-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold text-white">
+          <span className="absolute -end-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold text-white">
             {chips.length}
           </span>
         )}
       </button>
 
       {filtersOpen && (
-        <Card className="surface-card fixed start-3 md:start-[96px] top-24 z-50 max-h-[82vh] w-[min(380px,92vw)] overflow-y-auto p-4 shadow-[0_0_50px_rgba(0,0,0,0.65)]">
+        <Card className="surface-card fixed end-3 top-[190px] z-50 max-h-[calc(100dvh-210px)] w-[min(380px,92vw)] overflow-y-auto p-4 shadow-[0_0_50px_rgba(0,0,0,0.65)]">
           <div className="mb-3 flex items-center justify-between border-b border-primary/15 pb-2">
             <span className="flex items-center gap-2 text-sm font-bold">
               <SlidersHorizontal className="h-4 w-4 text-primary" />
