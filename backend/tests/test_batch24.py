@@ -42,7 +42,7 @@ def test_fit_to_panel_distance():
 def test_visible_points_labels_graticules():
     g = _read("src/components/feed/globe-map.tsx")
     assert ".showGraticules(true)" in g
-    assert "is_breaking ? 0.8 : 0.55" in g
+    assert "is_breaking ? 0.95 : 0.65" in g  # Batch 25 rounder/bigger
     assert ".labelSize(() => 2.1)" in g
     assert "name: HUB.name" in g
 

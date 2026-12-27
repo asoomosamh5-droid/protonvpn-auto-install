@@ -68,6 +68,35 @@ const FILTERS: { key: FilterKey; label: DictKey }[] = [
  * inside "yesterday") — that fingerprint is dropped here, along with
  * region/location country disagreements.
  */
+const YEMEN_TOKENS_AR = [
+  "اليمن", "صنعاء", "عدن", "تعز", "الحديدة", "المكلا", "مأرب", "صعدة",
+  "ذمار", "لحج", "حجة", "الحوثي", "الحوثيين", "المهرة", "سيئون", "عتق",
+  "زنجبار", "الغيضة", "الحوطة",
+];
+const YEMEN_WORDS_EN = new Set([
+  "yemen", "yemeni", "sanaa", "aden", "taiz", "hodeidah", "mukalla",
+  "marib", "saada", "dhamar", "ibb", "lahij", "hajjah", "houthi",
+  "houthis", "sayun", "ataq", "zinjibar", "ghaydah",
+]);
+
+/** Batch 25: demonstrable Yemen relevance in the visible text.
+ * Batch 24 screenshot: a Chilean letter about the Mapocho river
+ * ("El día después de mañana", La Tercera) topped the Yemen strip —
+ * it passed country/region signals without mentioning Yemen at all.
+ * The rail/hero now require an explicit Yemen mention (title or
+ * summary, AR or EN) or a verified Yemen city location. */
+function yemenMentioned(a: NewsArticle): boolean {
+  const hay = [a.title, a.title_ar, a.summary, a.summary_ar]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  if (!hay) return false;
+  if (YEMEN_TOKENS_AR.some((t) => hay.includes(t))) return true;
+  const words = new Set(hay.split(/[^a-z']+/).filter(Boolean));
+  for (const w of YEMEN_WORDS_EN) if (words.has(w)) return true;
+  return hay.includes("al-mahra") || hay.includes("al mahra") || hay.includes("sana'a");
+}
+
 function yemenClean(a: NewsArticle): boolean {
   const code = a.country?.code?.toUpperCase();
   if (a.country && code && code !== "YE") return false;
@@ -85,6 +114,10 @@ function yemenClean(a: NewsArticle): boolean {
       a.location?.country_id != null && a.country != null && a.location.country_id === a.country.id;
     if (!corroborated) return false;
   }
+  // Batch 25 v4: explicit Yemen mention, or a Yemen city location.
+  const locatedYemen =
+    a.location?.country_id != null && a.country != null && a.location.country_id === a.country.id;
+  if (!locatedYemen && !yemenMentioned(a)) return false;
   return true;
 }
 

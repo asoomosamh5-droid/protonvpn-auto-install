@@ -34,6 +34,11 @@ import { api, type MapPoint } from "@/lib/api";
  * fully inside, graticules on, larger points/labels, explicit
  * SANAA hub label.
  *
+ * Batch 25 (user screenshot): place_name is "Arabic (English)" and
+ * the bundled Helvetiker typeface has no Arabic glyphs — labels
+ * rendered as ????? boxes. Labels now use the Latin part only
+ * (latinLabel), fit margin widened, rounder/bigger points.
+ *
  * Failure contract: ANY WebGL/library/data-boot failure calls
  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
  * The globe is a progressive enhancement, never a single point of
@@ -66,8 +71,20 @@ interface CityAgg {
   lat: number;
   lng: number;
   name: string;
+  /** Latin-script label for three-globe's Helvetiker typeface
+   * (no Arabic glyphs — Batch 25); "" when the city has none. */
+  label: string;
   count: number;
   color: string;
+}
+
+/** Extract the Latin-script part of a gazetteer place name like
+ * "تل أبيب (Tel Aviv)" -> "Tel Aviv"; "" for pure-Arabic names. */
+function latinLabel(raw?: string | null): string {
+  if (!raw) return "";
+  const runs = raw.match(/[A-Za-z][A-Za-z .'-]*/g) ?? [];
+  const best = runs.map((r) => r.trim()).filter(Boolean).sort((x, y) => y.length - x.length)[0];
+  return best ?? "";
 }
 
 function aggregateCities(points: MapPoint[]): CityAgg[] {
@@ -76,9 +93,11 @@ function aggregateCities(points: MapPoint[]): CityAgg[] {
     const key = `${p.latitude.toFixed(1)},${p.longitude.toFixed(1)}`;
     const threat = String((p as { threat_level?: string }).threat_level ?? "").toUpperCase();
     const score = threat === "CRITICAL" ? 4 : threat === "HIGH" ? 3 : threat === "MEDIUM" ? 2 : 1;
+    const label = latinLabel(p.place_name) || latinLabel(p.city);
     const cur = byKey.get(key);
     if (cur) {
       cur.count += 1;
+      if (!cur.label && label) cur.label = label;
       if (score > cur.score) {
         cur.score = score;
         cur.color = pointColor(p);
@@ -88,6 +107,7 @@ function aggregateCities(points: MapPoint[]): CityAgg[] {
         lat: p.latitude,
         lng: p.longitude,
         name: p.place_name || p.city || "",
+        label,
         count: 1,
         color: pointColor(p),
         score,
@@ -248,7 +268,7 @@ export function GlobeMap({
       const fitDistance = (aspect: number) => {
         const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
         const halfH = Math.atan(Math.tan(halfV) * aspect);
-        const limiting = Math.min(halfV, halfH) * 0.92;
+        const limiting = Math.min(halfV, halfH) * 0.86;
         const effectiveR = 100 * (1 + 0.24); // sphere + atmosphere
         return effectiveR / Math.sin(limiting);
       };
@@ -364,7 +384,8 @@ export function GlobeMap({
         .pointLat((d) => (d as MapPoint).latitude)
         .pointLng((d) => (d as MapPoint).longitude)
         .pointColor((d) => pointColor(d as MapPoint))
-        .pointRadius((d) => ((d as MapPoint).is_breaking ? 0.8 : 0.55))
+        .pointRadius((d) => ((d as MapPoint).is_breaking ? 0.95 : 0.65))
+        .pointResolution(20)
         .pointAltitude(() => 0.02)
         // NOTE: no .pointLabel in three-globe 2.42 (globe.gl only) —
         // Batch 23 removed it; city labels below carry the names.
@@ -376,7 +397,11 @@ export function GlobeMap({
         .arcDashAnimateTime(4200)
         .labelsData([
           { lat: HUB.lat, lng: HUB.lng, name: HUB.name, count: 999, color: "#f59e0b" },
-          ...cities.filter((c) => c.name !== HUB.name),
+          // Batch 25: Latin labels only (Helvetiker has no Arabic
+          // glyphs — Arabic names rendered as ????? tofu boxes).
+          ...cities
+            .filter((c) => c.label && c.name !== HUB.name)
+            .map((c) => ({ ...c, name: c.label })),
         ].slice(0, 12))
         .labelLat((d) => (d as CityAgg).lat)
         .labelLng((d) => (d as CityAgg).lng)
