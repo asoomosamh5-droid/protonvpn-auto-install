@@ -48,7 +48,7 @@ def test_operational_tab_names():
 def test_dashboard_big_tac_map_and_segmented_filters():
     dash = _read("src/app/dashboard/page.tsx")
     assert "IntelMap" in dash
-    assert "TAC MAP // LIVE" in dash
+    assert "GLOBAL SITUATION" in dash  # Batch 20 header
     assert "dash_open_tacmap" in dash
     assert "dash_all_yemen" in dash
     assert "grid-cols-3" in dash  # segmented filter control

@@ -30,6 +30,8 @@ const SATELLITE_LABELS_URL = "https://server.arcgisonline.com/ArcGIS/rest/servic
 // pale boundaries — the reference command-display look). Any style-load
 // failure falls back automatically to the Esri raster style above.
 const OFM_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark";
+// Batch 20: country polygons for theater highlights (feature id = ISO3).
+const COUNTRIES_URL = "https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json";
 type BasemapKind = "satellite" | "dark" | "light";
 const KIND_COLORS: Record<string, string> = { news: "#2dd4bf", event: "#f59e0b", social_post: "#a78bfa" };
 
@@ -41,7 +43,7 @@ function kindBadge(kind: string, t: ReturnType<typeof useI18n>["t"]) {
   return <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/40" variant="outline">{t("nav_news")}</Badge>;
 }
 
-export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
+export function IntelMap({ compact = false, overlayClassName = "" }: { compact?: boolean; overlayClassName?: string } = {}) {
   const { t, lang } = useI18n();
   const [view, setView] = useState<"map" | "list">("map");
   const [basemap, setBasemapState] = useState<BasemapKind>("dark");
@@ -63,6 +65,8 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
     if (basemapManualRef.current || !resolvedTheme) return;
     setBasemapState(resolvedTheme === "light" ? "light" : "dark");
   }, [resolvedTheme]);
+  const [timeRange, setTimeRange] = useState<"all" | "24h" | "7d">("all");
+  const countriesDataRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const [showNews, setShowNews] = useState(true);
   const [showEvents, setShowEvents] = useState(true);
   const [showSocial, setShowSocial] = useState(true);
@@ -717,6 +721,49 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points.map((p) => `${p.kind}:${p.id}`).join(","), view, styleEpoch]);
 
+  // Batch 20: fetch country polygons once; tag ISO3 into properties.
+  useEffect(() => {
+    let cancelled = false;
+    fetch(COUNTRIES_URL)
+      .then((r) => r.json())
+      .then((d: GeoJSON.FeatureCollection) => {
+        if (cancelled) return;
+        countriesDataRef.current = {
+          type: "FeatureCollection",
+          features: (d.features ?? []).map((f) => ({
+            ...f,
+            properties: { ...(f.properties ?? {}), iso: String(f.id ?? "") },
+          })),
+        };
+        styleEpochRef.current += 1;
+        setStyleEpoch(styleEpochRef.current);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  // Theater highlight layers, inserted under the points/clusters.
+  useEffect(() => {
+    const map = mapRef.current;
+    const data = countriesDataRef.current;
+    if (!map || !data || !map.isStyleLoaded()) return;
+    const addCountries = () => {
+      if (map.getLayer("country-theater-fill") || map.getLayer("country-theater-line")) return;
+      if (!map.getSource("countries")) map.addSource("countries", { type: "geojson", data });
+      const filter = ["in", ["get", "iso"], ["literal", ["YEM", "IRN"]]] as never;
+      map.addLayer({
+        id: "country-theater-fill", type: "fill", source: "countries", filter,
+        paint: { "fill-color": ["match", ["get", "iso"], "YEM", "rgba(245,158,11,0.20)", "IRN", "rgba(239,68,68,0.18)", "rgba(0,0,0,0)"] },
+      }, "clusters");
+      map.addLayer({
+        id: "country-theater-line", type: "line", source: "countries", filter,
+        paint: { "line-color": ["match", ["get", "iso"], "YEM", "rgba(245,158,11,0.9)", "IRN", "rgba(239,68,68,0.8)", "rgba(0,0,0,0)"], "line-width": 1.5 },
+      }, "clusters");
+    };
+    if (map.isStyleLoaded()) addCountries();
+    else map.once("load", addCountries);
+  }, [styleEpoch]);
+
   // Sync satellite GeoJSON layer (polygon bounding boxes)
   useEffect(() => {
     const map = mapRef.current;
@@ -849,15 +896,61 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
           <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className="rounded-sm border border-primary/25 overflow-hidden bg-muted" aria-label={t("map_title")} />
 
           {/* Filter overlay bottom-inline-start */}
-          <div className="absolute bottom-3 start-3 z-20 flex flex-col gap-1.5 bg-background/70 backdrop-blur-md border border-primary/25 rounded-sm p-2">
-            <div className="flex items-center gap-1 text-[10px]">
-              <span className="hud-label me-1">{t("map_basemap")}:</span>
+          <div className={compact
+            ? `absolute top-3 start-3 z-30 flex w-[188px] flex-col gap-2 rounded-sm border border-cyan-400/25 bg-black/55 p-2.5 backdrop-blur-md ${overlayClassName}`
+            : "absolute bottom-3 start-3 z-20 flex flex-col gap-1.5 bg-background/70 backdrop-blur-md border border-primary/25 rounded-sm p-2"}>
+            {compact && (
+              <>
+                <p className="flex items-center justify-between border-b border-cyan-400/20 pb-1.5">
+                  <span className="font-mono text-[9px] font-bold tracking-[0.3em] text-cyan-300">{lang === "ar" ? "الطبقات" : "LAYERS"}</span>
+                  <span className="font-mono text-[8px] tracking-[0.2em] text-muted-foreground" dir="ltr">/// OPS</span>
+                </p>
+                <div className="flex gap-1" role="tablist" aria-label={lang === "ar" ? "النطاق الزمني" : "Time range"}>
+                  {([["all", lang === "ar" ? "الكل" : "ALL"], ["24h", lang === "ar" ? "24 ساعة" : "24H"], ["7d", lang === "ar" ? "7 أيام" : "7D"]] as const).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="tab"
+                      aria-selected={timeRange === k}
+                      onClick={() => {
+                        setTimeRange(k);
+                        setDateFrom(k === "all" ? "" : new Date(Date.now() - (k === "24h" ? 864e5 : 7 * 864e5)).toISOString().slice(0, 10));
+                      }}
+                      className={timeRange === k
+                        ? "flex-1 bg-primary px-1 py-0.5 font-mono text-[9px] font-bold text-primary-foreground"
+                        : "flex-1 border border-border/70 px-1 py-0.5 font-mono text-[9px] font-bold text-muted-foreground transition-colors hover:text-foreground"}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className={compact ? "flex flex-col gap-1 text-[10px] [&>button]:w-full [&>button]:justify-start" : "flex items-center gap-1 text-[10px]"}>
+              {!compact && <span className="hud-label me-1">{t("map_basemap")}:</span>}
               <Button size="sm" variant={basemap === "satellite" ? "default" : "outline"} onClick={() => setBasemap("satellite")} className="h-6 px-1.5 gap-1">
                 <Satellite className="h-3 w-3" />{t("map_baseSatellite")}
               </Button>
               <Button size="sm" variant={basemap === "dark" ? "default" : "outline"} onClick={() => setBasemap("dark")} className="h-6 px-1.5 gap-1"><Moon className="h-3 w-3" />{t("map_baseDark")}</Button>
               <Button size="sm" variant={basemap === "light" ? "default" : "outline"} onClick={() => setBasemap("light")} className="h-6 px-1.5 gap-1"><Sun className="h-3 w-3" />{t("map_baseLight")}</Button>
             </div>
+            {compact ? (
+              <div className="flex flex-col gap-1 border-t border-cyan-400/15 pt-1.5 text-[10px]">
+                {([
+                  { label: t("nav_news"), color: "#2dd4bf", checked: showNews, set: setShowNews, aria: t("nav_news") },
+                  { label: t("ai_events"), color: "#f59e0b", checked: showEvents, set: setShowEvents, aria: t("ai_events") },
+                  { label: t("nav_social"), color: "#a78bfa", checked: showSocial, set: setShowSocial, aria: t("nav_social") },
+                  { label: t("cam_layer"), color: "#10b981", checked: showCameras, set: setShowCameras, aria: t("cam_layer") },
+                  { label: t("sat_layer"), color: "#38bdf8", checked: showSatellites, set: setShowSatellites, aria: t("toggle_sat_layer") },
+                ]).map((row) => (
+                  <label key={row.label} className="flex cursor-pointer items-center gap-1.5">
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: row.color }} />
+                    <span className="flex-1 truncate text-muted-foreground">{row.label}</span>
+                    <input type="checkbox" checked={row.checked} onChange={(e) => row.set(e.target.checked)} className="h-3 w-3 shrink-0 rounded border border-input bg-background text-primary" aria-label={row.aria} />
+                  </label>
+                ))}
+              </div>
+            ) : (
             <div className="flex items-center gap-1.5 text-[10px]">
               <span className="text-muted-foreground">{t("nav_news")}:</span>
               <input type="checkbox" checked={showNews} onChange={(e) => setShowNews(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("nav_news")} />
@@ -868,6 +961,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
               <span className="text-muted-foreground">{t("sat_layer")}:</span>
               <input type="checkbox" checked={showSatellites} onChange={(e) => setShowSatellites(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("toggle_sat_layer")} />
             </div>
+            )}
             <div className={compact ? "hidden" : "flex flex-wrap items-center gap-1 text-[10px]"}>
               <select className="h-6 rounded-md border border-input bg-background px-1 text-[10px]" value={countryId} onChange={(e) => setCountryId(e.target.value)}>
                 <option value="">{t("country")}: {t("all")}</option>
@@ -963,7 +1057,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
           </div>
 
           {/* Selected detail floating panel */}
-          <div className={compact ? "absolute top-3 end-3 z-20 w-[300px] max-w-[calc(100%-24px)] max-h-[62%] overflow-y-auto" : "absolute top-3 end-3 z-20 w-[320px] max-w-[calc(100%-24px)] max-h-[calc(100%-90px)] overflow-y-auto"}>
+          <div className={compact ? "absolute bottom-3 end-3 z-20 w-[300px] max-w-[calc(100%-24px)] max-h-[55%] overflow-y-auto xl:end-[324px]" : "absolute top-3 end-3 z-20 w-[320px] max-w-[calc(100%-24px)] max-h-[calc(100%-90px)] overflow-y-auto"}>
             {selected ? (
               <Card ref={cardRef} className="mil-panel p-3.5 space-y-2">
                 <p className="hud-label flex items-center gap-2">
