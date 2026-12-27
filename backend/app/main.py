@@ -18,6 +18,21 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     from app.core.config import validate_runtime_settings
     for problem in validate_runtime_settings():
         logger.warning("insecure setting: %s", problem)
+    # Batch 44: starter cameras (HK snapshots + Caltrans HLS video)
+    # seed idempotently on every boot, so a deploy never needs a
+    # manual seed step. Lazy import avoids cycles; any failure is
+    # non-fatal and the API still serves.
+    try:
+        from app.core.database import AsyncSessionLocal, check_db_connection
+
+        if await check_db_connection():
+            from seed_sources import _seed_cameras
+
+            async with AsyncSessionLocal() as session:
+                await _seed_cameras(session)
+                await session.commit()
+    except Exception:
+        logger.warning("starter camera seed on boot failed; continuing", exc_info=True)
     scheduler_started = False
     if settings.enable_scheduler:
         from app.services.scheduler import start_scheduler, stop_scheduler
