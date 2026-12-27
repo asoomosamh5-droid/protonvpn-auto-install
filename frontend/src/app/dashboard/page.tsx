@@ -626,7 +626,7 @@ export default function DashboardPage() {
       </div>
 
       {/* BOTTOM MOSAIC — LIVE NEWS | LIVE WEBCAMS | AI INSIGHTS (reference row) */}
-      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[264px]">
+      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[232px]">
         <HudPanel title={t("nav_live_tv")} kicker="LIVE NEWS" icon={Tv} href="/live">
           <div className="flex min-h-0 flex-1 flex-col p-3 pt-2">
             <div className="scrollbar-hide flex shrink-0 gap-1 overflow-x-auto pb-2" role="tablist" aria-label={t("nav_live_tv")}>
@@ -648,7 +648,7 @@ export default function DashboardPage() {
                 </button>
               ))}
             </div>
-            <div className="scanlines relative h-[128px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
+            <div className="scanlines relative h-[112px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
               {liveStarted ? (
                 <iframe
                   key={liveCh.channelId}

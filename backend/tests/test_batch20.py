@@ -59,7 +59,7 @@ def test_bottom_row_reference_panels():
     assert "STRATEGIC POSTURE" in dash
     assert "THEATER 01" in dash
     assert "slice(0, 6)" in dash  # six-up webcam mosaic
-    assert "xl:h-[264px]" in dash  # Batch 22: slimmer strip
+    assert "xl:h-[232px]" in dash  # Batch 24: globe needs the height
 
 
 def test_slim_theater_strip():

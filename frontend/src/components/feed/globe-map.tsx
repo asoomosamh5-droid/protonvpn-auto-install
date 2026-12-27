@@ -26,6 +26,14 @@ import { api, type MapPoint } from "@/lib/api";
  * so a wrong name fails the build, and `setPointOfView(camera)` is
  * fed every frame as the library documents.
  *
+ * Batch 24 (from the user's screenshot): the sphere overflowed the
+ * short wide panel (clipped top/bottom, black Lambert points with
+ * no lights in the scene, sub-visible labels). Fixes: scene lights
+ * (points layer is MeshLambertMaterial), fit-to-panel camera
+ * distance computed from the container aspect so sphere+halo sit
+ * fully inside, graticules on, larger points/labels, explicit
+ * SANAA hub label.
+ *
  * Failure contract: ANY WebGL/library/data-boot failure calls
  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
  * The globe is a progressive enhancement, never a single point of
@@ -182,8 +190,15 @@ export function GlobeMap({
       renderer.domElement.style.display = "block";
 
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(42, width / height, 1, 2000);
-      camera.position.copy(latLngToVec3(24, 45, 245));
+      // Batch 24: the points layer is MeshLambertMaterial — without
+      // lights every point rendered BLACK (user screenshot). The
+      // sphere material is MeshBasicMaterial and ignores lights.
+      scene.add(new THREE.AmbientLight(0xffffff, 1.7));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
+      keyLight.position.copy(latLngToVec3(24, 45, 300));
+      scene.add(keyLight);
+      const camera = new THREE.PerspectiveCamera(42, width / height, 1, 3000);
+      camera.position.copy(latLngToVec3(24, 45, 380));
       camera.lookAt(0, 0, 0);
 
       const globe = new ThreeGlobe({ waitForGlobeReady: false, animateIn: false })
@@ -191,16 +206,17 @@ export function GlobeMap({
           new THREE.MeshBasicMaterial({ color: new THREE.Color("#0a1016") })
         )
         .showAtmosphere(true)
+        .showGraticules(true)
         .atmosphereColor("#22d3ee")
-        .atmosphereAltitude(0.22);
+        .atmosphereAltitude(0.24);
       scene.add(globe);
       globeRef.current = globe;
 
       controls = new OrbitControls(camera, renderer.domElement);
       controls.enablePan = false;
       controls.enableZoom = true;
-      controls.minDistance = 130;
-      controls.maxDistance = 420;
+      controls.minDistance = 135;
+      controls.maxDistance = 600;
       controls.rotateSpeed = 0.55;
       controls.autoRotate = true;
       controls.autoRotateSpeed = 0.45;
@@ -225,12 +241,29 @@ export function GlobeMap({
       };
       tick();
 
+      // Batch 24: distance that fits sphere+halo inside BOTH axes of
+      // the (short, wide) panel — the reference shows the whole
+      // globe with its halo, never clipped by the panel edges.
+      let fittedOnce = false;
+      const fitDistance = (aspect: number) => {
+        const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
+        const halfH = Math.atan(Math.tan(halfV) * aspect);
+        const limiting = Math.min(halfV, halfH) * 0.92;
+        const effectiveR = 100 * (1 + 0.24); // sphere + atmosphere
+        return effectiveR / Math.sin(limiting);
+      };
       const fit = () => {
         const w = el.clientWidth || 1;
         const h = el.clientHeight || 1;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
+        if (!fittedOnce) {
+          fittedOnce = true;
+          const dir = camera.position.clone().normalize();
+          camera.position.copy(dir.multiplyScalar(fitDistance(w / h)));
+          camera.lookAt(0, 0, 0);
+        }
         try {
           globe.rendererSize(new THREE.Vector2(w, h));
         } catch {
@@ -331,8 +364,8 @@ export function GlobeMap({
         .pointLat((d) => (d as MapPoint).latitude)
         .pointLng((d) => (d as MapPoint).longitude)
         .pointColor((d) => pointColor(d as MapPoint))
-        .pointRadius((d) => ((d as MapPoint).is_breaking ? 0.55 : 0.38))
-        .pointAltitude(() => 0.012)
+        .pointRadius((d) => ((d as MapPoint).is_breaking ? 0.8 : 0.55))
+        .pointAltitude(() => 0.02)
         // NOTE: no .pointLabel in three-globe 2.42 (globe.gl only) —
         // Batch 23 removed it; city labels below carry the names.
         .arcsData(arcs)
@@ -341,12 +374,16 @@ export function GlobeMap({
         .arcDashLength(0.38)
         .arcDashGap(0.12)
         .arcDashAnimateTime(4200)
-        .labelsData(cities.slice(0, 12))
+        .labelsData([
+          { lat: HUB.lat, lng: HUB.lng, name: HUB.name, count: 999, color: "#f59e0b" },
+          ...cities.filter((c) => c.name !== HUB.name),
+        ].slice(0, 12))
         .labelLat((d) => (d as CityAgg).lat)
         .labelLng((d) => (d as CityAgg).lng)
         .labelText((d) => (d as CityAgg).name)
-        .labelSize(() => 0.85)
-        .labelDotRadius(() => 0.28)
+        .labelAltitude(() => 0.02)
+        .labelSize(() => 2.1)
+        .labelDotRadius(() => 0.45)
         .labelIncludeDot(true)
         // NOTE: no .labelDotColor in three-globe 2.42 — the dot takes
         // the label color (Batch 23).
