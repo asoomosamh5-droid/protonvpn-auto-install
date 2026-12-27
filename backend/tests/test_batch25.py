@@ -36,7 +36,7 @@ def test_latin_only_globe_labels():
 
 def test_globe_fit_margin_and_points():
     g = _read("src/components/feed/globe-map.tsx")
-    assert "* 0.9;" in g  # Batch 26 margin (refit-until-interaction)
+    assert "Math.tan(limiting) * 0.84" in g  # Batch 27 sphere-fill fit
     assert ".pointResolution(20)" in g
     assert "is_breaking ? 0.95 : 0.65" in g
 

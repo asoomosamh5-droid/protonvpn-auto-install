@@ -45,6 +45,14 @@ import { api, type MapPoint } from "@/lib/api";
  * first interacts (OrbitControls "start"), after which zoom is
  * fully theirs. Margin back to 0.90 (Batch 24 proportions).
  *
+ * Batch 27 (user screenshot): even correctly fitted, the sphere
+ * sat at ~70% of panel height (halo-inclusive fit) and read as
+ * "tiny" in the wide panel. The reference globe fills ~90%+ of
+ * its panel height. Fit now targets the SPHERE at 84% of the
+ * limiting dimension (halo grazes the panel edges, as in the
+ * reference), slower auto-rotation, opening view centred on the
+ * Gulf theatre (lat 28, lng 42).
+ *
  * Failure contract: ANY WebGL/library/data-boot failure calls
  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
  * The globe is a progressive enhancement, never a single point of
@@ -224,7 +232,7 @@ export function GlobeMap({
       keyLight.position.copy(latLngToVec3(24, 45, 300));
       scene.add(keyLight);
       const camera = new THREE.PerspectiveCamera(42, width / height, 1, 3000);
-      camera.position.copy(latLngToVec3(24, 45, 380));
+      camera.position.copy(latLngToVec3(28, 42, 380));
       camera.lookAt(0, 0, 0);
 
       const globe = new ThreeGlobe({ waitForGlobeReady: false, animateIn: false })
@@ -245,7 +253,7 @@ export function GlobeMap({
       controls.maxDistance = 600;
       controls.rotateSpeed = 0.55;
       controls.autoRotate = true;
-      controls.autoRotateSpeed = 0.45;
+      controls.autoRotateSpeed = 0.3;
       let userInteracted = false;
       controls.addEventListener("start", () => {
         userInteracted = true;
@@ -274,11 +282,14 @@ export function GlobeMap({
       // globe with its halo, never clipped by the panel edges.
       // (Batch 26: no fittedOnce latch — see fit() below.)
       const fitDistance = (aspect: number) => {
+        // Batch 27: SPHERE diameter fills 84% of the limiting
+        // dimension (projected fractions, not angular): the halo
+        // then grazes top/bottom edges exactly like the reference.
         const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
         const halfH = Math.atan(Math.tan(halfV) * aspect);
-        const limiting = Math.min(halfV, halfH) * 0.9;
-        const effectiveR = 100 * (1 + 0.24); // sphere + atmosphere
-        return effectiveR / Math.sin(limiting);
+        const limiting = Math.min(halfV, halfH);
+        const alpha = Math.atan(Math.tan(limiting) * 0.84);
+        return 100 / Math.sin(alpha);
       };
       const fit = () => {
         const w = el.clientWidth || 1;

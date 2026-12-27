@@ -32,7 +32,7 @@ def test_refit_until_first_interaction():
     assert "userInteracted = true;" in g
     assert "if (!userInteracted) {" in g
     assert "fittedOnce" not in g.split("const fit = ")[1].split("const tick")[0] or "if (!userInteracted)" in g
-    assert "* 0.9;" in g
+    assert "Math.tan(limiting) * 0.84" in g  # Batch 27 sphere-fill fit
 
 
 def test_yemen_guard_v5_title_hit():
