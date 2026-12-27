@@ -32,7 +32,7 @@ def test_refit_until_first_interaction():
     assert "userInteracted = true;" in g
     assert "if (!userInteracted) {" in g
     assert "fittedOnce" not in g.split("const fit = ")[1].split("const tick")[0] or "if (!userInteracted)" in g
-    assert "Math.tan(limiting) * 0.96" in g  # Batch 28 sphere fills panel
+    assert "Math.tan(limiting) * 1.35" in g  # Batch 29 immersive oversize
 
 
 def test_yemen_guard_v5_title_hit():

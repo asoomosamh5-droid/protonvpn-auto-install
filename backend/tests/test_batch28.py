@@ -26,7 +26,7 @@ def _read(rel: str) -> str:
 
 def test_sphere_fills_canvas_height():
     g = _read("src/components/feed/globe-map.tsx")
-    assert "Math.tan(limiting) * 0.96" in g
+    assert "Math.tan(limiting) * 1.35" in g  # Batch 29: immersive oversize
     assert "controls.autoRotateSpeed = 0.15;" in g
 
 

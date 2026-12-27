@@ -60,6 +60,12 @@ import { api, type MapPoint } from "@/lib/api";
  * panel edges, reference-style presence). Rotation slowed to
  * 0.15 so the home theatre remains in frame.
  *
+ * Batch 29 (reference re-examined + user "no change"): the
+ * reference sphere is LARGER than its panel — clipped top and
+ * bottom, side panels floating over it. Deliberate oversize:
+ * sphere diameter 135% of canvas height (fit factor 1.35),
+ * halo spilling past the panel edges. Immersion over containment.
+ *
  * Failure contract: ANY WebGL/library/data-boot failure calls
  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
  * The globe is a progressive enhancement, never a single point of
@@ -289,13 +295,16 @@ export function GlobeMap({
       // globe with its halo, never clipped by the panel edges.
       // (Batch 26: no fittedOnce latch — see fit() below.)
       const fitDistance = (aspect: number) => {
+        // Batch 29: SPHERE diameter is 135% of the limiting
+        // dimension — deliberately clipped top/bottom like the
+        // reference (Batch 28 line below kept for the math record).
         // Batch 28: SPHERE diameter fills 96% of the limiting
         // dimension (projected fractions, not angular): the halo
         // then grazes top/bottom edges exactly like the reference.
         const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
         const halfH = Math.atan(Math.tan(halfV) * aspect);
         const limiting = Math.min(halfV, halfH);
-        const alpha = Math.atan(Math.tan(limiting) * 0.96);
+        const alpha = Math.atan(Math.tan(limiting) * 1.35);
         return 100 / Math.sin(alpha);
       };
       const fit = () => {

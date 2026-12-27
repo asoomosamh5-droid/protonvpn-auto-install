@@ -27,7 +27,7 @@ def _read(rel: str) -> str:
 
 def test_sphere_fill_fit():
     g = _read("src/components/feed/globe-map.tsx")
-    assert "const alpha = Math.atan(Math.tan(limiting) * 0.96);" in g  # Batch 28: 96% fill
+    assert "const alpha = Math.atan(Math.tan(limiting) * 1.35);" in g  # Batch 29: 135% oversize
     assert "return 100 / Math.sin(alpha);" in g
     assert "effectiveR" not in g.split("const fitDistance")[1].split("const fit =")[0]
 
