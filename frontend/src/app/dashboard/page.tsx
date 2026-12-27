@@ -502,6 +502,14 @@ export default function DashboardPage() {
         ) : (
           <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("dash_yemen_sub")}</p>
         )}
+        <span className="hidden shrink-0 items-center gap-2 lg:flex">
+          <span className="font-mono text-[11px] font-bold tracking-wider text-foreground/90"><UtcClock /></span>
+          <span className="bg-primary px-2 py-0.5 font-mono text-[9px] font-bold tracking-[0.2em] text-primary-foreground" dir="ltr">{globeFailed ? "2D" : "3D"}</span>
+          <Link href="/map" className="chamfer inline-flex items-center gap-1 bg-primary/15 px-2 py-1 font-mono text-[10px] font-bold tracking-wider text-primary ring-1 ring-primary/40 transition-colors hover:bg-primary hover:text-primary-foreground">
+            {t("dash_open_tacmap")}
+            <ArrowLeft className="h-3.5 w-3.5" />
+          </Link>
+        </span>
         <Link
           href="/yemen"
           className="chamfer inline-flex shrink-0 items-center gap-1.5 bg-amber-500 px-3 py-1.5 text-xs font-black text-black transition-colors hover:bg-amber-400"
@@ -589,7 +597,7 @@ export default function DashboardPage() {
 
         {/* CENTER: big tactical map */}
         <section className="order-1 surface-card mil-panel flex h-[440px] min-h-0 min-w-0 flex-col overflow-hidden xl:absolute xl:inset-0 xl:h-full xl:border-0 xl:bg-transparent xl:shadow-none" aria-label={t("nav_map")}>
-          <div className="flex shrink-0 items-center gap-3 border-b border-primary/15 bg-primary/5 px-3 py-1.5 xl:absolute xl:inset-x-0 xl:top-[70px] xl:z-10 xl:border-b-0 xl:bg-transparent xl:px-[336px]">
+          <div className="flex shrink-0 items-center gap-3 border-b border-primary/15 bg-primary/5 px-3 py-1.5 xl:hidden">
             <h2 className="flex min-w-0 items-center gap-2 text-[13px] font-black">
               <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-red-500 shadow-[0_0_8px_hsl(358,78%,56%/0.9)]" aria-hidden="true" />
               <span className="truncate">{t("nav_map")}</span>
@@ -625,7 +633,7 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-primary/15 bg-black/40 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground xl:absolute xl:bottom-[268px] xl:start-[64px] xl:border xl:border-primary/20 xl:bg-black/45 xl:backdrop-blur-sm">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-primary/15 bg-black/40 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground xl:hidden">
             <span dir="ltr">LEGEND</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#d64545" }} />{lang === "ar" ? "حرج" : "CRITICAL"}</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#e07b39" }} />{lang === "ar" ? "مرتفع" : "HIGH"}</span>
@@ -658,7 +666,7 @@ export default function DashboardPage() {
       </div>
 
       {/* TIMELINE — reference scrubber strip; range chips drive the globe feed */}
-      <div className="flex shrink-0 items-center gap-3 border-y border-primary/15 bg-black/40 px-3 py-1.5 xl:absolute xl:bottom-[224px] xl:end-3 xl:start-[64px] xl:border xl:border-primary/20 xl:bg-black/50 xl:backdrop-blur-md">
+      <div className="flex shrink-0 items-center gap-3 border-y border-primary/15 bg-black/40 px-3 py-1.5 xl:absolute xl:bottom-3 xl:end-3 xl:start-[64px] xl:border xl:border-primary/20 xl:bg-black/50 xl:backdrop-blur-md">
         <span className="shrink-0 font-mono text-[9px] font-bold tracking-[0.25em] text-muted-foreground" dir="ltr">TIMELINE</span>
         <div className="hidden flex-1 items-start justify-between md:flex" aria-hidden="true">
           {Array.from({ length: 25 }, (_, i) => (
@@ -668,6 +676,12 @@ export default function DashboardPage() {
             </span>
           ))}
         </div>
+        <span className="hidden shrink-0 items-center gap-2 font-mono text-[8px] font-bold tracking-wider text-muted-foreground xl:flex" dir="ltr">
+          <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ background: "#d64545" }} />CRITICAL</span>
+          <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ background: "#e07b39" }} />HIGH</span>
+          <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ background: "#d9a441" }} />MEDIUM</span>
+          <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ background: "#10b981" }} />CAM</span>
+        </span>
         <span className="ms-auto flex shrink-0 gap-1 md:ms-0" role="tablist" aria-label="Globe time range">
           {(([
             ["24h", "24H"],

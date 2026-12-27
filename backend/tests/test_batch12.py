@@ -22,7 +22,7 @@ def test_yemen_is_first_primary_nav_item():
     news = shell.find('href: "/news"')
     assert yemen > 0 and dash > 0 and news > 0
     assert yemen < dash < news  # Yemen, then Home, then News
-    assert '["/yemen", "/news", "/breaking", "/live"]' in shell
+    assert '["/yemen", "/news", "/live"]' in shell  # Batch 33: breaking out of sidebar
 
 
 def test_reduced_tabs_secondary_in_more_drawer():

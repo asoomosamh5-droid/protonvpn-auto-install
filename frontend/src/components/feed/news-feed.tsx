@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { LayoutGrid, Rows3, X } from "lucide-react";
+import { LayoutGrid, Rows3, SlidersHorizontal, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -73,6 +73,9 @@ export function NewsFeed({
   const [hasGeo, setHasGeo] = useState(() => get("has_geo") === "1");
   const [bookmarksOnly, setBookmarksOnly] = useState(() => get("bookmarks") === "1");
   const [view, setView] = useState<NewsCardLayout>("list");
+  // Batch 33: advanced filters live in a right-side popup window,
+  // opened by a floating side button (not a top-of-page bar).
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -242,9 +245,39 @@ export function NewsFeed({
 
   return (
     <div className="space-y-4">
-      <Card className="surface-card p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1 sm:col-span-2 lg:col-span-4">
+      <button
+        type="button"
+        onClick={() => setFiltersOpen((v) => !v)}
+        aria-label={t("advancedFilters")}
+        title={t("advancedFilters")}
+        className={cn(
+          "fixed right-3 top-[38%] z-40 flex h-12 w-12 items-center justify-center border backdrop-blur-md transition-colors",
+          filtersOpen
+            ? "border-primary bg-primary text-black"
+            : "border-primary/40 bg-black/60 text-primary hover:bg-primary/25",
+        )}
+      >
+        <SlidersHorizontal className="h-5 w-5" />
+        {chips.length > 0 && (
+          <span className="absolute -left-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold text-white">
+            {chips.length}
+          </span>
+        )}
+      </button>
+
+      {filtersOpen && (
+        <Card className="surface-card fixed right-3 top-24 z-50 max-h-[82vh] w-[min(380px,92vw)] overflow-y-auto p-4 shadow-[0_0_50px_rgba(0,0,0,0.65)]">
+          <div className="mb-3 flex items-center justify-between border-b border-primary/15 pb-2">
+            <span className="flex items-center gap-2 text-sm font-bold">
+              <SlidersHorizontal className="h-4 w-4 text-primary" />
+              {t("advancedFilters")}
+            </span>
+            <button type="button" onClick={() => setFiltersOpen(false)} aria-label="close" className="text-muted-foreground transition-colors hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex flex-col gap-3">
+          <div className="space-y-1">
             <label className={labelCls} htmlFor="news-search">{t("searchPlaceholder")}</label>
             <input
               id="news-search"
@@ -378,7 +411,7 @@ export function NewsFeed({
             </label>
           </div>
 
-          <div className="flex items-end justify-between gap-2 sm:col-span-2 lg:col-span-4">
+          <div className="flex items-end justify-between gap-2">
             <div className="flex items-center gap-1" role="group" aria-label={t("viewList")}>
               <Button type="button" size="sm" variant={view === "list" ? "default" : "outline"} onClick={() => setView("list")}>
                 <Rows3 className="h-4 w-4 me-1" />{t("viewList")}
@@ -391,10 +424,12 @@ export function NewsFeed({
               {t("clearAll")} ✕
             </Button>
           </div>
-        </div>
+          </div>
+        </Card>
+      )}
 
-        {chips.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
+      {chips.length > 0 && (
+          <div className="surface-card flex flex-wrap items-center gap-1.5 px-3 py-2">
             <span className="text-xs text-muted-foreground">{t("activeFilters")}:</span>
             {chips.map((chip, i) => (
               <button
@@ -408,8 +443,7 @@ export function NewsFeed({
               </button>
             ))}
           </div>
-        )}
-      </Card>
+      )}
 
       {news.isPending ? (
         <LoadingState />

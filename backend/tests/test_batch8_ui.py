@@ -19,7 +19,7 @@ def _read(rel: str) -> str:
 def test_shell_exposes_all_core_sections():
     shell = _read("src/components/layout/app-shell.tsx")
     for href in [
-        "/dashboard", "/map", "/news", "/news?bookmarks=1", "/breaking",
+        "/dashboard", "/map", "/news", "/news?bookmarks=1",  # Batch 33: /breaking out of nav
         "/search", "/yemen", "/middle-east", "/world", "/cameras",
         "/social", "/media", "/satellite", "/ai", "/threats", "/alerts",
         "/notifications", "/reports", "/correlations", "/entities",
@@ -33,7 +33,7 @@ def test_mobile_bottom_navigation_and_search_shortcut():
     shell = _read("src/components/layout/app-shell.tsx")
     assert 'MOBILE_PRIMARY_HREFS' not in shell  # hrefs live in the map below
     # Batch 12: Yemen first on mobile too (was dashboard/news/map/social/cameras).
-    assert '["/yemen", "/news", "/breaking", "/live"]' in shell
+    assert '["/yemen", "/news", "/live"]' in shell  # Batch 33: breaking out of sidebar
     assert "fixed inset-x-0 bottom-0" in shell
     assert "pb-[env(safe-area-inset-bottom)]" in shell
     # Ctrl/Cmd+K focuses global search.

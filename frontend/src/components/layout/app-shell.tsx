@@ -39,7 +39,6 @@ import {
   Video,
   Workflow,
   X,
-  Zap,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
@@ -65,7 +64,8 @@ const PRIMARY: NavItem[] = [
   { href: "/yemen", key: "nav_yemen", icon: MapPin },
   { href: "/dashboard", key: "nav_dashboard_map", icon: LayoutDashboard },
   { href: "/news", key: "nav_news", icon: Newspaper },
-  { href: "/breaking", key: "nav_breaking", icon: Zap },
+  // Batch 33: /breaking removed from the sidebar — breaking lives
+  // in the top ticker strip and as a feed filter (breakingOnly).
   { href: "/live", key: "nav_live_tv", icon: Tv },
   { href: "/map", key: "nav_map", icon: MapIcon },
   { href: "/cameras", key: "nav_cameras", icon: Video },
@@ -114,7 +114,7 @@ const MORE_GROUPS: { key: DictKey; items: NavItem[] }[] = [
 const NAV: NavItem[] = [...PRIMARY, ...MORE_GROUPS.flatMap((g) => g.items)];
 
 /* Mobile bottom bar: Yemen first, then the daily surfaces + More. */
-const MOBILE_PRIMARY: NavItem[] = ["/yemen", "/news", "/breaking", "/live"]
+const MOBILE_PRIMARY: NavItem[] = ["/yemen", "/news", "/live"]
   .map((href) => NAV.find((n) => n.href === href))
   .filter((n): n is NavItem => Boolean(n));
 
