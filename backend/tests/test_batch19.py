@@ -32,8 +32,8 @@ def _read(rel: str) -> str:
 
 def test_floating_rails_over_map():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:fixed xl:right-3 xl:top-[68px] xl:bottom-[224px]" in dash  # Batch 32 dock popup
-    assert "xl:fixed xl:left-[60px] xl:top-[68px] xl:bottom-[224px]" in dash  # Batch 32 dock popup
+    assert "xl:fixed xl:right-[96px] xl:top-[188px] xl:bottom-[64px]" in dash  # Batch 36 popup band
+    assert "xl:fixed xl:left-[60px] xl:top-[188px] xl:bottom-[64px]" in dash  # Batch 36
     assert "bg-card/85 backdrop-blur-md" in dash  # translucent over the map
     assert "order-1 surface-card mil-panel flex h-[440px]" in dash  # map fills area, first on mobile
     assert "xl:h-[calc(100dvh-124px)]" in dash
