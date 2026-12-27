@@ -33,7 +33,7 @@ def test_defcon_style_readiness_chip():
 
 def test_ops_wall_layout_and_panels():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:grid-cols-[320px_minmax(0,1fr)_300px]" in dash  # Batch 16 proportions
+    assert "xl:absolute xl:bottom-3 xl:start-3" in dash  # Batch 16 proportions
     assert "function HudPanel" in dash
     assert "mil-panel" in dash
     assert "chamfer" in dash

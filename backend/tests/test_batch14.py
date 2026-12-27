@@ -21,7 +21,7 @@ def test_keyless_esri_basemaps():
     m = _read("src/components/feed/intel-map.tsx")
     # Batch 18: dark base switched to CARTO dark_all (near-black landmass,
     # keyless - verified HTTP 200 tile); light stays Esri Light Gray.
-    assert "basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png" in m
+    assert "tiles.openfreemap.org/styles/dark" in m  # Batch 19: CARTO proved key-walled in-browser
     assert "Canvas/World_Light_Gray_Base" in m
     assert "basemaps.cartocdn.com/light_all" not in m
     # Satellite imagery + labels stay keyless Esri services.

@@ -58,7 +58,7 @@ def test_dashboard_uses_compact_map_with_legend():
     assert "<IntelMap compact />" in dash
     assert 'background: "#2dd4bf"' in dash  # legend strip kind dots
     assert 'background: "#f59e0b"' in dash
-    assert "xl:grid-cols-[320px_minmax(0,1fr)_300px]" in dash
+    assert "xl:absolute xl:bottom-3 xl:start-3" in dash
     # Flash column stretches to fill; no dead void above the status card
     assert 'className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1"' in dash
     assert 'className="mt-auto"' not in dash

@@ -87,7 +87,7 @@ def test_frontend_drops_code_substring_artifacts():
 
 def test_dark_landmass_basemap_and_no_canvas_filter():
     m = _read("src/components/feed/intel-map.tsx")
-    assert "basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png" in m
+    assert "tiles.openfreemap.org/styles/dark" in m  # Batch 19: CARTO key-walled in production browser
     assert "[filter:brightness" not in m  # Batch 17 blackout filter removed
     assert "min-h-[420px]" not in m  # legend no longer clipped by forced height
 

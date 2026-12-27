@@ -64,10 +64,10 @@ function yemenClean(a: NewsArticle): boolean {
 async function fetchFilter(f: FilterKey): Promise<NewsArticle[]> {
   switch (f) {
     case "yemen":
-      const items = (await api.getNews({ country_code: "YE", sort: "date_desc", size: 14 })).items ?? [];
+      const items = (await api.getNews({ country_code: "YE", sort: "date_desc", size: 40 })).items ?? [];
       // Client guard: the Yemen rail must never surface a non-Yemen item,
       // even when a source was miscategorised at ingest time.
-      return items.filter(yemenClean);
+      return items.filter(yemenClean).slice(0, 14); // Batch 19: over-fetch, guard, slice
     case "breaking":
       return (await api.getNews({ is_breaking: true, sort: "date_desc", size: 14 })).items ?? [];
     case "mideast":
@@ -379,7 +379,7 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="flex w-full flex-col gap-3 p-2.5 lg:p-3 xl:h-[calc(100dvh-108px)] xl:min-h-[620px]">
+    <div className="flex w-full flex-col gap-3 p-2.5 lg:p-3 xl:h-[calc(100dvh-124px)] xl:min-h-[620px]">
       {/* THEATER 01 — Yemen situation bar (first, always) */}
       <section
         className="hero-yemen surface-card relative shrink-0 overflow-hidden px-4 py-2.5 text-black sm:px-5"
@@ -428,9 +428,9 @@ export default function DashboardPage() {
       </section>
 
       {/* OPS WALL GRID: intel rail | BIG tactical map | flash + status */}
-      <div className="grid min-h-0 grid-cols-1 items-stretch gap-3 xl:flex-1 xl:grid-cols-[320px_minmax(0,1fr)_300px]">
+      <div className="relative flex min-h-0 flex-col xl:block xl:flex-1">
         {/* START rail: on-demand intel feed */}
-        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className="order-2 min-h-0 xl:order-1">
+        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className="order-2 z-20 mt-3 min-h-0 bg-card/85 backdrop-blur-md xl:absolute xl:bottom-3 xl:start-3 xl:top-3 xl:mt-0 xl:h-auto xl:w-[320px]">
           <div className="grid grid-cols-3 gap-px border-b border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
             {FILTERS.map((f) => {
               const active = filter === f.key;
@@ -456,7 +456,7 @@ export default function DashboardPage() {
               );
             })}
           </div>
-          <div className="min-h-[280px] flex-1 overflow-y-auto px-2.5 py-1">
+          <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1">
             {newsLoading ? (
               <LoadingState rows={5} />
             ) : newsError ? (
@@ -474,7 +474,7 @@ export default function DashboardPage() {
         </HudPanel>
 
         {/* CENTER: big tactical map */}
-        <section className="surface-card mil-panel order-1 flex min-h-0 min-w-0 flex-col overflow-hidden xl:order-2" aria-label={t("nav_map")}>
+        <section className="order-1 surface-card mil-panel flex h-[440px] min-h-0 min-w-0 flex-col overflow-hidden xl:h-full" aria-label={t("nav_map")}>
           <div className="flex items-center justify-between gap-2 border-b border-primary/15 bg-primary/5 px-3 py-2">
             <h2 className="flex min-w-0 items-center gap-2 text-sm font-black">
               <MapPin className="h-4 w-4 shrink-0 text-primary" />
@@ -487,7 +487,7 @@ export default function DashboardPage() {
               <ArrowLeft className="h-3 w-3" />
             </Link>
           </div>
-          <div className="h-[440px] min-h-0 flex-1 xl:h-auto">
+          <div className="min-h-0 flex-1">
             <IntelMap compact />
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-primary/15 bg-primary/5 px-3 py-1.5 font-mono text-[9px] font-bold tracking-[0.18em] text-muted-foreground">
@@ -500,7 +500,7 @@ export default function DashboardPage() {
         </section>
 
         {/* END rail: flash traffic + system status */}
-        <div className="order-3 flex min-h-0 flex-col gap-3">
+        <div className="order-3 z-20 mt-3 flex flex-col gap-3 xl:absolute xl:bottom-3 xl:end-3 xl:top-3 xl:mt-0 xl:w-[300px]">
           <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking" className="min-h-0 flex-1">
             <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1">
               {flashNews.length === 0 ? (

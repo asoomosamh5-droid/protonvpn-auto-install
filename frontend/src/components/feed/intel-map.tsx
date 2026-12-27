@@ -22,10 +22,14 @@ const inputCls =
 const labelCls = "text-xs font-medium text-muted-foreground";
 // Batch 14: Esri official services (keyless, verified HTTP 200) —
 // Carto raster tiles began serving "API KEY REQUIRED" watermarks.
-const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"; // Batch 18: near-black landmass (reference look), keyless, verified HTTP 200
+const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"; // Batch 19: Esri dark raster = fallback basemap (CARTO tiles proved key-walled in-browser under the "API KEY REQUIRED" watermark)
 const LIGHT_TILE_URL = process.env.NEXT_PUBLIC_MAP_LIGHT_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
 const SATELLITE_TILE_URL = process.env.NEXT_PUBLIC_MAP_SATELLITE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const SATELLITE_LABELS_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+// Batch 19: keyless OpenFreeMap vector dark style (near-black landmass,
+// pale boundaries — the reference command-display look). Any style-load
+// failure falls back automatically to the Esri raster style above.
+const OFM_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark";
 type BasemapKind = "satellite" | "dark" | "light";
 const KIND_COLORS: Record<string, string> = { news: "#2dd4bf", event: "#f59e0b", social_post: "#a78bfa" };
 
@@ -42,6 +46,14 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
   const [view, setView] = useState<"map" | "list">("map");
   const [basemap, setBasemapState] = useState<BasemapKind>("dark");
   const basemapManualRef = useRef(false);
+  // Batch 19: basemap is a STYLE swap (OFM dark vector <-> Esri raster).
+  // styleEpoch bumps on every style.load so data effects rebuild sources.
+  const [styleEpoch, setStyleEpoch] = useState(0);
+  const styleEpochRef = useRef(0);
+  const styleKindRef = useRef<"ofm" | "raster">("raster");
+  const ofmFailedRef = useRef(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rasterStyleRef = useRef<any>(null);
   const { resolvedTheme } = useTheme();
   const setBasemap = (k: BasemapKind) => { basemapManualRef.current = true; setBasemapState(k); };
   // Default basemap follows UI theme until the user picks one manually:
@@ -443,9 +455,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
       return;
     }
     try {
-      const map = new maplibregl.Map({
-        container: mapContainerRef.current,
-      style: {
+      const rasterStyle: maplibregl.StyleSpecification = {
         version: 8,
         glyphs: "https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",
         sources: {
@@ -480,11 +490,27 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
           { id: "basemap-dark", type: "raster", source: "osm", layout: { visibility: "none" } },
           { id: "basemap-light", type: "raster", source: "light", layout: { visibility: "none" } },
         ],
-      },
-      center: compact ? [40, 29] : [35, 32],
-      zoom: 3,
-    });
+      };
+      rasterStyleRef.current = rasterStyle;
+      styleKindRef.current = ofmFailedRef.current ? "raster" : "ofm";
+      const map = new maplibregl.Map({
+        container: mapContainerRef.current,
+        style: styleKindRef.current === "ofm" ? OFM_DARK_STYLE : rasterStyle,
+        center: compact ? [40, 29] : [35, 32],
+        zoom: 3,
+      });
     map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+    map.on("style.load", () => {
+      styleEpochRef.current += 1;
+      setStyleEpoch(styleEpochRef.current);
+    });
+    map.on("error", (e) => {
+      const msg = ((e as { error?: Error }).error?.message ?? "").toLowerCase();
+      if (styleKindRef.current === "ofm" && !ofmFailedRef.current &&
+          (msg.includes("style") || msg.includes("sprite") || msg.includes("openfreemap"))) {
+        fallbackToRaster(map);
+      }
+    });
     // Click handlers registered ONCE here (not in the source-sync effect):
     // delegated listeners survive layer/source recreation under the same
     // layer ids, and refs keep them reading current data.
@@ -538,11 +564,23 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
   }
 }, []);
 
-  // Basemap layer visibility (satellite | dark | light)
+  // Batch 19: if the OpenFreeMap dark style ever fails to load, drop
+  // permanently to the Esri raster style (dark kind = Esri Dark Gray).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function fallbackToRaster(mapOverride?: any) {
+    const map = mapOverride ?? mapRef.current;
+    if (!map || ofmFailedRef.current || !rasterStyleRef.current) return;
+    ofmFailedRef.current = true;
+    styleKindRef.current = "raster";
+    map.setStyle(rasterStyleRef.current);
+  }
+
+  // Basemap (satellite | dark | light): dark swaps to the OFM vector
+  // style; satellite/light use the raster style with layer visibility.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const apply = () => {
+    const applyRaster = () => {
       const vis = (id: string, v: "visible" | "none") => {
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", v);
       };
@@ -551,9 +589,33 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
       vis("basemap-dark", basemap === "dark" ? "visible" : "none");
       vis("basemap-light", basemap === "light" ? "visible" : "none");
     };
-    if (map.isStyleLoaded()) apply();
-    else map.once("load", apply);
-  }, [basemap]);
+    if (basemap === "dark" && !ofmFailedRef.current) {
+      const justSwitched = styleKindRef.current !== "ofm";
+      if (justSwitched) {
+        styleKindRef.current = "ofm";
+        map.setStyle(OFM_DARK_STYLE);
+      }
+      if (justSwitched || styleEpochRef.current === 0) {
+        // Boot watchdog: style never loads -> Esri fallback (once).
+        const epochAtBoot = styleEpochRef.current;
+        const t = setTimeout(() => {
+          if (styleKindRef.current === "ofm" && styleEpochRef.current === epochAtBoot) {
+            fallbackToRaster(map);
+          }
+        }, 9000);
+        return () => clearTimeout(t);
+      }
+      return;
+    }
+    if (styleKindRef.current !== "raster" && rasterStyleRef.current) {
+      styleKindRef.current = "raster";
+      map.setStyle(rasterStyleRef.current);
+      return; // style.load bumps the epoch; this effect re-runs and applies visibility
+    }
+    if (map.isStyleLoaded()) applyRaster();
+    else map.once("load", applyRaster);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basemap, styleEpoch]);
 
   // Open the anchored popup for ANY selection path (map click, cluster
   // panel, list, ?article= deep link) — not only direct map clicks. Needed
@@ -653,7 +715,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
     if (map.isStyleLoaded()) apply();
     else map.once("load", apply);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [points.map((p) => `${p.kind}:${p.id}`).join(","), view]);
+  }, [points.map((p) => `${p.kind}:${p.id}`).join(","), view, styleEpoch]);
 
   // Sync satellite GeoJSON layer (polygon bounding boxes)
   useEffect(() => {
@@ -739,7 +801,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
     if (map.isStyleLoaded()) apply();
     else map.once("load", apply);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [satQ.data, showSatellites]);
+  }, [satQ.data, showSatellites, styleEpoch]);
 
   const counts = overview.data?.counts;
   const loading = newsQ.isLoading || eventsQ.isLoading || socialQ.isLoading;
@@ -897,7 +959,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
                 <span className="flex items-center gap-0.5">{t("sat_cloudCover")}: <input className="h-6 w-12 rounded-md border border-input bg-background px-1 text-[10px]" type="number" min="0" max="100" step="1" value={satMaxCloudCover ?? ""} onChange={(e) => setSatMaxCloudCover(e.target.value ? Number(e.target.value) : null)} /></span>
               </div>
             )}
-            {!compact && (<p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · © OpenStreetMap contributors · CARTO</p>)}
+            {!compact && (<p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · © OpenStreetMap contributors · OpenFreeMap</p>)}
           </div>
 
           {/* Selected detail floating panel */}
