@@ -53,5 +53,7 @@ def test_dashboard_shows_reason_and_retry():
 def test_yemen_pool_fully_fetched_before_guard():
     dash = _read("src/app/dashboard/page.tsx")
     assert 'country_code: "YE", sort: "date_desc", size: 100' in dash
-    assert 'country_code: "YE", sort: "date_desc", size: 20' in dash
-    assert "items.filter(yemenClean).slice(0, 14)" in dash
+    # Batch 23 supersedes the size-20 hero fetch + inline filter: hero
+    # and rail share fetchYemenClean (merged country+region doors).
+    assert "fetchYemenClean" in dash
+    assert "(await fetchYemenClean()).slice(0, 14)" in dash

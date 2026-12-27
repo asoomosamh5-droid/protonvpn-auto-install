@@ -61,4 +61,4 @@ def test_style_epoch_rebuilds_data_layers():
 def test_yemen_overfetch_then_slice():
     dash = _read("src/app/dashboard/page.tsx")
     assert 'country_code: "YE", sort: "date_desc", size: 100' in dash  # Batch 22: whole YE pool
-    assert "items.filter(yemenClean).slice(0, 14)" in dash
+    assert "(await fetchYemenClean()).slice(0, 14)" in dash  # Batch 23 shared Yemen fetch

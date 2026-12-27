@@ -15,8 +15,16 @@ import { api, type MapPoint } from "@/lib/api";
  * map endpoints as IntelMap, animated great-arc routes between the
  * busiest cities and the Sanaa hub, and city labels.
  *
- * three-globe 2.45 is class-based (`new ThreeGlobe()` is an Object3D),
+ * three-globe 2.42.4 is class-based (`new ThreeGlobe()` is an Object3D),
  * so the renderer/scene/camera/controls are managed here directly.
+ *
+ * Batch 23 root cause (from the user's on-screen diagnostic): Batch
+ * 21/22 called globe.gl-style methods that do not exist in
+ * three-globe 2.42 — `pointLabel`, `arcStrokeWidth`, `labelDotColor`
+ * — hidden by an `any`-typed ref. Every chain below is now the real
+ * 2.42 API (verified against the installed .d.ts), the ref is typed
+ * so a wrong name fails the build, and `setPointOfView(camera)` is
+ * fed every frame as the library documents.
  *
  * Failure contract: ANY WebGL/library/data-boot failure calls
  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
@@ -102,8 +110,7 @@ export function GlobeMap({
   onFallback?: (reason?: string) => void;
 }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const globeRef = useRef<any>(null);
+  const globeRef = useRef<InstanceType<typeof ThreeGlobe> | null>(null);
   const failedRef = useRef(false);
   const fallbackRef = useRef(onFallback);
   fallbackRef.current = onFallback;
@@ -207,9 +214,13 @@ export function GlobeMap({
         }, 4000);
       });
 
+      globe.setPointOfView(camera);
       const tick = () => {
         raf = requestAnimationFrame(tick);
         controls.update();
+        // Documented integration: layers (labels/arcs) need the live
+        // camera POV to stay synchronized with the view.
+        globe.setPointOfView(camera);
         renderer.render(scene, camera);
       };
       tick();
@@ -221,8 +232,7 @@ export function GlobeMap({
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         try {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (globe as any).rendererSize?.(new THREE.Vector2(w, h));
+          globe.rendererSize(new THREE.Vector2(w, h));
         } catch {
           /* internal sizing hint only */
         }
@@ -318,27 +328,28 @@ export function GlobeMap({
     try {
       globe
         .pointsData(pts)
-        .pointLat((d: MapPoint) => d.latitude)
-        .pointLng((d: MapPoint) => d.longitude)
-        .pointColor((d: MapPoint) => pointColor(d))
-        .pointRadius((d: MapPoint) => (d.is_breaking ? 0.55 : 0.38))
+        .pointLat((d) => (d as MapPoint).latitude)
+        .pointLng((d) => (d as MapPoint).longitude)
+        .pointColor((d) => pointColor(d as MapPoint))
+        .pointRadius((d) => ((d as MapPoint).is_breaking ? 0.55 : 0.38))
         .pointAltitude(() => 0.012)
-        .pointLabel((d: MapPoint) =>
-          String(d.title ?? "").replace(/</g, "&lt;").slice(0, 120)
-        )
+        // NOTE: no .pointLabel in three-globe 2.42 (globe.gl only) —
+        // Batch 23 removed it; city labels below carry the names.
         .arcsData(arcs)
-        .arcColor((d: { color: string }) => d.color)
-        .arcStrokeWidth(0.35)
+        .arcColor((d: unknown) => (d as { color: string }).color)
+        .arcStroke(0.35)
         .arcDashLength(0.38)
         .arcDashGap(0.12)
         .arcDashAnimateTime(4200)
         .labelsData(cities.slice(0, 12))
-        .labelLat((d: CityAgg) => d.lat)
-        .labelLng((d: CityAgg) => d.lng)
-        .labelText((d: CityAgg) => d.name)
+        .labelLat((d) => (d as CityAgg).lat)
+        .labelLng((d) => (d as CityAgg).lng)
+        .labelText((d) => (d as CityAgg).name)
         .labelSize(() => 0.85)
         .labelDotRadius(() => 0.28)
-        .labelDotColor(() => "#22d3ee")
+        .labelIncludeDot(true)
+        // NOTE: no .labelDotColor in three-globe 2.42 — the dot takes
+        // the label color (Batch 23).
         .labelColor(() => "rgba(226,246,255,0.92)")
         .labelResolution(2);
     } catch (err) {

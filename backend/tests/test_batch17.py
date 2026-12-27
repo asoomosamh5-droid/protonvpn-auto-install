@@ -39,9 +39,10 @@ def test_fixed_viewport_ops_wall():
 
 def test_yemen_rail_not_emptied_by_region_class():
     dash = _read("src/app/dashboard/page.tsx")
-    assert 'region_class: "yemen"' not in dash  # Batch 16 regression reverted
+    # Batch 23: region door is a UNION source in fetchYemenClean, not a gate.
+    assert 'region_class: "yemen", sort: "date_desc", size: 100' in dash
     assert 'country_code: "YE"' in dash
-    assert dash.count("filter(yemenClean)") == 2  # Batch 18 guard v2
+    assert dash.count("filter(yemenClean)") == 1  # Batch 23: single shared fetchYemenClean filter
     page = _read("src/app/yemen/page.tsx")
     assert "region_class" not in page
 

@@ -69,21 +69,53 @@ const FILTERS: { key: FilterKey; label: DictKey }[] = [
  * region/location country disagreements.
  */
 function yemenClean(a: NewsArticle): boolean {
-  if (a.country && a.country.code?.toUpperCase() !== "YE") return false;
-  const m = (a.geo_matched_country ?? "").trim();
-  if (m.length === 1 || m.length === 2) return false;
-  if (a.region_class && a.region_class !== "yemen") return false;
+  const code = a.country?.code?.toUpperCase();
+  if (a.country && code && code !== "YE") return false;
+  // Batch 23: region_class is derived from the SOURCE country at
+  // ingest, so a Reuters/AP Yemen story carries "international" —
+  // rejecting on it starved the rail. With country=YE assigned by
+  // the gazetteer, country wins; region only gates country-less rows.
+  if (!a.country && a.region_class && a.region_class !== "yemen") return false;
   if (a.location && a.country && a.location.country_id != null && a.location.country_id !== a.country.id) return false;
+  const m = (a.geo_matched_country ?? "").trim();
+  if (m.length === 1 || m.length === 2) {
+    // Bare-code fingerprint of the pre-fix pollution ("YE" inside
+    // "yesterday") — unless a Yemen city location corroborates it.
+    const corroborated =
+      a.location?.country_id != null && a.country != null && a.location.country_id === a.country.id;
+    if (!corroborated) return false;
+  }
   return true;
+}
+
+/** Batch 23: both backend doors to Yemen rows (country + region
+ * class), merged/deduped, guard-filtered once — shared by the hero
+ * strip and the intel rail so they can never disagree/starve
+ * independently. */
+async function fetchYemenClean(): Promise<NewsArticle[]> {
+  const [byCountry, byRegion] = await Promise.allSettled([
+    api.getNews({ country_code: "YE", sort: "date_desc", size: 100 }),
+    api.getNews({ region_class: "yemen", sort: "date_desc", size: 100 }),
+  ]);
+  const merged = new Map<number, NewsArticle>();
+  for (const r of [byCountry, byRegion]) {
+    if (r.status === "fulfilled") {
+      for (const a of r.value.items ?? []) merged.set(a.id, a);
+    }
+  }
+  return [...merged.values()]
+    .filter(yemenClean)
+    .sort((x, y) =>
+      (y.published_at ?? y.fetched_at ?? "").localeCompare(x.published_at ?? x.fetched_at ?? ""),
+    );
 }
 
 async function fetchFilter(f: FilterKey): Promise<NewsArticle[]> {
   switch (f) {
     case "yemen":
-      const items = (await api.getNews({ country_code: "YE", sort: "date_desc", size: 100 })).items ?? [];
-      // Client guard: the Yemen rail must never surface a non-Yemen item,
-      // even when a source was miscategorised at ingest time.
-      return items.filter(yemenClean).slice(0, 14); // Batch 19: over-fetch, guard, slice
+      // Batch 23: shared merged fetch (country + region doors),
+      // guard-filtered, then sliced for the rail.
+      return (await fetchYemenClean()).slice(0, 14);
     case "breaking":
       return (await api.getNews({ is_breaking: true, sort: "date_desc", size: 14 })).items ?? [];
     case "mideast":
@@ -315,11 +347,11 @@ export default function DashboardPage() {
       try {
         const [s, y] = await Promise.all([
           api.getStats(),
-          api.getNews({ country_code: "YE", sort: "date_desc", size: 20 }).catch(() => null),
+          fetchYemenClean().catch(() => [] as NewsArticle[]),
         ]);
         if (!cancelled) {
           setStats(s);
-          setYemenHero((y?.items ?? []).filter(yemenClean));
+          setYemenHero(y.slice(0, 20));
         }
       } catch (e) {
         if (!cancelled) {
@@ -514,7 +546,7 @@ export default function DashboardPage() {
             )}
             {globeFailed && globeError && (
               <div className="absolute bottom-3 start-3 z-30 flex items-center gap-2 border border-red-500/50 bg-black/70 px-2 py-1 font-mono text-[9px] tracking-wider text-red-300 backdrop-blur-md" dir="ltr">
-                <span className="max-w-[420px] truncate">GLOBE OFFLINE: {globeError}</span>
+                <span className="max-w-[min(600px,78vw)] whitespace-normal break-words text-left">GLOBE OFFLINE: {globeError}</span>
                 <button
                   type="button"
                   onClick={() => { setGlobeError(null); setGlobeFailed(false); setGlobeRetry((n) => n + 1); }}

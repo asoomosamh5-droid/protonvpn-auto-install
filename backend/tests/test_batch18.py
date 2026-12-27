@@ -80,7 +80,7 @@ def test_frontend_drops_code_substring_artifacts():
     dash = _read("src/app/dashboard/page.tsx")
     assert "function yemenClean" in dash
     assert "geo_matched_country" in dash
-    assert dash.count("filter(yemenClean)") == 2  # rail + hero bar
+    assert dash.count("filter(yemenClean)") == 1  # Batch 23: rail+hero share fetchYemenClean
     feed = _read("src/components/feed/news-feed.tsx")
     assert "geo_matched_country" in feed  # preset guard v2
 

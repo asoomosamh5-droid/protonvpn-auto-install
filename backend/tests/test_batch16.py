@@ -74,10 +74,12 @@ def test_yemen_rail_purity():
     # Batch 17 supersession: the region_class="yemen" condition emptied the
     # rail against production data (older articles carry NULL region_class).
     # country_code=YE + the client guard below carry purity alone.
-    assert 'region_class: "yemen"' not in dash
+    # Batch 23: region_class returns ONLY as a secondary merged door in
+    # fetchYemenClean (union with the country door, never a sole gate).
+    assert 'region_class: "yemen", sort: "date_desc", size: 100' in dash
     assert 'country_code: "YE"' in dash
     # Client-side guard on both Yemen rails (hero + filter rail)
-    assert dash.count("filter(yemenClean)") == 2  # Batch 18 guard v2 (fingerprint-aware)
+    assert dash.count("filter(yemenClean)") == 1  # Batch 23: single shared fetchYemenClean filter
 
 
 def test_yemen_page_and_feed_guard():
