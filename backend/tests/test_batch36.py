@@ -26,7 +26,8 @@ def _read(rel: str) -> str:
 
 def test_popups_below_hero_strip():
     dash = _read("src/app/dashboard/page.tsx")
-    assert dash.count("xl:top-[188px]") == 5  # every dock popup
+    assert dash.count("xl:top-[206px]") == 5  # every dock popup (Batch 37)
+    assert "xl:top-[188px]" not in dash  # Batch 37: 2px gap was a collision
     assert "xl:top-[68px]" not in dash
     assert "xl:top-[104px]" not in dash
 
@@ -41,5 +42,5 @@ def test_rails_fill_band_and_panels_hug_content():
 
 def test_popups_clear_app_rail():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:right-[96px] xl:top-[188px]" in dash
+    assert "xl:right-[96px] xl:top-[206px]" in dash  # Batch 37
     assert "xl:right-[356px]" not in dash

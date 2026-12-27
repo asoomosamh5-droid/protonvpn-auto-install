@@ -36,7 +36,7 @@ def test_full_bleed_layers():
 
 def test_floating_chrome_over_globe():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:fixed xl:right-[96px] xl:top-[188px] xl:bottom-[64px]" in dash  # Batch 36 popup band
+    assert "xl:fixed xl:right-[96px] xl:top-[206px] xl:bottom-[64px]" in dash  # Batch 37 strip gap
     assert "xl:bottom-3 xl:end-3 xl:start-[64px]" in dash  # Batch 33 bottom edge
     assert "xl:top-[70px]" not in dash  # Batch 33: floating header gone
 

@@ -552,7 +552,7 @@ export default function DashboardPage() {
       {/* OPS WALL GRID: intel rail | BIG tactical map | flash + status */}
       <div className="relative flex min-h-0 flex-col xl:absolute xl:inset-0 xl:block xl:flex-1">
         {/* START rail: on-demand intel feed */}
-        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className={cn("order-2 z-20 mt-3 min-h-0 bg-card/85 backdrop-blur-md xl:mt-0 xl:h-auto xl:w-[320px]", openPanel === "intel" ? "xl:fixed xl:right-[96px] xl:top-[188px] xl:bottom-[64px] xl:z-30 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]" : "xl:hidden")}>
+        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className={cn("order-2 z-20 mt-3 min-h-0 bg-card/85 backdrop-blur-md xl:mt-0 xl:h-auto xl:w-[320px]", openPanel === "intel" ? "xl:fixed xl:right-[96px] xl:top-[206px] xl:bottom-[64px] xl:z-30 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]" : "xl:hidden")}>
           <div className="grid grid-cols-3 gap-px border-b border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
             {FILTERS.map((f) => {
               const active = filter === f.key;
@@ -645,7 +645,7 @@ export default function DashboardPage() {
         </section>
 
         {/* END rail: flash traffic + system status */}
-        <div className={cn("order-3 z-20 mt-3 flex flex-col gap-3 xl:mt-0 xl:w-[300px]", openPanel === "status" ? "xl:fixed xl:left-[60px] xl:top-[188px] xl:bottom-[64px] xl:z-30 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]" : "xl:hidden")}>
+        <div className={cn("order-3 z-20 mt-3 flex flex-col gap-3 xl:mt-0 xl:w-[300px]", openPanel === "status" ? "xl:fixed xl:left-[60px] xl:top-[206px] xl:bottom-[64px] xl:z-30 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]" : "xl:hidden")}>
           <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking" className="min-h-0 flex-1">
             <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1">
               {flashNews.length === 0 ? (
@@ -716,7 +716,7 @@ export default function DashboardPage() {
           href="/live"
           className={cn(
             openPanel === "live"
-              ? "xl:fixed xl:right-[96px] xl:top-[188px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-264px)] xl:w-[440px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+              ? "xl:fixed xl:right-[96px] xl:top-[206px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-282px)] xl:w-[440px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
               : "xl:hidden",
           )}
         >
@@ -797,7 +797,7 @@ export default function DashboardPage() {
           href="/cameras"
           className={cn(
             openPanel === "cams"
-              ? "xl:fixed xl:left-1/2 xl:top-[188px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-264px)] xl:w-[720px] xl:-translate-x-1/2 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+              ? "xl:fixed xl:left-1/2 xl:top-[206px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-282px)] xl:w-[720px] xl:-translate-x-1/2 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
               : "xl:hidden",
           )}
         >
@@ -841,7 +841,7 @@ export default function DashboardPage() {
           href="/system-health"
           className={cn(
             openPanel === "insights"
-              ? "xl:fixed xl:left-[384px] xl:top-[188px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-264px)] xl:w-[390px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+              ? "xl:fixed xl:left-[60px] xl:top-[206px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-282px)] xl:w-[390px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
               : "xl:hidden",
           )}
         >
