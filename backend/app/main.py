@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Set
@@ -31,6 +32,20 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             async with AsyncSessionLocal() as session:
                 await _seed_cameras(session)
                 await session.commit()
+            # Batch 45: one-time ARGUS world-camera import runs in the
+            # background (streams the 229k dataset once, priority
+            # countries only); a no-op once the source has cameras.
+            async def _argus_bg() -> None:
+                try:
+                    from argus_import import import_argus_cameras
+
+                    async with AsyncSessionLocal() as session:
+                        inserted = await import_argus_cameras(session)
+                    logger.info("argus import inserted %s cameras", inserted)
+                except Exception:
+                    logger.warning("argus import failed; continuing", exc_info=True)
+
+            _app.state.argus_import_task = asyncio.create_task(_argus_bg())
     except Exception:
         logger.warning("starter camera seed on boot failed; continuing", exc_info=True)
     scheduler_started = False

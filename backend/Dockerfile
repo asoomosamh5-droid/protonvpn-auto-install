@@ -20,7 +20,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini .
-COPY bootstrap_admin.py backfill_threat.py seed_data.py seed_sources.py ./
+COPY bootstrap_admin.py backfill_threat.py seed_data.py seed_sources.py argus_import.py ./
 
 RUN useradd --create-home --uid 10001 appuser \
     && chown -R appuser:appuser /app
