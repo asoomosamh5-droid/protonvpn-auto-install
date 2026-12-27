@@ -27,7 +27,7 @@ def _read(rel: str) -> str:
 
 def test_sphere_fill_fit():
     g = _read("src/components/feed/globe-map.tsx")
-    assert "const alpha = Math.atan(Math.tan(limiting) * 0.84);" in g
+    assert "const alpha = Math.atan(Math.tan(limiting) * 0.96);" in g  # Batch 28: 96% fill
     assert "return 100 / Math.sin(alpha);" in g
     assert "effectiveR" not in g.split("const fitDistance")[1].split("const fit =")[0]
 
@@ -35,4 +35,4 @@ def test_sphere_fill_fit():
 def test_opening_view_and_rotation():
     g = _read("src/components/feed/globe-map.tsx")
     assert "latLngToVec3(28, 42, 380)" in g
-    assert "controls.autoRotateSpeed = 0.3;" in g
+    assert "controls.autoRotateSpeed = 0.15;" in g  # Batch 28: slower drift

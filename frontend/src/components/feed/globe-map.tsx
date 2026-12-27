@@ -53,6 +53,13 @@ import { api, type MapPoint } from "@/lib/api";
  * reference), slower auto-rotation, opening view centred on the
  * Gulf theatre (lat 28, lng 42).
  *
+ * Batch 28 (user: "map area is very small"): the wide short panel
+ * starves the sphere however it is fitted. Dashboard gives the
+ * map section more height (slimmer hero + bottom strip) and the
+ * sphere now fills 96% of the canvas height (halo clipped at the
+ * panel edges, reference-style presence). Rotation slowed to
+ * 0.15 so the home theatre remains in frame.
+ *
  * Failure contract: ANY WebGL/library/data-boot failure calls
  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
  * The globe is a progressive enhancement, never a single point of
@@ -253,7 +260,7 @@ export function GlobeMap({
       controls.maxDistance = 600;
       controls.rotateSpeed = 0.55;
       controls.autoRotate = true;
-      controls.autoRotateSpeed = 0.3;
+      controls.autoRotateSpeed = 0.15;
       let userInteracted = false;
       controls.addEventListener("start", () => {
         userInteracted = true;
@@ -282,13 +289,13 @@ export function GlobeMap({
       // globe with its halo, never clipped by the panel edges.
       // (Batch 26: no fittedOnce latch — see fit() below.)
       const fitDistance = (aspect: number) => {
-        // Batch 27: SPHERE diameter fills 84% of the limiting
+        // Batch 28: SPHERE diameter fills 96% of the limiting
         // dimension (projected fractions, not angular): the halo
         // then grazes top/bottom edges exactly like the reference.
         const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
         const halfH = Math.atan(Math.tan(halfV) * aspect);
         const limiting = Math.min(halfV, halfH);
-        const alpha = Math.atan(Math.tan(limiting) * 0.84);
+        const alpha = Math.atan(Math.tan(limiting) * 0.96);
         return 100 / Math.sin(alpha);
       };
       const fit = () => {

@@ -96,4 +96,4 @@ def test_full_bleed_wall_and_slimmer_strip():
     dash = _read("src/app/dashboard/page.tsx")
     assert 'className="flex w-full flex-col gap-3 p-2.5' in dash
     assert "max-w-[1700px]" not in dash
-    assert 'h-[112px]' in dash  # Batch 24: globe needs the height
+    assert 'h-[96px]' in dash  # Batch 28: map area priority

@@ -480,7 +480,7 @@ export default function DashboardPage() {
   return (
     <div className="flex w-full flex-col gap-3 p-2.5 lg:p-3 xl:h-[calc(100dvh-124px)] xl:min-h-[620px]">
       {/* THEATER 01 — Yemen strip (slim, reference proportions) */}
-      <section className="hero-yemen surface-card relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-5">
+      <section className="hero-yemen surface-card relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 sm:px-5">
         <span className="flex items-center gap-2">
           <MapPin className="h-4 w-4 shrink-0 text-amber-400" />
           <span className="text-xl font-black tracking-tight text-amber-300">{t("nav_yemen")}</span>
@@ -662,7 +662,7 @@ export default function DashboardPage() {
       </div>
 
       {/* BOTTOM MOSAIC — LIVE NEWS | LIVE WEBCAMS | AI INSIGHTS (reference row) */}
-      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[232px]">
+      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[192px]">
         <HudPanel title={t("nav_live_tv")} kicker="LIVE NEWS" icon={Tv} href="/live">
           <div className="flex min-h-0 flex-1 flex-col p-3 pt-2">
             <div className="scrollbar-hide flex shrink-0 gap-1 overflow-x-auto pb-2" role="tablist" aria-label={t("nav_live_tv")}>
@@ -684,7 +684,7 @@ export default function DashboardPage() {
                 </button>
               ))}
             </div>
-            <div className="scanlines relative h-[112px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
+            <div className="scanlines relative h-[96px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
               {liveStarted ? (
                 <iframe
                   key={liveCh.channelId}

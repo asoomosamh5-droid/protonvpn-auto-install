@@ -49,5 +49,6 @@ def test_visible_points_labels_graticules():
 
 def test_globe_panel_gains_height():
     dash = _read("src/app/dashboard/page.tsx")
-    assert "xl:h-[232px]" in dash
-    assert "h-[112px]" in dash
+    # Batch 28 supersedes: bottom strip 232->192, live pane 112->96.
+    assert "xl:h-[192px]" in dash
+    assert "h-[96px]" in dash
