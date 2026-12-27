@@ -59,7 +59,7 @@ def test_breaking_ticker_prefers_stored_arabic_title():
 
 def test_live_tv_page_and_nav():
     comp = _read("src/components/feed/live-tv.tsx")
-    assert "youtube-nocookie.com/embed/live_stream?channel_id=" in comp
+    assert "www.youtube.com/embed/live_stream?channel_id=" in comp  # Batch 39
     ids = set(re.findall(r"UC[A-Za-z0-9_-]{22}", comp))
     assert len(ids) >= 5
     page = _read("src/app/live/page.tsx")

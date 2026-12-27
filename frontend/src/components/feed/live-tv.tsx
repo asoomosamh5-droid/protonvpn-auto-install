@@ -69,7 +69,7 @@ export function LiveTv() {
             {started.has(ch.channelId) ? (
               <iframe
                 className="aspect-video w-full border-0 bg-black"
-                src={`https://www.youtube-nocookie.com/embed/live_stream?channel_id=${ch.channelId}&autoplay=0`}
+                src={`https://www.youtube.com/embed/live_stream?channel_id=${ch.channelId}&autoplay=0`}
                 title={ch.name}
                 loading="lazy"
                 allow="accelerometer; autoplay; encrypted-media; picture-in-picture; web-share"
@@ -100,7 +100,7 @@ export function LiveTv() {
                 href={`https://www.youtube.com/channel/${ch.channelId}/live`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-bold text-primary transition-colors hover:underline"
+                className="inline-flex items-center gap-1.5 border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary transition-colors hover:bg-primary/25"
               >
                 {t("live_openOnYouTube")}
                 <ExternalLink className="h-3.5 w-3.5" />

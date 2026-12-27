@@ -29,9 +29,9 @@ def _read(rel: str) -> str:
 def test_all_dock_windows_open_beside_dock_except_cams():
     dash = _read("src/app/dashboard/page.tsx")
     # intel, status, live, insights: four windows share the dock column
-    assert dash.count("xl:fixed xl:left-[60px] xl:top-[206px]") == 4
+    assert dash.count("xl:fixed xl:left-[60px] xl:top-[206px]") == 5  # Batch 39: cams joins too
     assert "xl:right-[96px]" not in dash  # far-right column retired
-    assert "xl:left-1/2 xl:top-[206px]" in dash  # cams stays centered
+    assert "xl:-translate-x-1/2" not in dash  # Batch 39: cams no longer centered
 
 
 def test_band_unchanged_below_strip_above_timeline():

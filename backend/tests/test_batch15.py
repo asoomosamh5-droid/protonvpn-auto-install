@@ -45,10 +45,10 @@ def test_ops_wall_layout_and_panels():
 def test_live_switcher_and_real_cameras():
     dash = _read("src/app/dashboard/page.tsx")
     assert "liveIdx" in dash
-    assert "youtube-nocookie.com/embed/live_stream" in dash
+    assert "www.youtube.com/embed/live_stream" in dash  # Batch 39 canonical host
     assert "getCameras({ enabled_only: true })" in dash
     assert "source_url" in dash
-    assert "camTick" in dash  # cache-busted live snapshots
+    assert "camTick" not in dash  # Batch 39: busting throttled to black
 
 
 def test_batch15_i18n_keys_bilingual():

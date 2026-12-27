@@ -36,6 +36,6 @@ def test_dock_state_and_buttons():
 def test_panels_float_when_open_hidden_when_closed():
     dash = _read("src/app/dashboard/page.tsx")
     assert 'xl:fixed xl:left-[60px] xl:top-[206px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-282px)] xl:w-[440px]' in dash  # Batch 38 beside dock  # Batch 36
-    assert 'xl:fixed xl:left-1/2 xl:top-[206px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-282px)] xl:w-[720px]' in dash  # Batch 36
+    assert 'xl:fixed xl:left-[60px] xl:top-[206px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-282px)] xl:w-[720px]' in dash  # Batch 39 dock column  # Batch 36
     assert 'xl:fixed xl:left-[60px] xl:top-[206px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-282px)] xl:w-[390px]' in dash  # Batch 37 left column
     assert dash.count(": \"xl:hidden\"") == 5  # Batch 32: trio + both rails

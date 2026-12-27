@@ -367,7 +367,6 @@ export default function DashboardPage() {
   const [flashNews, setFlashNews] = useState<NewsArticle[]>([]);
   const [cameras, setCameras] = useState<CameraItem[]>([]);
   const [camLoading, setCamLoading] = useState(true);
-  const [camTick, setCamTick] = useState(() => Date.now());
   const [liveIdx, setLiveIdx] = useState(0);
   const [globeFailed, setGlobeFailed] = useState(false);
   const [globeError, setGlobeError] = useState<string | null>(null);
@@ -447,16 +446,17 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, []);
 
-  // Surveillance snapshots (HK TD refreshes every ~2 min; bust the
-  // cache each minute so the mosaic visibly stays live).
+  // Surveillance snapshots (HK TD refreshes every ~2 min server-side.
+  // Batch 39: no ?v= cache-busting — unique URLs per minute got the
+  // origin to throttle the popup mosaic to black (the /cameras page
+  // with raw URLs kept working).
   useEffect(() => {
     let cancelled = false;
     api.getCameras({ enabled_only: true })
       .then((r) => { if (!cancelled) setCameras((r.items ?? []).slice(0, 6)); })
       .catch(() => { /* panel shows empty state */ })
       .finally(() => { if (!cancelled) setCamLoading(false); });
-    const id = window.setInterval(() => setCamTick(Date.now()), 60000);
-    return () => { cancelled = true; window.clearInterval(id); };
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -476,7 +476,6 @@ export default function DashboardPage() {
   const heroTop = yemenHero[0];
   const liveCh = LIVE_CHANNELS[liveIdx] ?? LIVE_CHANNELS[0];
   const countryMax = Math.max(1, ...stats.by_country.slice(0, 5).map((c) => c.count));
-  const bust = (u: string) => u + (u.includes("?") ? "&" : "?") + "v=" + camTick;
 
 
   return (
@@ -744,7 +743,7 @@ export default function DashboardPage() {
               {liveStarted ? (
                 <iframe
                   key={liveCh.channelId}
-                  src={`https://www.youtube-nocookie.com/embed/live_stream?channel_id=${liveCh.channelId}&autoplay=0`}
+                  src={`https://www.youtube.com/embed/live_stream?channel_id=${liveCh.channelId}&autoplay=0`}
                   title={liveCh.name}
                   loading="lazy"
                   allow="autoplay; encrypted-media; picture-in-picture"
@@ -797,7 +796,7 @@ export default function DashboardPage() {
           href="/cameras"
           className={cn(
             openPanel === "cams"
-              ? "xl:fixed xl:left-1/2 xl:top-[206px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-282px)] xl:w-[720px] xl:-translate-x-1/2 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+              ? "xl:fixed xl:left-[60px] xl:top-[206px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-282px)] xl:w-[720px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
               : "xl:hidden",
           )}
         >
@@ -815,10 +814,11 @@ export default function DashboardPage() {
                 <Link key={c.id} href="/cameras" className="group relative block min-h-[104px] bg-black" title={c.location_name || c.name}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={bust(c.source_url || "")}
+                    src={c.source_url || ""}
                     alt={c.name}
                     loading="lazy"
                     referrerPolicy="no-referrer"
+                    onError={(e) => { e.currentTarget.style.display = "none"; }}
                     className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
                   />
                   <span className="absolute start-1.5 top-1.5 inline-flex items-center gap-1 bg-black/70 px-1 py-px font-mono text-[7px] font-bold tracking-[0.18em] text-red-300" dir="ltr">
