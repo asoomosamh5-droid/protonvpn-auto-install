@@ -1,4 +1,4 @@
-"""OSIRIS-style globe layer proxies (Batches 51/53).
+"""OSIRIS-style globe layer proxies (Batches 51/53/54).
 
 Flights (adsb.lol), submarine cables (TeleGeography public API)
 and weather (Open-Meteo) all lack CORS for browser-direct reads,
@@ -10,6 +10,8 @@ our own authenticated endpoints:
   (data credit: TeleGeography Submarine Cable Map, CC BY-SA 4.0)
 - GET /geo/weather  — temperature, rain and wind for priority cities
 - GET /geo/ports    — Natural Earth world ports (maritime layer)
+- GET /geo/wind      — wind flow segments on a 10-degree grid
+- GET /geo/aqi       — US AQI for priority cities
 
 Pure parsers (parse_flights/parse_cables/parse_weather) are
 unit-testable without network; responses cache in-memory.
@@ -18,6 +20,7 @@ unit-testable without network; responses cache in-memory.
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 
 import httpx
@@ -44,6 +47,15 @@ FLIGHT_REGIONS = (
     (19.0, -99.0, 250),
 )
 FLIGHTS_CAP = 700
+# Military heuristics (Batch 54): dbFlags bit0 when adsb.lol sets it,
+# the US military ICAO24 block (AE****), or known military type codes.
+MIL_TYPES = {
+    "F16", "F15", "F18", "F35", "F22", "A10", "B52", "B1", "E2", "E3", "E8", "EA18G", "KC10", "KC135", "KC46", "C5", "C17",
+    "C130", "P8", "RQ4", "MQ9", "U2", "AH64", "CH47", "UH60", "V22", "A400M", "C295",
+}
+WIND_LATS = tuple(range(-50, 66, 10))
+WIND_LONS = tuple(range(-180, 180, 10))
+WIND_MIN_KMH = 8.0
 
 CABLES_URL = "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json"
 CABLE_PATH_CAP = 1600
@@ -114,9 +126,17 @@ def parse_flights(payloads: list[dict]) -> list[dict]:
                 continue
             alt_raw = ac.get("alt_baro")
             alt = float(alt_raw) if isinstance(alt_raw, (int, float)) else 0.0
+            flags = ac.get("dbFlags")
+            atype = str(ac.get("t") or "").strip().upper()
+            mil = (
+                (isinstance(flags, int) and bool(flags & 1))
+                or hex_id.lower().startswith("ae")  # US military ICAO24 block
+                or atype in MIL_TYPES
+            )
             out.append({
                 "lat": lat, "lon": lon, "alt": alt,
                 "flight": str(ac.get("flight") or "").strip(),
+                "mil": mil, "atype": atype,
             })
     if len(out) > FLIGHTS_CAP:
         step = len(out) / FLIGHTS_CAP
@@ -212,6 +232,67 @@ def parse_ports(data: dict) -> list[dict]:
     return [r[1] for r in rows[:PORTS_CAP]]
 
 
+def _dest(lat: float, lon: float, bearing_deg: float, dist_deg: float):
+    """Spherical destination point (degrees in/out)."""
+    d = math.radians(dist_deg)
+    p1 = math.radians(lat)
+    th = math.radians(bearing_deg)
+    p2 = math.asin(math.sin(p1) * math.cos(d)
+                   + math.cos(p1) * math.sin(d) * math.cos(th))
+    l2 = math.radians(lon) + math.atan2(
+        math.sin(th) * math.sin(d) * math.cos(p1),
+        math.cos(d) - math.sin(p1) * math.sin(p2))
+    lon2 = (math.degrees(l2) + 540) % 360 - 180
+    return math.degrees(p2), lon2
+
+
+def parse_wind(data, lats=WIND_LATS, lons=WIND_LONS) -> list[dict]:
+    """Open-Meteo wind grid -> flow segments along wind direction.
+
+    Accepts one chunk per latitude (endpoint shape) or a flat
+    lat-major list. Calm cells (< WIND_MIN_KMH) are skipped.
+    """
+    if data and isinstance(data[0], list):
+        chunks = list(data)
+    else:
+        rows = data if isinstance(data, list) else [data]
+        chunks = [rows[i:i + len(lons)]
+                  for i in range(0, len(rows), len(lons))]
+    out: list[dict] = []
+    for li, lat in enumerate(lats):
+        chunk = chunks[li] if li < len(chunks) else []
+        for lon, row in zip(lons, chunk):
+            current = (row or {}).get("current") or {}
+            spd = _num(current.get("wind_speed_10m"))
+            if spd < WIND_MIN_KMH:
+                continue
+            dist = 3.0 + min(spd, 80.0) / 80.0 * 3.0
+            lat2, lon2 = _dest(float(lat), float(lon),
+                                _num(current.get("wind_direction_10m")), dist)
+            out.append({"coords": [[float(lat), float(lon)], [lat2, lon2]],
+                        "spd": spd, "kind": "wind"})
+    return out
+
+
+def parse_aqi(data, cities=WEATHER_CITIES) -> list[dict]:
+    """Open-Meteo air-quality response -> aligned city AQI values."""
+    rows = data if isinstance(data, list) else [data]
+    out: list[dict] = []
+    for i, city in enumerate(cities):
+        if i >= len(rows):
+            break
+        current = (rows[i] or {}).get("current") or {}
+        aqi = current.get("us_aqi")
+        if not isinstance(aqi, (int, float)):
+            continue
+        name, lat, lon = city
+        out.append({
+            "name": name, "lat": lat, "lon": lon, "aqi": float(aqi),
+            "pm25": _num(current.get("pm2_5")),
+        })
+    return out
+
+
 async def _get_json(url: str):
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(30.0, connect=10.0),
@@ -281,6 +362,48 @@ async def ports(user: User = Depends(get_current_user)):
     except Exception:
         raise HTTPException(502, "port data unavailable")
     return _store("ports", parse_ports(data))
+
+
+@router.get("/wind")
+async def wind(user: User = Depends(get_current_user)):
+    cached = _cached("wind", 1800)
+    if cached is not None:
+        return cached
+    lons = ",".join(str(v) for v in WIND_LONS)
+    urls = [
+        "https://api.open-meteo.com/v1/forecast"
+        # Open-Meteo pairs coordinates: latitude repeats per longitude.
+        f"?latitude={','.join([str(lat)] * len(WIND_LONS))}&longitude={lons}&timezone=GMT"
+        "&current=wind_speed_10m,wind_direction_10m"
+        for lat in WIND_LATS
+    ]
+    results = await asyncio.gather(
+        *(_get_json(u) for u in urls), return_exceptions=True)
+    chunks = [r if isinstance(r, list)
+              else ([r] if isinstance(r, dict) and "error" not in r else [])
+              for r in results]
+    if not any(chunks):
+        raise HTTPException(502, "wind data unavailable")
+    return _store("wind", parse_wind(chunks))
+
+
+@router.get("/aqi")
+async def aqi(user: User = Depends(get_current_user)):
+    cached = _cached("aqi", 900)
+    if cached is not None:
+        return cached
+    lats = ",".join(str(c[1]) for c in WEATHER_CITIES)
+    lons = ",".join(str(c[2]) for c in WEATHER_CITIES)
+    url = (
+        "https://air-quality-api.open-meteo.com/v1/air-quality"
+        f"?latitude={lats}&longitude={lons}&timezone=GMT"
+        "&current=pm2_5,pm10,us_aqi"
+    )
+    try:
+        data = await _get_json(url)
+    except Exception:
+        raise HTTPException(502, "air quality data unavailable")
+    return _store("aqi", parse_aqi(data))
 
 
 def parse_ticker(usgs: dict, prices: dict) -> dict:

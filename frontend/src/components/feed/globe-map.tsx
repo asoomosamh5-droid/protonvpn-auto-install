@@ -98,13 +98,17 @@ const THREAT_COLORS: Record<string, string> = {
 function pointColor(p: MapPoint): string {
   const t = String((p as { threat_level?: string }).threat_level ?? "").toUpperCase();
   if (THREAT_COLORS[t]) return THREAT_COLORS[t];
-  if (p.kind === "flight") return "#fde68a";
+  if (p.kind === "flight") return (p as { _mil?: unknown })._mil ? "#e879f9" : "#fde68a"; // Batch 54 military tint
   if (p.kind === "weather") {
     // Batch 53 (rain): wet cities turn blue, intensity by mm.
     const rain = Number((p as { _precip?: unknown })._precip ?? 0);
     if (rain > 0) return rain >= 10 ? "#2563eb" : rain >= 2 ? "#3b82f6" : "#60a5fa";
     const t = Number((p as { _temp?: unknown })._temp ?? 20);
     return t >= 30 ? "#ef4444" : t >= 20 ? "#f97316" : t >= 10 ? "#eab308" : t >= 0 ? "#22d3ee" : "#7dd3fc";
+  }
+  if (p.kind === "aqi") {
+    const a = Number((p as { _aqi?: unknown })._aqi ?? 50);
+    return a <= 50 ? "#4ade80" : a <= 100 ? "#facc15" : a <= 150 ? "#fb923c" : a <= 200 ? "#f87171" : "#c084fc";
   }
   if (p.kind === "port") return "#67e8f9";
   if (p.kind === "terminator") return "#94a3b8";
@@ -372,6 +376,18 @@ export function GlobeMap({
     retry: false,
     staleTime: 86400000,
   });
+  const windQ = useQuery({
+    queryKey: ["globe-wind"],
+    queryFn: () => api.getWind(),
+    retry: false,
+    staleTime: 1800000,
+  });
+  const aqiQ = useQuery({
+    queryKey: ["globe-aqi"],
+    queryFn: () => api.getAqi(),
+    retry: false,
+    staleTime: 900000,
+  });
 
   const fail = (reason?: string) => {
     if (failedRef.current) return;
@@ -564,7 +580,7 @@ export function GlobeMap({
   }, []);
 
   // Live data -> points, hub arcs, city labels.
-  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}`;
+  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}:${windQ.dataUpdatedAt}:${aqiQ.dataUpdatedAt}`;
   useEffect(() => {
     const globe = globeRef.current;
     if (!globe) return;
@@ -596,10 +612,11 @@ export function GlobeMap({
 
     const terminatorPts = sunTerminatorPoints(new Date());
     const flightPts = (flightsQ.data ?? []).map((f, i) => baseGlobePoint({
-      id: -3000000 - i, kind: "flight", title: f.flight || "Aircraft",
+      id: -3000000 - i, kind: "flight",
+      title: `${f.flight || "Aircraft"}${f.atype ? " (" + f.atype + ")" : ""}`,
       place_name: f.flight || "", time: new Date().toISOString(),
       latitude: f.lat, longitude: f.lon,
-      coordinate_source: "ADS-B (adsb.lol)", _alt: f.alt,
+      coordinate_source: "ADS-B (adsb.lol)", _alt: f.alt, _mil: f.mil ?? false,
     }));
     const weatherPts = (weatherQ.data ?? []).map((w, i) => baseGlobePoint({
       id: -4000000 - i, kind: "weather", title: w.name, place_name: w.name,
@@ -612,18 +629,25 @@ export function GlobeMap({
       latitude: p.lat, longitude: p.lon,
       coordinate_source: "Natural Earth ports",
     }));
+    const aqiPts = (aqiQ.data ?? []).map((w, i) => baseGlobePoint({
+      id: -7000000 - i, kind: "aqi", title: w.name, place_name: w.name,
+      // Offset NE of the weather dot so both stay visible (Batch 54).
+      latitude: w.lat + 1.5, longitude: w.lon + 1.5,
+      coordinate_source: "Open-Meteo air quality", _aqi: w.aqi,
+    }));
 
     try {
       globe
-        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...terminatorPts])
+        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...aqiPts, ...terminatorPts])
         .pointLat((d) => (d as MapPoint).latitude)
         .pointLng((d) => (d as MapPoint).longitude)
         .pointColor((d) => pointColor(d as MapPoint))
         .pointRadius((d) => {
           const gp = d as MapPoint;
           if (gp.kind === "terminator") return 0.3;
-          if (gp.kind === "flight") return 0.3;
+          if (gp.kind === "flight") return (gp as { _mil?: unknown })._mil ? 0.45 : 0.3; // Batch 54
           if (gp.kind === "weather") return 0.55 + Math.min(0.4, Number((gp as { _wind?: unknown })._wind ?? 0) / 150); // Batch 53 wind swell
+          if (gp.kind === "aqi") return 0.5;
           if (gp.kind === "satellite") return 0.32;
           if (gp.kind === "earthquake") return Math.min(1.15, 0.45 + Number((gp as { _mag?: unknown })._mag ?? 4.5) * 0.09);
           return gp.is_breaking ? 0.95 : 0.65;
@@ -661,13 +685,13 @@ export function GlobeMap({
         // the label color (Batch 23).
         .labelColor(() => "rgba(226,246,255,0.92)")
         .labelResolution(2)
-        .pathsData(cablesQ.data ?? [])
+        .pathsData([...(cablesQ.data ?? []).map((c) => ({ ...c, kind: "cable" })), ...(windQ.data ?? [])])
         .pathPoints((d) => (d as { coords: [number, number][] }).coords)
         .pathPointLat((pt) => (pt as [number, number])[0])
         .pathPointLng((pt) => (pt as [number, number])[1])
         .pathPointAlt(() => 0.008)
-        .pathColor(() => "rgba(56,189,248,0.4)")
-        .pathStroke(() => 0.55)
+        .pathColor((d: unknown) => ((d as { kind?: string }).kind === "wind" ? "rgba(147,197,253,0.35)" : "rgba(56,189,248,0.4)"))
+        .pathStroke((d: unknown) => ((d as { kind?: string }).kind === "wind" ? 0.3 : 0.55))
         .pathTransitionDuration(0);
     } catch (err) {
       fail("DATA: " + (err instanceof Error ? err.message : String(err)));

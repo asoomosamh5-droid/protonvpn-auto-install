@@ -997,10 +997,12 @@ export const api = {
   resolveLiveStream: (channelId: string) =>
     request<{ channel_id: string; video_id: string | null; live: boolean }>(`/live/resolve/${channelId}`),
   // Batch 51: OSIRIS-style globe layers proxied by /geo.
-  getFlights: () => request<{ lat: number; lon: number; alt: number; flight: string }[]>("/geo/flights", {}, true),
+  getFlights: () => request<{ lat: number; lon: number; alt: number; flight: string; mil?: boolean; atype?: string }[]>("/geo/flights", {}, true),
   getCables: () => request<{ name: string; coords: [number, number][] }[]>("/geo/cables", {}, true),
   getWeather: () => request<{ name: string; lat: number; lon: number; temp: number; precip_mm?: number; wind_kmh?: number; wind_dir?: number; code?: number }[]>("/geo/weather", {}, true),
   getPorts: () => request<{ name: string; lat: number; lon: number }[]>("/geo/ports", {}, true),  // Batch 53
+  getWind: () => request<{ coords: [number, number][]; spd: number; kind?: string }[]>("/geo/wind", {}, true),  // Batch 54
+  getAqi: () => request<{ name: string; lat: number; lon: number; aqi: number; pm25: number }[]>("/geo/aqi", {}, true),  // Batch 54
   getTicker: () => request<{ quakes: { mag: number; place: string; time: number | null }[]; prices: { symbol: string; price: number; change_24h: number }[] }>("/geo/ticker", {}, true),  // Batch 52
   createCameraSource: (payload: {
     name: string; provider: string; base_url?: string | null;
