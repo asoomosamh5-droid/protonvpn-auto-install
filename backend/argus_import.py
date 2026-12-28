@@ -29,7 +29,12 @@ from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
-logger = logging.getLogger("argus_import")
+try:
+    from app.core.logging import get_logger
+
+    logger = get_logger("newsintel.argus")  # Batch 48: visible in service logs
+except Exception:  # pragma: no cover - logger must never break import
+    logger = logging.getLogger("newsintel.argus")
 
 import httpx
 from sqlalchemy import func, select
@@ -214,6 +219,7 @@ async def import_argus_cameras(session) -> int:
         )).all()
         have = len(existing)
         if have >= TOTAL_CAP:
+            logger.info("argus import already at cap (%s); skipping", have)
             return 0
         have_pids = {r[0] for r in existing}
         per_country: Counter = Counter(r[1] for r in existing if r[1])
@@ -226,10 +232,16 @@ async def import_argus_cameras(session) -> int:
         tmp_path = tmp.name
         tmp.close()
         inserted = 0
+        scanned = 0
+        first_keys: list = []
         try:
-            await _download(tmp_path)
+            downloaded = await _download(tmp_path)
+            logger.info("argus download complete: %s bytes", downloaded)
             batch: list[Camera] = []
             for feature in _iter_features(tmp_path):
+                scanned += 1
+                if not first_keys:
+                    first_keys = sorted((feature.get("properties") or {}).keys())
                 if have + inserted >= TOTAL_CAP:
                     break
                 row = map_feature(feature)
@@ -259,8 +271,12 @@ async def import_argus_cameras(session) -> int:
             source.sync_status = "ready"
             source.last_success_at = datetime.now(timezone.utc)
             await session.commit()
-            logger.info("argus import done: inserted %s (total %s)",
-                        inserted, have + inserted)
+            logger.info("argus import done: inserted %s (total %s, scanned %s)",
+                        inserted, have + inserted, scanned)
+            if inserted == 0 and have == 0:
+                logger.warning(
+                    "argus import accepted 0 of %s scanned features; "
+                    "first feature property keys=%s", scanned, first_keys)
             return inserted
         finally:
             try:
