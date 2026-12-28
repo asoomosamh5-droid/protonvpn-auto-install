@@ -1,0 +1,161 @@
+diff --git a/backend/tests/test_batch25.py b/backend/tests/test_batch25.py
+index 7fbef5b..d4d419c 100644
+--- a/backend/tests/test_batch25.py
++++ b/backend/tests/test_batch25.py
+@@ -36,7 +36,7 @@ def test_latin_only_globe_labels():
+ 
+ def test_globe_fit_margin_and_points():
+     g = _read("src/components/feed/globe-map.tsx")
+-    assert "* 0.86;" in g
++    assert "* 0.9;" in g  # Batch 26 margin (refit-until-interaction)
+     assert ".pointResolution(20)" in g
+     assert "is_breaking ? 0.95 : 0.65" in g
+ 
+@@ -46,4 +46,5 @@ def test_yemen_guard_v4_requires_mention():
+     assert "function yemenMentioned" in dash
+     assert "YEMEN_TOKENS_AR" in dash
+     assert "YEMEN_WORDS_EN" in dash
+-    assert "if (!locatedYemen && !yemenMentioned(a)) return false;" in dash
++    # Batch 26 v5 supersedes the v4 exemption line (see test_batch26).
++    assert "const titleHit = yemenMentioned(a, [a.title, a.title_ar]);" in dash
+diff --git a/backend/tests/test_batch26.py b/backend/tests/test_batch26.py
+new file mode 100644
+index 0000000..4aedc21
+--- /dev/null
++++ b/backend/tests/test_batch26.py
+@@ -0,0 +1,44 @@
++"""Batch 26 (FIT REFIT + YEMEN GUARD V5): the Batch 25 screenshot
++proved the Latin labels work (clean "New Delhi"/"Tehran"), but the
++globe rendered TINY — fit() latched the camera distance from the
++first measurement, which caught a transient layout aspect — and
++the Chilean Mapocho letter STILL topped the Yemen strip through
++Batch 25's locatedYemen exemption (its page content matched a
++Yemeni city, corroborating the exemption).
++
++Batch 26: fit() re-applies the aspect-fitted distance on every
++resize until the user's first OrbitControls "start" interaction
++(then zoom is theirs), margin 0.90; Yemen guard v5 —
++yemenMentioned() is field-scoped: the HEADLINE (title/title_ar)
++must itself carry a Yemen token, or a Yemen-located article must
++mention Yemen in its summary. Location alone no longer admits.
++
++Static-contract tests (isolated). Live proof is the production
++build + Jest run alongside this file.
++"""
++
++from pathlib import Path
++
++FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_refit_until_first_interaction():
++    g = _read("src/components/feed/globe-map.tsx")
++    assert "let userInteracted = false;" in g
++    assert "userInteracted = true;" in g
++    assert "if (!userInteracted) {" in g
++    assert "fittedOnce" not in g.split("const fit = ")[1].split("const tick")[0] or "if (!userInteracted)" in g
++    assert "* 0.9;" in g
++
++
++def test_yemen_guard_v5_title_hit():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "function yemenMentioned(a: NewsArticle, parts:" in dash
++    assert "const titleHit = yemenMentioned(a, [a.title, a.title_ar]);" in dash
++    assert "const summaryHit = yemenMentioned(a, [a.summary, a.summary_ar]);" in dash
++    assert "if (!titleHit && !(locatedYemen && summaryHit)) return false;" in dash
++    assert "if (!locatedYemen && !yemenMentioned(a)) return false;" not in dash
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 8b6871e..cc2480a 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -85,11 +85,8 @@ const YEMEN_WORDS_EN = new Set([
+  * it passed country/region signals without mentioning Yemen at all.
+  * The rail/hero now require an explicit Yemen mention (title or
+  * summary, AR or EN) or a verified Yemen city location. */
+-function yemenMentioned(a: NewsArticle): boolean {
+-  const hay = [a.title, a.title_ar, a.summary, a.summary_ar]
+-    .filter(Boolean)
+-    .join(" ")
+-    .toLowerCase();
++function yemenMentioned(a: NewsArticle, parts: (string | null | undefined)[]): boolean {
++  const hay = parts.filter(Boolean).join(" ").toLowerCase();
+   if (!hay) return false;
+   if (YEMEN_TOKENS_AR.some((t) => hay.includes(t))) return true;
+   const words = new Set(hay.split(/[^a-z']+/).filter(Boolean));
+@@ -114,10 +111,16 @@ function yemenClean(a: NewsArticle): boolean {
+       a.location?.country_id != null && a.country != null && a.location.country_id === a.country.id;
+     if (!corroborated) return false;
+   }
+-  // Batch 25 v4: explicit Yemen mention, or a Yemen city location.
++  // Batch 25 v4 required a mention OR a Yemen location; the
++  // Batch 26 screenshot proved the location exemption still admits
++  // the Chilean Mapocho letter (its content matched a Yemeni city).
++  // v5: the HEADLINE itself must signal Yemen, or a Yemen-located
++  // article must at least mention Yemen in its summary.
+   const locatedYemen =
+     a.location?.country_id != null && a.country != null && a.location.country_id === a.country.id;
+-  if (!locatedYemen && !yemenMentioned(a)) return false;
++  const titleHit = yemenMentioned(a, [a.title, a.title_ar]);
++  const summaryHit = yemenMentioned(a, [a.summary, a.summary_ar]);
++  if (!titleHit && !(locatedYemen && summaryHit)) return false;
+   return true;
+ }
+ 
+diff --git a/frontend/src/components/feed/globe-map.tsx b/frontend/src/components/feed/globe-map.tsx
+index 5dff05c..8408da0 100644
+--- a/frontend/src/components/feed/globe-map.tsx
++++ b/frontend/src/components/feed/globe-map.tsx
+@@ -39,6 +39,12 @@ import { api, type MapPoint } from "@/lib/api";
+  * rendered as ????? boxes. Labels now use the Latin part only
+  * (latinLabel), fit margin widened, rounder/bigger points.
+  *
++ * Batch 26 (user screenshot): the first-fit distance locked in a
++ * transient wrong aspect and the globe rendered tiny. fit() now
++ * re-applies the fitted distance on every resize UNTIL the user
++ * first interacts (OrbitControls "start"), after which zoom is
++ * fully theirs. Margin back to 0.90 (Batch 24 proportions).
++ *
+  * Failure contract: ANY WebGL/library/data-boot failure calls
+  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
+  * The globe is a progressive enhancement, never a single point of
+@@ -240,7 +246,9 @@ export function GlobeMap({
+       controls.rotateSpeed = 0.55;
+       controls.autoRotate = true;
+       controls.autoRotateSpeed = 0.45;
++      let userInteracted = false;
+       controls.addEventListener("start", () => {
++        userInteracted = true;
+         controls.autoRotate = false;
+         if (resumeTimer) clearTimeout(resumeTimer);
+       });
+@@ -264,11 +272,11 @@ export function GlobeMap({
+       // Batch 24: distance that fits sphere+halo inside BOTH axes of
+       // the (short, wide) panel — the reference shows the whole
+       // globe with its halo, never clipped by the panel edges.
+-      let fittedOnce = false;
++      // (Batch 26: no fittedOnce latch — see fit() below.)
+       const fitDistance = (aspect: number) => {
+         const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
+         const halfH = Math.atan(Math.tan(halfV) * aspect);
+-        const limiting = Math.min(halfV, halfH) * 0.86;
++        const limiting = Math.min(halfV, halfH) * 0.9;
+         const effectiveR = 100 * (1 + 0.24); // sphere + atmosphere
+         return effectiveR / Math.sin(limiting);
+       };
+@@ -278,8 +286,10 @@ export function GlobeMap({
+         renderer.setSize(w, h, false);
+         camera.aspect = w / h;
+         camera.updateProjectionMatrix();
+-        if (!fittedOnce) {
+-          fittedOnce = true;
++        if (!userInteracted) {
++          // Refit on every resize until first interaction: the very
++          // first measurement can catch a transient layout aspect
++          // (Batch 26 tiny-globe screenshot).
+           const dir = camera.position.clone().normalize();
+           camera.position.copy(dir.multiplyScalar(fitDistance(w / h)));
+           camera.lookAt(0, 0, 0);

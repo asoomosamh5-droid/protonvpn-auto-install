@@ -1,0 +1,223 @@
+diff --git a/backend/tests/test_batch18.py b/backend/tests/test_batch18.py
+index 67d042d..9eab09a 100644
+--- a/backend/tests/test_batch18.py
++++ b/backend/tests/test_batch18.py
+@@ -96,4 +96,4 @@ def test_full_bleed_wall_and_slimmer_strip():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert 'className="flex w-full flex-col gap-3 p-2.5' in dash
+     assert "max-w-[1700px]" not in dash
+-    assert 'h-[128px]' in dash  # Batch 22: slimmer strip, globe dominates
++    assert 'h-[112px]' in dash  # Batch 24: globe needs the height
+diff --git a/backend/tests/test_batch20.py b/backend/tests/test_batch20.py
+index 7830a36..9cb956f 100644
+--- a/backend/tests/test_batch20.py
++++ b/backend/tests/test_batch20.py
+@@ -59,7 +59,7 @@ def test_bottom_row_reference_panels():
+     assert "STRATEGIC POSTURE" in dash
+     assert "THEATER 01" in dash
+     assert "slice(0, 6)" in dash  # six-up webcam mosaic
+-    assert "xl:h-[264px]" in dash  # Batch 22: slimmer strip
++    assert "xl:h-[232px]" in dash  # Batch 24: globe needs the height
+ 
+ 
+ def test_slim_theater_strip():
+diff --git a/backend/tests/test_batch24.py b/backend/tests/test_batch24.py
+new file mode 100644
+index 0000000..fd37f8f
+--- /dev/null
++++ b/backend/tests/test_batch24.py
+@@ -0,0 +1,53 @@
++"""Batch 24 (GLOBE FIT): the Batch 23 screenshot proved the globe
++renders (Yemen amber, Iran red, hub arcs, 3D GLOBE // LIVE) but at
++the wrong shape: the sphere overflowed the short wide panel and was
++clipped top/bottom, every point rendered BLACK (three-globe's
++points layer is MeshLambertMaterial and the scene had no lights),
++and city labels at size 0.85 were sub-visible.
++
++Batch 24: scene lights (ambient + key directional); camera distance
++fitted to the container aspect so sphere+atmosphere sit fully
++inside the panel (the reference shape); graticules on; points
++0.55/0.8 with altitude 0.02; labels size 2.1 with altitude and an
++explicit SANAA hub label; bottom strip slimmed (264->232,
++live pane 128->112) to give the globe panel more height.
++
++Static-contract tests (isolated). Live proof is the production
++build + Jest run alongside this file.
++"""
++
++from pathlib import Path
++
++FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_scene_lights_for_lambert_points():
++    g = _read("src/components/feed/globe-map.tsx")
++    assert "new THREE.AmbientLight(0xffffff, 1.7)" in g
++    assert "new THREE.DirectionalLight(0xffffff, 1.1)" in g
++
++
++def test_fit_to_panel_distance():
++    g = _read("src/components/feed/globe-map.tsx")
++    assert "const fitDistance = (aspect: number)" in g
++    assert "fitDistance(w / h)" in g
++    assert "controls.maxDistance = 600" in g
++    assert "latLngToVec3(24, 45, 245)" not in g
++
++
++def test_visible_points_labels_graticules():
++    g = _read("src/components/feed/globe-map.tsx")
++    assert ".showGraticules(true)" in g
++    assert "is_breaking ? 0.8 : 0.55" in g
++    assert ".labelSize(() => 2.1)" in g
++    assert "name: HUB.name" in g
++
++
++def test_globe_panel_gains_height():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "xl:h-[232px]" in dash
++    assert "h-[112px]" in dash
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index de0e153..add4729 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -626,7 +626,7 @@ export default function DashboardPage() {
+       </div>
+ 
+       {/* BOTTOM MOSAIC — LIVE NEWS | LIVE WEBCAMS | AI INSIGHTS (reference row) */}
+-      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[264px]">
++      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[232px]">
+         <HudPanel title={t("nav_live_tv")} kicker="LIVE NEWS" icon={Tv} href="/live">
+           <div className="flex min-h-0 flex-1 flex-col p-3 pt-2">
+             <div className="scrollbar-hide flex shrink-0 gap-1 overflow-x-auto pb-2" role="tablist" aria-label={t("nav_live_tv")}>
+@@ -648,7 +648,7 @@ export default function DashboardPage() {
+                 </button>
+               ))}
+             </div>
+-            <div className="scanlines relative h-[128px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
++            <div className="scanlines relative h-[112px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
+               {liveStarted ? (
+                 <iframe
+                   key={liveCh.channelId}
+diff --git a/frontend/src/components/feed/globe-map.tsx b/frontend/src/components/feed/globe-map.tsx
+index 3f06e9d..545778a 100644
+--- a/frontend/src/components/feed/globe-map.tsx
++++ b/frontend/src/components/feed/globe-map.tsx
+@@ -26,6 +26,14 @@ import { api, type MapPoint } from "@/lib/api";
+  * so a wrong name fails the build, and `setPointOfView(camera)` is
+  * fed every frame as the library documents.
+  *
++ * Batch 24 (from the user's screenshot): the sphere overflowed the
++ * short wide panel (clipped top/bottom, black Lambert points with
++ * no lights in the scene, sub-visible labels). Fixes: scene lights
++ * (points layer is MeshLambertMaterial), fit-to-panel camera
++ * distance computed from the container aspect so sphere+halo sit
++ * fully inside, graticules on, larger points/labels, explicit
++ * SANAA hub label.
++ *
+  * Failure contract: ANY WebGL/library/data-boot failure calls
+  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
+  * The globe is a progressive enhancement, never a single point of
+@@ -182,8 +190,15 @@ export function GlobeMap({
+       renderer.domElement.style.display = "block";
+ 
+       const scene = new THREE.Scene();
+-      const camera = new THREE.PerspectiveCamera(42, width / height, 1, 2000);
+-      camera.position.copy(latLngToVec3(24, 45, 245));
++      // Batch 24: the points layer is MeshLambertMaterial — without
++      // lights every point rendered BLACK (user screenshot). The
++      // sphere material is MeshBasicMaterial and ignores lights.
++      scene.add(new THREE.AmbientLight(0xffffff, 1.7));
++      const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
++      keyLight.position.copy(latLngToVec3(24, 45, 300));
++      scene.add(keyLight);
++      const camera = new THREE.PerspectiveCamera(42, width / height, 1, 3000);
++      camera.position.copy(latLngToVec3(24, 45, 380));
+       camera.lookAt(0, 0, 0);
+ 
+       const globe = new ThreeGlobe({ waitForGlobeReady: false, animateIn: false })
+@@ -191,16 +206,17 @@ export function GlobeMap({
+           new THREE.MeshBasicMaterial({ color: new THREE.Color("#0a1016") })
+         )
+         .showAtmosphere(true)
++        .showGraticules(true)
+         .atmosphereColor("#22d3ee")
+-        .atmosphereAltitude(0.22);
++        .atmosphereAltitude(0.24);
+       scene.add(globe);
+       globeRef.current = globe;
+ 
+       controls = new OrbitControls(camera, renderer.domElement);
+       controls.enablePan = false;
+       controls.enableZoom = true;
+-      controls.minDistance = 130;
+-      controls.maxDistance = 420;
++      controls.minDistance = 135;
++      controls.maxDistance = 600;
+       controls.rotateSpeed = 0.55;
+       controls.autoRotate = true;
+       controls.autoRotateSpeed = 0.45;
+@@ -225,12 +241,29 @@ export function GlobeMap({
+       };
+       tick();
+ 
++      // Batch 24: distance that fits sphere+halo inside BOTH axes of
++      // the (short, wide) panel — the reference shows the whole
++      // globe with its halo, never clipped by the panel edges.
++      let fittedOnce = false;
++      const fitDistance = (aspect: number) => {
++        const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
++        const halfH = Math.atan(Math.tan(halfV) * aspect);
++        const limiting = Math.min(halfV, halfH) * 0.92;
++        const effectiveR = 100 * (1 + 0.24); // sphere + atmosphere
++        return effectiveR / Math.sin(limiting);
++      };
+       const fit = () => {
+         const w = el.clientWidth || 1;
+         const h = el.clientHeight || 1;
+         renderer.setSize(w, h, false);
+         camera.aspect = w / h;
+         camera.updateProjectionMatrix();
++        if (!fittedOnce) {
++          fittedOnce = true;
++          const dir = camera.position.clone().normalize();
++          camera.position.copy(dir.multiplyScalar(fitDistance(w / h)));
++          camera.lookAt(0, 0, 0);
++        }
+         try {
+           globe.rendererSize(new THREE.Vector2(w, h));
+         } catch {
+@@ -331,8 +364,8 @@ export function GlobeMap({
+         .pointLat((d) => (d as MapPoint).latitude)
+         .pointLng((d) => (d as MapPoint).longitude)
+         .pointColor((d) => pointColor(d as MapPoint))
+-        .pointRadius((d) => ((d as MapPoint).is_breaking ? 0.55 : 0.38))
+-        .pointAltitude(() => 0.012)
++        .pointRadius((d) => ((d as MapPoint).is_breaking ? 0.8 : 0.55))
++        .pointAltitude(() => 0.02)
+         // NOTE: no .pointLabel in three-globe 2.42 (globe.gl only) —
+         // Batch 23 removed it; city labels below carry the names.
+         .arcsData(arcs)
+@@ -341,12 +374,16 @@ export function GlobeMap({
+         .arcDashLength(0.38)
+         .arcDashGap(0.12)
+         .arcDashAnimateTime(4200)
+-        .labelsData(cities.slice(0, 12))
++        .labelsData([
++          { lat: HUB.lat, lng: HUB.lng, name: HUB.name, count: 999, color: "#f59e0b" },
++          ...cities.filter((c) => c.name !== HUB.name),
++        ].slice(0, 12))
+         .labelLat((d) => (d as CityAgg).lat)
+         .labelLng((d) => (d as CityAgg).lng)
+         .labelText((d) => (d as CityAgg).name)
+-        .labelSize(() => 0.85)
+-        .labelDotRadius(() => 0.28)
++        .labelAltitude(() => 0.02)
++        .labelSize(() => 2.1)
++        .labelDotRadius(() => 0.45)
+         .labelIncludeDot(true)
+         // NOTE: no .labelDotColor in three-globe 2.42 — the dot takes
+         // the label color (Batch 23).

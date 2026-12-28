@@ -1,0 +1,322 @@
+From 064eb9209619d12406270724219cba007f4378d3 Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@arena.local>
+Date: Mon, 28 Dec 2026 01:21:36 +0000
+Subject: [PATCH] Batch 53: maritime ports layer + wind/rain weather fields
+
+---
+ backend/app/api/v1/geo.py                  | 76 ++++++++++++++++++++--
+ backend/tests/test_batch51.py              |  2 +-
+ backend/tests/test_batch53.py              | 73 +++++++++++++++++++++
+ frontend/src/components/feed/globe-map.tsx | 22 ++++++-
+ frontend/src/lib/api.ts                    |  3 +-
+ 5 files changed, 165 insertions(+), 11 deletions(-)
+ create mode 100644 backend/tests/test_batch53.py
+
+diff --git a/backend/app/api/v1/geo.py b/backend/app/api/v1/geo.py
+index 747623f..6f876c6 100644
+--- a/backend/app/api/v1/geo.py
++++ b/backend/app/api/v1/geo.py
+@@ -1,4 +1,4 @@
+-"""OSIRIS-style globe layer proxies (Batch 51).
++"""OSIRIS-style globe layer proxies (Batches 51/53).
+ 
+ Flights (adsb.lol), submarine cables (TeleGeography public API)
+ and weather (Open-Meteo) all lack CORS for browser-direct reads,
+@@ -8,7 +8,8 @@ our own authenticated endpoints:
+ - GET /geo/flights  — 10 regional ADS-B queries merged/deduped
+ - GET /geo/cables   — TeleGeography cable routes, simplified
+   (data credit: TeleGeography Submarine Cable Map, CC BY-SA 4.0)
+-- GET /geo/weather  — current temperature for priority cities
++- GET /geo/weather  — temperature, rain and wind for priority cities
++- GET /geo/ports    — Natural Earth world ports (maritime layer)
+ 
+ Pure parsers (parse_flights/parse_cables/parse_weather) are
+ unit-testable without network; responses cache in-memory.
+@@ -48,6 +49,12 @@ CABLES_URL = "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json"
+ CABLE_PATH_CAP = 1600
+ CABLE_PART_POINTS = 48
+ 
++PORTS_URL = (
++    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector"
++    "/master/geojson/ne_10m_ports.geojson"
++)
++PORTS_CAP = 600
++
+ WEATHER_CITIES = (
+     ("Sanaa", 15.35, 44.19), ("Aden", 12.78, 45.03),
+     ("Riyadh", 24.71, 46.68), ("Dubai", 25.20, 55.27),
+@@ -147,21 +154,64 @@ def parse_cables(data: dict) -> list[dict]:
+     return paths
+ 
+ 
++def _num(value, default=0.0) -> float:
++    return float(value) if isinstance(value, (int, float)) else default
++
++
+ def parse_weather(data, cities=WEATHER_CITIES) -> list[dict]:
+-    """Open-Meteo multi-location response -> aligned city temps."""
++    """Open-Meteo multi-location response -> aligned city weather.
++
++    Batch 53: precipitation (rain), wind speed/direction and the WMO
++    weather code join temperature to drive OSIRIS wind/rain styling.
++    """
+     rows = data if isinstance(data, list) else [data]
+     out: list[dict] = []
+     for i, city in enumerate(cities):
+         if i >= len(rows):
+             break
+-        temp = ((rows[i] or {}).get("current") or {}).get("temperature_2m")
++        current = (rows[i] or {}).get("current") or {}
++        temp = current.get("temperature_2m")
+         if not isinstance(temp, (int, float)):
+             continue
+         name, lat, lon = city
+-        out.append({"name": name, "lat": lat, "lon": lon, "temp": float(temp)})
++        out.append({
++            "name": name, "lat": lat, "lon": lon, "temp": float(temp),
++            "precip_mm": _num(current.get("precipitation")),
++            "wind_kmh": _num(current.get("wind_speed_10m")),
++            "wind_dir": _num(current.get("wind_direction_10m")),
++            "code": int(_num(current.get("weather_code"))),
++        })
+     return out
+ 
+ 
++def parse_ports(data: dict) -> list[dict]:
++    """Natural Earth ports GeoJSON -> maritime layer points.
++
++    Sorted by scalerank (lower = more significant port), capped at
++    PORTS_CAP; malformed features skipped.
++    Data: Natural Earth (public domain).
++    """
++    rows = []
++    for feature in (data or {}).get("features") or []:
++        geom = feature.get("geometry") or {}
++        if geom.get("type") != "Point":
++            continue
++        props = feature.get("properties") or {}
++        name = str(props.get("name") or "").strip()
++        coords = geom.get("coordinates") or []
++        try:
++            lng, lat = float(coords[0]), float(coords[1])
++        except (TypeError, ValueError, IndexError):
++            continue
++        if not name or not (-90 <= lat <= 90 and -180 <= lng <= 180):
++            continue
++        rank = props.get("scalerank")
++        rows.append((rank if isinstance(rank, (int, float)) else 99,
++                     {"name": name, "lat": lat, "lon": lng}))
++    rows.sort(key=lambda r: r[0])
++    return [r[1] for r in rows[:PORTS_CAP]]
++
++
+ async def _get_json(url: str):
+     async with httpx.AsyncClient(
+         timeout=httpx.Timeout(30.0, connect=10.0),
+@@ -210,7 +260,9 @@ async def weather(user: User = Depends(get_current_user)):
+     lons = ",".join(str(c[2]) for c in WEATHER_CITIES)
+     url = (
+         "https://api.open-meteo.com/v1/forecast"
+-        f"?latitude={lats}&longitude={lons}&current=temperature_2m&timezone=GMT"
++        f"?latitude={lats}&longitude={lons}&timezone=GMT"
++        "&current=temperature_2m,precipitation,wind_speed_10m"
++        ",wind_direction_10m,weather_code"
+     )
+     try:
+         data = await _get_json(url)
+@@ -219,6 +271,18 @@ async def weather(user: User = Depends(get_current_user)):
+     return _store("weather", parse_weather(data))
+ 
+ 
++@router.get("/ports")
++async def ports(user: User = Depends(get_current_user)):
++    cached = _cached("ports", 86400)
++    if cached is not None:
++        return cached
++    try:
++        data = await _get_json(PORTS_URL)
++    except Exception:
++        raise HTTPException(502, "port data unavailable")
++    return _store("ports", parse_ports(data))
++
++
+ def parse_ticker(usgs: dict, prices: dict) -> dict:
+     """USGS top quakes + CoinGecko prices -> ticker payload."""
+     quakes = []
+diff --git a/backend/tests/test_batch51.py b/backend/tests/test_batch51.py
+index 64456a3..93f1af3 100644
+--- a/backend/tests/test_batch51.py
++++ b/backend/tests/test_batch51.py
+@@ -58,7 +58,7 @@ def test_parse_weather_aligns_cities():
+     data = [{"current": {"temperature_2m": 18.5}},
+             {"current": {"temperature_2m": 7}}]
+     out = parse_weather(data, cities)
+-    assert out[0] == {"name": "Sanaa", "lat": 15.35, "lon": 44.19, "temp": 18.5}
++    assert out[0] == {"name": "Sanaa", "lat": 15.35, "lon": 44.19, "temp": 18.5, "precip_mm": 0.0, "wind_kmh": 0.0, "wind_dir": 0.0, "code": 0}  # Batch 53 fields
+     assert out[1]["temp"] == 7.0
+ 
+ 
+diff --git a/backend/tests/test_batch53.py b/backend/tests/test_batch53.py
+new file mode 100644
+index 0000000..961675f
+--- /dev/null
++++ b/backend/tests/test_batch53.py
+@@ -0,0 +1,73 @@
++"""Batch 53: maritime ports layer + wind/rain weather fields.
++
++Backend parsers are pure (no network): parse_weather now emits
++precipitation/wind/code alongside temperature, and parse_ports
++turns the Natural Earth ports GeoJSON into ranked maritime points.
++Frontend wiring is covered by static contracts.
++"""
++
++import pathlib
++
++from app.api.v1.geo import parse_ports, parse_weather
++
++ROOT = pathlib.Path(__file__).resolve().parents[2]
++GEO = (ROOT / "backend/app/api/v1/geo.py").read_text()
++API_TS = (ROOT / "frontend/src/lib/api.ts").read_text()
++GLOBE = (ROOT / "frontend/src/components/feed/globe-map.tsx").read_text()
++
++
++def test_parse_weather_wind_and_rain():
++    cities = (("A", 1.0, 2.0), ("B", 3.0, 4.0))
++    data = [
++        {"current": {"temperature_2m": 21.5, "precipitation": 3.2,
++                     "wind_speed_10m": 42.0, "wind_direction_10m": 270,
++                     "weather_code": 61}},
++        {"current": {"temperature_2m": -2.0}},
++    ]
++    out = parse_weather(data, cities)
++    assert out[0]["temp"] == 21.5
++    assert out[0]["precip_mm"] == 3.2
++    assert out[0]["wind_kmh"] == 42.0
++    assert out[0]["wind_dir"] == 270.0
++    assert out[0]["code"] == 61
++    # Missing optional fields default to 0 (older cached payloads).
++    assert out[1]["precip_mm"] == 0.0
++    assert out[1]["wind_kmh"] == 0.0
++    assert out[1]["wind_dir"] == 0.0
++    assert out[1]["code"] == 0
++
++
++def _port(name, rank, lng, lat):
++    return {"type": "Feature",
++            "properties": {"name": name, "scalerank": rank},
++            "geometry": {"type": "Point", "coordinates": [lng, lat]}}
++
++
++def test_parse_ports_ranked_filtered_capped():
++    feats = [_port("Zeta", 9, 10, 20), _port("Alpha", 1, 30, 40),
++             _port("BadCoord", 0, 999, 0),
++             {"type": "Feature", "properties": {"name": "Line"},
++              "geometry": {"type": "LineString",
++                           "coordinates": [[0, 0], [1, 1]]}},
++             {"type": "Feature", "properties": {"scalerank": 0},
++              "geometry": {"type": "Point", "coordinates": [5, 5]}}]
++    out = parse_ports({"features": feats})
++    assert [p["name"] for p in out] == ["Alpha", "Zeta"]  # rank order
++    assert out[0] == {"name": "Alpha", "lat": 40.0, "lon": 30.0}
++    assert parse_ports({}) == []
++    many = [_port(f"P{i}", i, 0, 0) for i in range(650)]
++    capped = parse_ports({"features": many})
++    assert len(capped) == 600  # PORTS_CAP
++    assert capped[0]["name"] == "P0"
++
++
++def test_batch53_contracts():
++    assert "wind_speed_10m" in GEO and "precipitation" in GEO
++    assert '@router.get("/ports")' in GEO
++    assert "natural-earth-vector" in GEO
++    assert "getPorts" in API_TS and "/geo/ports" in API_TS
++    assert "precip_mm" in API_TS and "wind_kmh" in API_TS
++    assert "globe-ports" in GLOBE
++    assert "-6000000" in GLOBE and 'kind: "port"' in GLOBE
++    assert "_precip" in GLOBE and "_wind" in GLOBE
++    assert "portsQ.dataUpdatedAt" in GLOBE
+diff --git a/frontend/src/components/feed/globe-map.tsx b/frontend/src/components/feed/globe-map.tsx
+index 8659386..4648aa7 100644
+--- a/frontend/src/components/feed/globe-map.tsx
++++ b/frontend/src/components/feed/globe-map.tsx
+@@ -100,9 +100,13 @@ function pointColor(p: MapPoint): string {
+   if (THREAT_COLORS[t]) return THREAT_COLORS[t];
+   if (p.kind === "flight") return "#fde68a";
+   if (p.kind === "weather") {
++    // Batch 53 (rain): wet cities turn blue, intensity by mm.
++    const rain = Number((p as { _precip?: unknown })._precip ?? 0);
++    if (rain > 0) return rain >= 10 ? "#2563eb" : rain >= 2 ? "#3b82f6" : "#60a5fa";
+     const t = Number((p as { _temp?: unknown })._temp ?? 20);
+     return t >= 30 ? "#ef4444" : t >= 20 ? "#f97316" : t >= 10 ? "#eab308" : t >= 0 ? "#22d3ee" : "#7dd3fc";
+   }
++  if (p.kind === "port") return "#67e8f9";
+   if (p.kind === "terminator") return "#94a3b8";
+   if (p.kind === "satellite") return "#e0f2fe";
+   if (p.kind === "earthquake") {
+@@ -362,6 +366,12 @@ export function GlobeMap({
+     retry: false,
+     staleTime: 86400000,
+   });
++  const portsQ = useQuery({
++    queryKey: ["globe-ports"],
++    queryFn: () => api.getPorts(),
++    retry: false,
++    staleTime: 86400000,
++  });
+ 
+   const fail = (reason?: string) => {
+     if (failedRef.current) return;
+@@ -554,7 +564,7 @@ export function GlobeMap({
+   }, []);
+ 
+   // Live data -> points, hub arcs, city labels.
+-  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}`;
++  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}`;
+   useEffect(() => {
+     const globe = globeRef.current;
+     if (!globe) return;
+@@ -595,11 +605,17 @@ export function GlobeMap({
+       id: -4000000 - i, kind: "weather", title: w.name, place_name: w.name,
+       latitude: w.lat, longitude: w.lon,
+       coordinate_source: "Open-Meteo", _temp: w.temp,
++      _precip: w.precip_mm ?? 0, _wind: w.wind_kmh ?? 0,
++    }));
++    const portPts = (portsQ.data ?? []).map((p, i) => baseGlobePoint({
++      id: -6000000 - i, kind: "port", title: p.name, place_name: p.name,
++      latitude: p.lat, longitude: p.lon,
++      coordinate_source: "Natural Earth ports",
+     }));
+ 
+     try {
+       globe
+-        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...terminatorPts])
++        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...terminatorPts])
+         .pointLat((d) => (d as MapPoint).latitude)
+         .pointLng((d) => (d as MapPoint).longitude)
+         .pointColor((d) => pointColor(d as MapPoint))
+@@ -607,7 +623,7 @@ export function GlobeMap({
+           const gp = d as MapPoint;
+           if (gp.kind === "terminator") return 0.3;
+           if (gp.kind === "flight") return 0.3;
+-          if (gp.kind === "weather") return 0.55;
++          if (gp.kind === "weather") return 0.55 + Math.min(0.4, Number((gp as { _wind?: unknown })._wind ?? 0) / 150); // Batch 53 wind swell
+           if (gp.kind === "satellite") return 0.32;
+           if (gp.kind === "earthquake") return Math.min(1.15, 0.45 + Number((gp as { _mag?: unknown })._mag ?? 4.5) * 0.09);
+           return gp.is_breaking ? 0.95 : 0.65;
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index af94872..8bdbdc4 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -999,7 +999,8 @@ export const api = {
+   // Batch 51: OSIRIS-style globe layers proxied by /geo.
+   getFlights: () => request<{ lat: number; lon: number; alt: number; flight: string }[]>("/geo/flights", {}, true),
+   getCables: () => request<{ name: string; coords: [number, number][] }[]>("/geo/cables", {}, true),
+-  getWeather: () => request<{ name: string; lat: number; lon: number; temp: number }[]>("/geo/weather", {}, true),
++  getWeather: () => request<{ name: string; lat: number; lon: number; temp: number; precip_mm?: number; wind_kmh?: number; wind_dir?: number; code?: number }[]>("/geo/weather", {}, true),
++  getPorts: () => request<{ name: string; lat: number; lon: number }[]>("/geo/ports", {}, true),  // Batch 53
+   getTicker: () => request<{ quakes: { mag: number; place: string; time: number | null }[]; prices: { symbol: string; price: number; change_24h: number }[] }>("/geo/ticker", {}, true),  // Batch 52
+   createCameraSource: (payload: {
+     name: string; provider: string; base_url?: string | null;
+-- 
+2.47.3
+

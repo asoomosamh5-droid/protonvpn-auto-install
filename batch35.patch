@@ -1,0 +1,130 @@
+From 57d9f983dfbb78b2e57420515424270642466a67 Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@arena.local>
+Date: Sun, 27 Dec 2026 21:47:01 +0000
+Subject: [PATCH] Batch 35: filter pill at top opposite the page title (end-3
+ top-[138px]), prominent icon+label, popup below
+
+---
+ backend/tests/test_batch33.py              |  4 +--
+ backend/tests/test_batch34.py              |  6 ++--
+ backend/tests/test_batch35.py              | 38 ++++++++++++++++++++++
+ frontend/src/components/feed/news-feed.tsx | 11 ++++---
+ 4 files changed, 49 insertions(+), 10 deletions(-)
+ create mode 100644 backend/tests/test_batch35.py
+
+diff --git a/backend/tests/test_batch33.py b/backend/tests/test_batch33.py
+index f99b52c..b6b687f 100644
+--- a/backend/tests/test_batch33.py
++++ b/backend/tests/test_batch33.py
+@@ -35,9 +35,9 @@ def test_strips_at_screen_edges():
+ def test_feed_filter_popup():
+     nf = _read("src/components/feed/news-feed.tsx")
+     assert "const [filtersOpen, setFiltersOpen] = useState(false);" in nf
+-    assert "fixed start-3 md:start-[96px] top-[38%] z-40" in nf  # Batch 34 rail clearance
++    assert "fixed end-3 top-[138px] z-40" in nf  # Batch 35 top opposite title
+     assert 't("advancedFilters")' in nf
+-    assert "surface-card fixed start-3 md:start-[96px] top-24 z-50" in nf  # Batch 34
++    assert "surface-card fixed end-3 top-[190px] z-50" in nf  # Batch 35
+ 
+ 
+ def test_breaking_removed_from_sidebar():
+diff --git a/backend/tests/test_batch34.py b/backend/tests/test_batch34.py
+index be51081..9ae2584 100644
+--- a/backend/tests/test_batch34.py
++++ b/backend/tests/test_batch34.py
+@@ -23,12 +23,12 @@ def _read(rel: str) -> str:
+ 
+ def test_filter_button_clears_app_rail():
+     nf = _read("src/components/feed/news-feed.tsx")
+-    assert "fixed start-3 md:start-[96px] top-[38%] z-40" in nf
++    assert "fixed end-3 top-[138px] z-40" in nf  # Batch 35: top opposite title
+     assert "fixed right-3 top-[38%]" not in nf  # Batch 33 position gone
+ 
+ 
+ def test_popup_and_badge_follow_button_side():
+     nf = _read("src/components/feed/news-feed.tsx")
+-    assert "surface-card fixed start-3 md:start-[96px] top-24 z-50" in nf
+-    assert "absolute -start-1.5 -top-1.5" in nf
++    assert "surface-card fixed end-3 top-[190px] z-50" in nf  # Batch 35
++    assert "absolute -end-2 -top-2" in nf  # Batch 35
+     assert "const [filtersOpen, setFiltersOpen] = useState(false);" in nf
+diff --git a/backend/tests/test_batch35.py b/backend/tests/test_batch35.py
+new file mode 100644
+index 0000000..04d3023
+--- /dev/null
++++ b/backend/tests/test_batch35.py
+@@ -0,0 +1,38 @@
++"""Batch 35 (FILTER BUTTON TOP-OPPOSITE-TITLE): user feedback on
++the Batch 34 screenshot — the mid-screen side button was still
++not suitable. Requested placement: at the TOP on the opposite
++side from the page title («الموجز»), as a clearly visible,
++prominent, professional button. The button is now a fixed pill
++(icon + label) anchored `end-3 top-[138px]` — the end side is
++the left in RTL (opposite the start-aligned title) and the
++right in LTR; 138px aligns it with the PageHeader title row
++(sticky header ~112px + main padding 24px + title offset).
++The popup opens below it on the same side. The active-filter
++count badge rides the pill's end corner.
++
++Static-contract tests (isolated). Live proof is the production
++build + Jest run alongside this file.
++"""
++
++from pathlib import Path
++
++FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_filter_pill_top_opposite_title():
++    nf = _read("src/components/feed/news-feed.tsx")
++    assert "fixed end-3 top-[138px] z-40" in nf
++    assert "inline-flex h-11 items-center gap-2" in nf
++    assert '<SlidersHorizontal className="h-6 w-6" />' in nf
++    assert '<span>{t("advancedFilters")}</span>' in nf
++
++
++def test_popup_below_pill_same_side():
++    nf = _read("src/components/feed/news-feed.tsx")
++    assert "surface-card fixed end-3 top-[190px] z-50" in nf
++    assert "absolute -end-2 -top-2" in nf
++    assert "top-[38%]" not in nf  # Batch 34 mid-screen spot gone
+diff --git a/frontend/src/components/feed/news-feed.tsx b/frontend/src/components/feed/news-feed.tsx
+index 2011926..9f9ed15 100644
+--- a/frontend/src/components/feed/news-feed.tsx
++++ b/frontend/src/components/feed/news-feed.tsx
+@@ -251,22 +251,23 @@ export function NewsFeed({
+         aria-label={t("advancedFilters")}
+         title={t("advancedFilters")}
+         className={cn(
+-          "fixed start-3 md:start-[96px] top-[38%] z-40 flex h-12 w-12 items-center justify-center border backdrop-blur-md transition-colors",  // Batch 34: clear of the 84px app rail
++          "fixed end-3 top-[138px] z-40 inline-flex h-11 items-center gap-2 border px-3.5 text-sm font-bold shadow-lg shadow-black/50 backdrop-blur-md transition-colors",  // Batch 35: top, opposite the page title
+           filtersOpen
+             ? "border-primary bg-primary text-black"
+-            : "border-primary/40 bg-black/60 text-primary hover:bg-primary/25",
++            : "border-primary/60 bg-black/70 text-primary hover:bg-primary/25",
+         )}
+       >
+-        <SlidersHorizontal className="h-5 w-5" />
++        <SlidersHorizontal className="h-6 w-6" />
++        <span>{t("advancedFilters")}</span>
+         {chips.length > 0 && (
+-          <span className="absolute -start-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold text-white">
++          <span className="absolute -end-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold text-white">
+             {chips.length}
+           </span>
+         )}
+       </button>
+ 
+       {filtersOpen && (
+-        <Card className="surface-card fixed start-3 md:start-[96px] top-24 z-50 max-h-[82vh] w-[min(380px,92vw)] overflow-y-auto p-4 shadow-[0_0_50px_rgba(0,0,0,0.65)]">
++        <Card className="surface-card fixed end-3 top-[190px] z-50 max-h-[calc(100dvh-210px)] w-[min(380px,92vw)] overflow-y-auto p-4 shadow-[0_0_50px_rgba(0,0,0,0.65)]">
+           <div className="mb-3 flex items-center justify-between border-b border-primary/15 pb-2">
+             <span className="flex items-center gap-2 text-sm font-bold">
+               <SlidersHorizontal className="h-4 w-4 text-primary" />
+-- 
+2.47.3
+

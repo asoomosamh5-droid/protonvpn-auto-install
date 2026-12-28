@@ -1,0 +1,330 @@
+diff --git a/backend/tests/test_batch16.py b/backend/tests/test_batch16.py
+index ffd23d5..cfcc9e0 100644
+--- a/backend/tests/test_batch16.py
++++ b/backend/tests/test_batch16.py
+@@ -74,10 +74,12 @@ def test_yemen_rail_purity():
+     # Batch 17 supersession: the region_class="yemen" condition emptied the
+     # rail against production data (older articles carry NULL region_class).
+     # country_code=YE + the client guard below carry purity alone.
+-    assert 'region_class: "yemen"' not in dash
++    # Batch 23: region_class returns ONLY as a secondary merged door in
++    # fetchYemenClean (union with the country door, never a sole gate).
++    assert 'region_class: "yemen", sort: "date_desc", size: 100' in dash
+     assert 'country_code: "YE"' in dash
+     # Client-side guard on both Yemen rails (hero + filter rail)
+-    assert dash.count("filter(yemenClean)") == 2  # Batch 18 guard v2 (fingerprint-aware)
++    assert dash.count("filter(yemenClean)") == 1  # Batch 23: single shared fetchYemenClean filter
+ 
+ 
+ def test_yemen_page_and_feed_guard():
+diff --git a/backend/tests/test_batch17.py b/backend/tests/test_batch17.py
+index e3fbae9..608ac7f 100644
+--- a/backend/tests/test_batch17.py
++++ b/backend/tests/test_batch17.py
+@@ -39,9 +39,10 @@ def test_fixed_viewport_ops_wall():
+ 
+ def test_yemen_rail_not_emptied_by_region_class():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert 'region_class: "yemen"' not in dash  # Batch 16 regression reverted
++    # Batch 23: region door is a UNION source in fetchYemenClean, not a gate.
++    assert 'region_class: "yemen", sort: "date_desc", size: 100' in dash
+     assert 'country_code: "YE"' in dash
+-    assert dash.count("filter(yemenClean)") == 2  # Batch 18 guard v2
++    assert dash.count("filter(yemenClean)") == 1  # Batch 23: single shared fetchYemenClean filter
+     page = _read("src/app/yemen/page.tsx")
+     assert "region_class" not in page
+ 
+diff --git a/backend/tests/test_batch18.py b/backend/tests/test_batch18.py
+index 6aaa9c2..67d042d 100644
+--- a/backend/tests/test_batch18.py
++++ b/backend/tests/test_batch18.py
+@@ -80,7 +80,7 @@ def test_frontend_drops_code_substring_artifacts():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert "function yemenClean" in dash
+     assert "geo_matched_country" in dash
+-    assert dash.count("filter(yemenClean)") == 2  # rail + hero bar
++    assert dash.count("filter(yemenClean)") == 1  # Batch 23: rail+hero share fetchYemenClean
+     feed = _read("src/components/feed/news-feed.tsx")
+     assert "geo_matched_country" in feed  # preset guard v2
+ 
+diff --git a/backend/tests/test_batch19.py b/backend/tests/test_batch19.py
+index 95b4f25..1f05a78 100644
+--- a/backend/tests/test_batch19.py
++++ b/backend/tests/test_batch19.py
+@@ -61,4 +61,4 @@ def test_style_epoch_rebuilds_data_layers():
+ def test_yemen_overfetch_then_slice():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert 'country_code: "YE", sort: "date_desc", size: 100' in dash  # Batch 22: whole YE pool
+-    assert "items.filter(yemenClean).slice(0, 14)" in dash
++    assert "(await fetchYemenClean()).slice(0, 14)" in dash  # Batch 23 shared Yemen fetch
+diff --git a/backend/tests/test_batch22.py b/backend/tests/test_batch22.py
+index 26f7ed6..9dc166d 100644
+--- a/backend/tests/test_batch22.py
++++ b/backend/tests/test_batch22.py
+@@ -53,5 +53,7 @@ def test_dashboard_shows_reason_and_retry():
+ def test_yemen_pool_fully_fetched_before_guard():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert 'country_code: "YE", sort: "date_desc", size: 100' in dash
+-    assert 'country_code: "YE", sort: "date_desc", size: 20' in dash
+-    assert "items.filter(yemenClean).slice(0, 14)" in dash
++    # Batch 23 supersedes the size-20 hero fetch + inline filter: hero
++    # and rail share fetchYemenClean (merged country+region doors).
++    assert "fetchYemenClean" in dash
++    assert "(await fetchYemenClean()).slice(0, 14)" in dash
+diff --git a/backend/tests/test_batch23.py b/backend/tests/test_batch23.py
+new file mode 100644
+index 0000000..1481ae1
+--- /dev/null
++++ b/backend/tests/test_batch23.py
+@@ -0,0 +1,63 @@
++"""Batch 23 (GLOBE API TRUTH): the Batch 22 screenshot's diagnostic
++chip read `...pointLng(...).poi... is not a function` — truncated by
++a max-width chip, but enough: Batch 21/22 called globe.gl-style
++methods that do not exist in three-globe 2.42.4 (`pointLabel`,
++`arcStrokeWidth`, `labelDotColor`), hidden from the compiler by an
++`any`-typed globe ref. Verified against the installed package's
++.d.ts + dist JS: all three are absent; the real names are
++`arcStroke`, no pointLabel at all, and `labelIncludeDot` (dot takes
++the label color). Also wires the documented `setPointOfView(camera)`
++per frame, types the ref so wrong names fail the build, unwraps the
++diagnostic chip (no truncation), and fixes Yemen starvation v3:
++region_class derives from the SOURCE country, so world-agency Yemen
++stories were rejected — the guard now lets an assigned country=YE
++win, gates region only for country-less rows, rescues bare-code
++rows only with a corroborating Yemen city location, and both hero
++and rail share one merged fetch (country door + region door).
++
++Static-contract tests (isolated). Live proof is the production build
+++ Jest run alongside this file — the typed ref means the build
++itself now proves every chained method exists in the .d.ts.
++"""
++
++from pathlib import Path
++
++FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_no_phantom_globe_methods_remain():
++    g = _read("src/components/feed/globe-map.tsx")
++    assert ".pointLabel(" not in g
++    assert ".arcStrokeWidth(" not in g
++    assert ".labelDotColor(" not in g
++
++
++def test_real_242_api_and_typed_ref():
++    g = _read("src/components/feed/globe-map.tsx")
++    assert ".arcStroke(0.35)" in g
++    assert ".labelIncludeDot(true)" in g
++    assert "globe.setPointOfView(camera)" in g
++    assert "useRef<InstanceType<typeof ThreeGlobe> | null>" in g
++
++
++def test_diagnostic_chip_never_truncates_reason():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "max-w-[420px] truncate" not in dash
++    assert "break-words" in dash
++
++
++def test_yemen_guard_v3_country_wins_region_gatesless_only():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert 'if (!a.country && a.region_class && a.region_class !== "yemen") return false;' in dash
++    assert "corroborated" in dash
++
++
++def test_yemen_shared_merged_fetch():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "async function fetchYemenClean()" in dash
++    assert 'api.getNews({ region_class: "yemen", sort: "date_desc", size: 100 })' in dash
++    assert "setYemenHero(y.slice(0, 20))" in dash
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index a4bee1f..de0e153 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -69,21 +69,53 @@ const FILTERS: { key: FilterKey; label: DictKey }[] = [
+  * region/location country disagreements.
+  */
+ function yemenClean(a: NewsArticle): boolean {
+-  if (a.country && a.country.code?.toUpperCase() !== "YE") return false;
+-  const m = (a.geo_matched_country ?? "").trim();
+-  if (m.length === 1 || m.length === 2) return false;
+-  if (a.region_class && a.region_class !== "yemen") return false;
++  const code = a.country?.code?.toUpperCase();
++  if (a.country && code && code !== "YE") return false;
++  // Batch 23: region_class is derived from the SOURCE country at
++  // ingest, so a Reuters/AP Yemen story carries "international" —
++  // rejecting on it starved the rail. With country=YE assigned by
++  // the gazetteer, country wins; region only gates country-less rows.
++  if (!a.country && a.region_class && a.region_class !== "yemen") return false;
+   if (a.location && a.country && a.location.country_id != null && a.location.country_id !== a.country.id) return false;
++  const m = (a.geo_matched_country ?? "").trim();
++  if (m.length === 1 || m.length === 2) {
++    // Bare-code fingerprint of the pre-fix pollution ("YE" inside
++    // "yesterday") — unless a Yemen city location corroborates it.
++    const corroborated =
++      a.location?.country_id != null && a.country != null && a.location.country_id === a.country.id;
++    if (!corroborated) return false;
++  }
+   return true;
+ }
+ 
++/** Batch 23: both backend doors to Yemen rows (country + region
++ * class), merged/deduped, guard-filtered once — shared by the hero
++ * strip and the intel rail so they can never disagree/starve
++ * independently. */
++async function fetchYemenClean(): Promise<NewsArticle[]> {
++  const [byCountry, byRegion] = await Promise.allSettled([
++    api.getNews({ country_code: "YE", sort: "date_desc", size: 100 }),
++    api.getNews({ region_class: "yemen", sort: "date_desc", size: 100 }),
++  ]);
++  const merged = new Map<number, NewsArticle>();
++  for (const r of [byCountry, byRegion]) {
++    if (r.status === "fulfilled") {
++      for (const a of r.value.items ?? []) merged.set(a.id, a);
++    }
++  }
++  return [...merged.values()]
++    .filter(yemenClean)
++    .sort((x, y) =>
++      (y.published_at ?? y.fetched_at ?? "").localeCompare(x.published_at ?? x.fetched_at ?? ""),
++    );
++}
++
+ async function fetchFilter(f: FilterKey): Promise<NewsArticle[]> {
+   switch (f) {
+     case "yemen":
+-      const items = (await api.getNews({ country_code: "YE", sort: "date_desc", size: 100 })).items ?? [];
+-      // Client guard: the Yemen rail must never surface a non-Yemen item,
+-      // even when a source was miscategorised at ingest time.
+-      return items.filter(yemenClean).slice(0, 14); // Batch 19: over-fetch, guard, slice
++      // Batch 23: shared merged fetch (country + region doors),
++      // guard-filtered, then sliced for the rail.
++      return (await fetchYemenClean()).slice(0, 14);
+     case "breaking":
+       return (await api.getNews({ is_breaking: true, sort: "date_desc", size: 14 })).items ?? [];
+     case "mideast":
+@@ -315,11 +347,11 @@ export default function DashboardPage() {
+       try {
+         const [s, y] = await Promise.all([
+           api.getStats(),
+-          api.getNews({ country_code: "YE", sort: "date_desc", size: 20 }).catch(() => null),
++          fetchYemenClean().catch(() => [] as NewsArticle[]),
+         ]);
+         if (!cancelled) {
+           setStats(s);
+-          setYemenHero((y?.items ?? []).filter(yemenClean));
++          setYemenHero(y.slice(0, 20));
+         }
+       } catch (e) {
+         if (!cancelled) {
+@@ -514,7 +546,7 @@ export default function DashboardPage() {
+             )}
+             {globeFailed && globeError && (
+               <div className="absolute bottom-3 start-3 z-30 flex items-center gap-2 border border-red-500/50 bg-black/70 px-2 py-1 font-mono text-[9px] tracking-wider text-red-300 backdrop-blur-md" dir="ltr">
+-                <span className="max-w-[420px] truncate">GLOBE OFFLINE: {globeError}</span>
++                <span className="max-w-[min(600px,78vw)] whitespace-normal break-words text-left">GLOBE OFFLINE: {globeError}</span>
+                 <button
+                   type="button"
+                   onClick={() => { setGlobeError(null); setGlobeFailed(false); setGlobeRetry((n) => n + 1); }}
+diff --git a/frontend/src/components/feed/globe-map.tsx b/frontend/src/components/feed/globe-map.tsx
+index e6b8f03..3f06e9d 100644
+--- a/frontend/src/components/feed/globe-map.tsx
++++ b/frontend/src/components/feed/globe-map.tsx
+@@ -15,9 +15,17 @@ import { api, type MapPoint } from "@/lib/api";
+  * map endpoints as IntelMap, animated great-arc routes between the
+  * busiest cities and the Sanaa hub, and city labels.
+  *
+- * three-globe 2.45 is class-based (`new ThreeGlobe()` is an Object3D),
++ * three-globe 2.42.4 is class-based (`new ThreeGlobe()` is an Object3D),
+  * so the renderer/scene/camera/controls are managed here directly.
+  *
++ * Batch 23 root cause (from the user's on-screen diagnostic): Batch
++ * 21/22 called globe.gl-style methods that do not exist in
++ * three-globe 2.42 — `pointLabel`, `arcStrokeWidth`, `labelDotColor`
++ * — hidden by an `any`-typed ref. Every chain below is now the real
++ * 2.42 API (verified against the installed .d.ts), the ref is typed
++ * so a wrong name fails the build, and `setPointOfView(camera)` is
++ * fed every frame as the library documents.
++ *
+  * Failure contract: ANY WebGL/library/data-boot failure calls
+  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
+  * The globe is a progressive enhancement, never a single point of
+@@ -102,8 +110,7 @@ export function GlobeMap({
+   onFallback?: (reason?: string) => void;
+ }) {
+   const mountRef = useRef<HTMLDivElement | null>(null);
+-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-  const globeRef = useRef<any>(null);
++  const globeRef = useRef<InstanceType<typeof ThreeGlobe> | null>(null);
+   const failedRef = useRef(false);
+   const fallbackRef = useRef(onFallback);
+   fallbackRef.current = onFallback;
+@@ -207,9 +214,13 @@ export function GlobeMap({
+         }, 4000);
+       });
+ 
++      globe.setPointOfView(camera);
+       const tick = () => {
+         raf = requestAnimationFrame(tick);
+         controls.update();
++        // Documented integration: layers (labels/arcs) need the live
++        // camera POV to stay synchronized with the view.
++        globe.setPointOfView(camera);
+         renderer.render(scene, camera);
+       };
+       tick();
+@@ -221,8 +232,7 @@ export function GlobeMap({
+         camera.aspect = w / h;
+         camera.updateProjectionMatrix();
+         try {
+-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-          (globe as any).rendererSize?.(new THREE.Vector2(w, h));
++          globe.rendererSize(new THREE.Vector2(w, h));
+         } catch {
+           /* internal sizing hint only */
+         }
+@@ -318,27 +328,28 @@ export function GlobeMap({
+     try {
+       globe
+         .pointsData(pts)
+-        .pointLat((d: MapPoint) => d.latitude)
+-        .pointLng((d: MapPoint) => d.longitude)
+-        .pointColor((d: MapPoint) => pointColor(d))
+-        .pointRadius((d: MapPoint) => (d.is_breaking ? 0.55 : 0.38))
++        .pointLat((d) => (d as MapPoint).latitude)
++        .pointLng((d) => (d as MapPoint).longitude)
++        .pointColor((d) => pointColor(d as MapPoint))
++        .pointRadius((d) => ((d as MapPoint).is_breaking ? 0.55 : 0.38))
+         .pointAltitude(() => 0.012)
+-        .pointLabel((d: MapPoint) =>
+-          String(d.title ?? "").replace(/</g, "&lt;").slice(0, 120)
+-        )
++        // NOTE: no .pointLabel in three-globe 2.42 (globe.gl only) —
++        // Batch 23 removed it; city labels below carry the names.
+         .arcsData(arcs)
+-        .arcColor((d: { color: string }) => d.color)
+-        .arcStrokeWidth(0.35)
++        .arcColor((d: unknown) => (d as { color: string }).color)
++        .arcStroke(0.35)
+         .arcDashLength(0.38)
+         .arcDashGap(0.12)
+         .arcDashAnimateTime(4200)
+         .labelsData(cities.slice(0, 12))
+-        .labelLat((d: CityAgg) => d.lat)
+-        .labelLng((d: CityAgg) => d.lng)
+-        .labelText((d: CityAgg) => d.name)
++        .labelLat((d) => (d as CityAgg).lat)
++        .labelLng((d) => (d as CityAgg).lng)
++        .labelText((d) => (d as CityAgg).name)
+         .labelSize(() => 0.85)
+         .labelDotRadius(() => 0.28)
+-        .labelDotColor(() => "#22d3ee")
++        .labelIncludeDot(true)
++        // NOTE: no .labelDotColor in three-globe 2.42 — the dot takes
++        // the label color (Batch 23).
+         .labelColor(() => "rgba(226,246,255,0.92)")
+         .labelResolution(2);
+     } catch (err) {

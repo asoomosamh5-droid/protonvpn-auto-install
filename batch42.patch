@@ -1,0 +1,383 @@
+From 331820c96760c87e844ea6ce4de8fcc172fad360 Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@arena.local>
+Date: Sun, 27 Dec 2026 23:13:39 +0000
+Subject: [PATCH] Batch 42: live camera viewer on click (dashboard tiles +
+ cameras page), 5s auto-refresh stream, 30s tile refresh
+
+---
+ backend/tests/test_batch42.py                 | 52 +++++++++++
+ frontend/src/app/cameras/page.tsx             |  9 +-
+ frontend/src/app/dashboard/page.tsx           | 12 ++-
+ frontend/src/components/feed/authed-img.tsx   | 42 ++++++---
+ .../src/components/feed/camera-viewer.tsx     | 89 +++++++++++++++++++
+ frontend/src/lib/api.ts                       |  1 +
+ frontend/src/lib/i18n.tsx                     |  4 +
+ 7 files changed, 190 insertions(+), 19 deletions(-)
+ create mode 100644 backend/tests/test_batch42.py
+ create mode 100644 frontend/src/components/feed/camera-viewer.tsx
+
+diff --git a/backend/tests/test_batch42.py b/backend/tests/test_batch42.py
+new file mode 100644
+index 0000000..68a6532
+--- /dev/null
++++ b/backend/tests/test_batch42.py
+@@ -0,0 +1,52 @@
++"""Batch 42 (CAMERA VIEWER): the Batch 41 proxy made thumbnails
++render (proven in the user's own screenshot of /cameras), but
++clicking any camera still did nothing — dashboard tiles were
++plain Links to /cameras, and the /cameras table rows/thumbs had
++no click handler at all. Batch 42 adds a live viewer: click a
++dashboard tile, a /cameras thumbnail, or a camera name to open
++a large proxied stream that re-pulls every 5s (dashboard tiles
++themselves refresh every 30s), with Esc/backdrop close.
++
++Static-contract tests (isolated). Live proof is the production
++build + Jest run alongside this file.
++"""
++
++from pathlib import Path
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_viewer_component_live_refresh():
++    viewer = _read("src/components/feed/camera-viewer.tsx")
++    assert "refreshMs={5000}" in viewer
++    assert "Escape" in viewer and "LIVE" in viewer
++    assert "cam_openLive" in viewer  # original-stream fallback link
++
++
++def test_authedimg_supports_refresh():
++    comp = _read("src/components/feed/authed-img.tsx")
++    assert "refreshMs" in comp and "setInterval" in comp
++    api_ts = _read("src/lib/api.ts")
++    assert 'cache: "no-store"' in api_ts  # polls never serve the 55s cache
++
++
++def test_dashboard_tiles_open_viewer():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "onClick={() => setViewingCam(c)}" in dash
++    assert "<CameraViewer camera={viewingCam}" in dash
++    assert "refreshMs={30000}" in dash
++    assert '<Link key={c.id} href="/cameras"' not in dash  # tiles no longer just navigate away
++
++
++def test_cameras_page_rows_open_viewer():
++    page = _read("src/app/cameras/page.tsx")
++    assert page.count("onClick={() => setViewing(c)}") >= 2  # name + thumbnail
++    assert "<CameraViewer camera={viewing}" in page
++    i18n = _read("src/lib/i18n.tsx")
++    assert i18n.count("cam_watchLive:") == 2  # ar + en
++    assert i18n.count("cam_autoRefresh:") == 2
+diff --git a/frontend/src/app/cameras/page.tsx b/frontend/src/app/cameras/page.tsx
+index dc7fae7..6b076df 100644
+--- a/frontend/src/app/cameras/page.tsx
++++ b/frontend/src/app/cameras/page.tsx
+@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
+ import { Card } from "@/components/ui/card";
+ import { PageHeader } from "@/components/ui/page-header";
+ import { AuthedImg } from "@/components/feed/authed-img";
++import { CameraViewer } from "@/components/feed/camera-viewer";
+ import {
+   api,
+   type CameraItem,
+@@ -49,6 +50,7 @@ export default function CamerasPage() {
+   const [openSource, setOpenSource] = useState(false);
+   const [openCamera, setOpenCamera] = useState(false);
+   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
++  const [viewing, setViewing] = useState<CameraItem | null>(null);  // Batch 42 live viewer
+ 
+   const sources = useQuery({ queryKey: ["camera-sources"], queryFn: () => api.getCameraSources({ active_only: true }) });
+   const cameras = useQuery({ queryKey: ["cameras"], queryFn: () => api.getCameras({ enabled_only: true }) });
+@@ -239,7 +241,7 @@ export default function CamerasPage() {
+               {camItems.map((c) => (
+                 <tr key={c.id} className="group border-b transition-colors last:border-b-0 hover:bg-accent/40">
+                   <td className="p-3 font-mono">{c.id}</td>
+-                  <td className="p-3" dir="auto">{c.name}</td>
++                  <td className="p-3" dir="auto"><button type="button" onClick={() => setViewing(c)} className="font-bold text-primary hover:underline">{c.name}</button></td>
+                   <td className="p-3 text-[11px] text-muted-foreground" dir="auto">{srcItems.find((x) => x.id === c.source_id)?.name ?? c.source_id}</td>
+                   <td className="p-3 text-[11px] text-muted-foreground">{c.content_type}</td>
+                   <td className="p-3">
+@@ -249,7 +251,9 @@ export default function CamerasPage() {
+                   </td>
+                   <td className="p-3">
+                     {c.source_url ? (
+-                      <AuthedImg cameraId={c.id} alt="" title={c.name} className="h-12 w-16 rounded-lg object-cover border" />
++                      <button type="button" onClick={() => setViewing(c)} title={t("cam_watchLive")} className="block transition-opacity hover:opacity-80">
++                        <AuthedImg cameraId={c.id} alt="" title={c.name} className="h-12 w-16 rounded-lg object-cover border" />
++                      </button>
+                     ) : (
+                       <div className="h-12 w-16 rounded bg-muted flex items-center justify-center text-[10px] text-muted-foreground">{t("noPreview")}</div>
+                     )}
+@@ -269,6 +273,7 @@ export default function CamerasPage() {
+           </table>
+         </div>
+       </Card>
++      <CameraViewer camera={viewing} onClose={() => setViewing(null)} />
+     </div>
+   );
+ }
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 5df4be6..2855ce4 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -38,6 +38,7 @@ const GlobeMap = dynamic(
+ import { LIVE_CHANNELS } from "@/components/feed/live-tv";
+ import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+ import { AuthedImg } from "@/components/feed/authed-img";
++import { CameraViewer } from "@/components/feed/camera-viewer";
+ import { api, ApiError, type CameraItem, type DashboardStats, type NewsArticle } from "@/lib/api";
+ import { useI18n, type DictKey } from "@/lib/i18n";
+ import { formatDate, formatNumber, timeAgo, type UiLang } from "@/lib/format";
+@@ -375,7 +376,8 @@ export default function DashboardPage() {
+   const [globeRange, setGlobeRange] = useState<GlobeRange>("all");
+   // Batch 31: bottom trio becomes dock-toggled floating popups (xl).
+   const [openPanel, setOpenPanel] = useState<"live" | "cams" | "insights" | "intel" | "status" | null>(null);
+-  const [liveVideoId, setLiveVideoId] = useState<string | null | undefined>(undefined);  // Batch 40: undefined=poster, null=offline, string=embed id
++  const [liveVideoId, setLiveVideoId] = useState<string | null | undefined>(undefined);
++  const [viewingCam, setViewingCam] = useState<CameraItem | null>(null);  // Batch 42 live viewer  // Batch 40: undefined=poster, null=offline, string=embed id
+   const router = useRouter();
+   const queryClient = useQueryClient();
+ 
+@@ -817,8 +819,8 @@ export default function DashboardPage() {
+           ) : (
+             <div className="grid min-h-0 flex-1 grid-cols-3 gap-px overflow-hidden bg-border/60">
+               {cameras.map((c) => (
+-                <Link key={c.id} href="/cameras" className="group relative block min-h-[104px] bg-black" title={c.location_name || c.name}>
+-                  <AuthedImg cameraId={c.id} alt={c.name} className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
++                <button key={c.id} type="button" onClick={() => setViewingCam(c)} className="group relative block min-h-[104px] w-full bg-black text-start" title={t("cam_watchLive")}>
++                  <AuthedImg cameraId={c.id} alt={c.name} refreshMs={30000} className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
+                   <span className="absolute start-1.5 top-1.5 inline-flex items-center gap-1 bg-black/70 px-1 py-px font-mono text-[7px] font-bold tracking-[0.18em] text-red-300" dir="ltr">
+                     <span className="h-1 w-1 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
+                     LIVE
+@@ -826,12 +828,14 @@ export default function DashboardPage() {
+                   <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1 pt-4 text-[9px] font-bold text-white" dir="auto">
+                     <span className="line-clamp-1">{c.location_name || c.name}</span>
+                   </span>
+-                </Link>
++                </button>
+               ))}
+             </div>
+           )}
+         </HudPanel>
+ 
++        <CameraViewer camera={viewingCam} onClose={() => setViewingCam(null)} />
++
+         <HudPanel
+           title={t("dash_indicators")}
+           kicker="AI INSIGHTS"
+diff --git a/frontend/src/components/feed/authed-img.tsx b/frontend/src/components/feed/authed-img.tsx
+index e2e0f83..f7fafac 100644
+--- a/frontend/src/components/feed/authed-img.tsx
++++ b/frontend/src/components/feed/authed-img.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useEffect, useState } from "react";
++import { useEffect, useRef, useState } from "react";
+ 
+ import { api } from "@/lib/api";
+ 
+@@ -13,37 +13,53 @@ import { api } from "@/lib/api";
+  * export) and renders via an object URL. While loading or on
+  * failure it renders nothing — the cell keeps its background
+  * and labels instead of a broken-image glyph.
++ *
++ * Batch 42: optional refreshMs re-pulls the snapshot on an
++ * interval (the keep-last-frame behavior means a failed poll
++ * never blanks a live view).
+  */
+ export function AuthedImg({
+   cameraId,
+   alt = "",
+   title,
+   className,
++  refreshMs,
+ }: {
+   cameraId: number;
+   alt?: string;
+   title?: string;
+   className?: string;
++  refreshMs?: number;
+ }) {
+   const [url, setUrl] = useState<string | null>(null);
++  const urlRef = useRef<string | null>(null);
+   useEffect(() => {
+-    let objectUrl: string | null = null;
+     let cancelled = false;
+-    api
+-      .getCameraSnapshot(cameraId)
+-      .then((blob) => {
++    const load = async () => {
++      try {
++        const blob = await api.getCameraSnapshot(cameraId);
+         if (cancelled) return;
+-        objectUrl = URL.createObjectURL(blob);
+-        setUrl(objectUrl);
+-      })
+-      .catch(() => {
+-        if (!cancelled) setUrl(null);
+-      });
++        const next = URL.createObjectURL(blob);
++        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
++        urlRef.current = next;
++        setUrl(next);
++      } catch {
++        if (!cancelled) {
++          /* keep the last good frame on screen */
++        }
++      }
++    };
++    void load();
++    const timer = refreshMs ? setInterval(() => { void load(); }, refreshMs) : undefined;
+     return () => {
+       cancelled = true;
+-      if (objectUrl) URL.revokeObjectURL(objectUrl);
++      if (timer) clearInterval(timer);
++      if (urlRef.current) {
++        URL.revokeObjectURL(urlRef.current);
++        urlRef.current = null;
++      }
+     };
+-  }, [cameraId]);
++  }, [cameraId, refreshMs]);
+   if (!url) return null;
+   return <img src={url} alt={alt} title={title} className={className} />;
+ }
+diff --git a/frontend/src/components/feed/camera-viewer.tsx b/frontend/src/components/feed/camera-viewer.tsx
+new file mode 100644
+index 0000000..e1a96dc
+--- /dev/null
++++ b/frontend/src/components/feed/camera-viewer.tsx
+@@ -0,0 +1,89 @@
++"use client";
++
++import { useEffect } from "react";
++import { ExternalLink, X } from "lucide-react";
++
++import { AuthedImg } from "@/components/feed/authed-img";
++import type { CameraItem } from "@/lib/api";
++import { useI18n } from "@/lib/i18n";
++
++/**
++ * Batch 42: clicking any camera (dashboard tile or /cameras
++ * row) opens this live viewer. The snapshot re-pulls through
++ * the API proxy every 5 seconds, so the studio view behaves
++ * like a live feed instead of a frozen still. Esc / backdrop
++ * click closes.
++ */
++export function CameraViewer({
++  camera,
++  onClose,
++}: {
++  camera: Pick<CameraItem, "id" | "name" | "source_url" | "location_name"> | null;
++  onClose: () => void;
++}) {
++  const { t } = useI18n();
++  useEffect(() => {
++    if (!camera) return;
++    const onKey = (e: KeyboardEvent) => {
++      if (e.key === "Escape") onClose();
++    };
++    window.addEventListener("keydown", onKey);
++    return () => window.removeEventListener("keydown", onKey);
++  }, [camera, onClose]);
++  if (!camera) return null;
++  return (
++    <div
++      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 p-4"
++      onClick={onClose}
++      role="dialog"
++      aria-modal="true"
++    >
++      <div
++        className="w-full max-w-5xl border border-border bg-card shadow-[0_0_60px_rgba(0,0,0,0.8)]"
++        onClick={(e) => e.stopPropagation()}
++      >
++        <div className="flex items-center justify-between gap-3 px-4 py-3">
++          <div className="flex min-w-0 items-center gap-2.5">
++            <span className="inline-flex items-center gap-1.5 bg-destructive px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.18em] text-white" dir="ltr">
++              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
++              LIVE
++            </span>
++            <span className="truncate text-sm font-bold" dir="auto">
++              {camera.location_name || camera.name}
++            </span>
++          </div>
++          <button
++            type="button"
++            onClick={onClose}
++            className="shrink-0 border border-border p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
++            aria-label="Close"
++          >
++            <X className="h-4 w-4" />
++          </button>
++        </div>
++        <div className="flex aspect-video w-full items-center justify-center bg-black">
++          <AuthedImg
++            cameraId={camera.id}
++            alt={camera.name}
++            refreshMs={5000}
++            className="max-h-[70dvh] w-full object-contain"
++          />
++        </div>
++        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[11px] text-muted-foreground">
++          <span>{t("cam_autoRefresh")}</span>
++          {camera.source_url && (
++            <a
++              href={camera.source_url}
++              target="_blank"
++              rel="noopener noreferrer"
++              className="inline-flex items-center gap-1.5 font-bold text-primary hover:underline"
++            >
++              {t("cam_openLive")}
++              <ExternalLink className="h-3.5 w-3.5" />
++            </a>
++          )}
++        </div>
++      </div>
++    </div>
++  );
++}
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index f67532f..1a3710a 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -983,6 +983,7 @@ export const api = {
+     const doFetch = () => {
+       const token = getToken();
+       return fetch(`${API_BASE}/cameras/${id}/snapshot`, {
++        cache: "no-store",
+         headers: token ? { Authorization: `Bearer ${token}` } : {},
+       });
+     };
+diff --git a/frontend/src/lib/i18n.tsx b/frontend/src/lib/i18n.tsx
+index df37e3e..3a9db83 100644
+--- a/frontend/src/lib/i18n.tsx
++++ b/frontend/src/lib/i18n.tsx
+@@ -708,6 +708,8 @@ const dict = {
+     cam_source: "المصدر",
+     cam_status: "الحالة",
+     cam_openLive: "فتح البث المباشر",
++    cam_watchLive: "مشاهدة مباشرة",
++    cam_autoRefresh: "البث يتحدث تلقائيًا كل ثوانٍ",
+     cam_liveNote: "البث من المصدر الأصلي فقط — لا تُعاد استضافة الوسائط.",
+     cam_noLiveUrl: "لا يوجد رابط بث مباشر مسجّل لهذه الكاميرا.",
+     cam_viewSnapshot: "عرض اللقطة",
+@@ -1493,6 +1495,8 @@ const dict = {
+     cam_source: "Source",
+     cam_status: "Status",
+     cam_openLive: "Open live stream",
++    cam_watchLive: "Watch live",
++    cam_autoRefresh: "Stream auto-refreshes every few seconds",
+     cam_liveNote: "Stream from the original source only — media is not re-hosted.",
+     cam_noLiveUrl: "No live stream URL registered for this camera.",
+     cam_viewSnapshot: "View snapshot",
+-- 
+2.47.3
+

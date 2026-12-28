@@ -1,0 +1,395 @@
+diff --git a/backend/app/api/v1/news.py b/backend/app/api/v1/news.py
+index 900cd27..8cdfda2 100644
+--- a/backend/app/api/v1/news.py
++++ b/backend/app/api/v1/news.py
+@@ -92,6 +92,7 @@ def _map_article(article: NewsArticle, dedup_count: int = 1,
+         country=CountryRead.model_validate(article.country) if article.country else None,
+         category=CategoryRead.model_validate(article.category) if article.category else None,
+         location=LocationRead.model_validate(article.location) if article.location else None,
++        geo_matched_country=((article.article_metadata or {}).get("geo") or {}).get("matched_country_text"),
+     )
+ 
+ 
+diff --git a/backend/app/schemas/news.py b/backend/app/schemas/news.py
+index f8fd10e..c75e6b0 100644
+--- a/backend/app/schemas/news.py
++++ b/backend/app/schemas/news.py
+@@ -66,6 +66,10 @@ class NewsArticleRead(BaseModel):
+     threat_level: Optional[str] = None
+     importance_score: Optional[int] = None
+     region_class: Optional[str] = None
++    # Batch 18: gazetteer text that produced the country assignment
++    # (geo provenance). The UI uses a bare 2-letter code here as the
++    # fingerprint of the pre-fix substring-matching pollution.
++    geo_matched_country: Optional[str] = None
+     threat_factors: Optional[dict] = None
+     threat_manual: bool = False
+     # Part 22 §4 dedup group size (same-story coverage incl. this article).
+diff --git a/backend/app/services/geo.py b/backend/app/services/geo.py
+index 200b7d8..95a1315 100644
+--- a/backend/app/services/geo.py
++++ b/backend/app/services/geo.py
+@@ -66,9 +66,19 @@ def validate_coordinates(lat: Optional[float], lng: Optional[float]) -> bool:
+ 
+ 
+ def _contains_name(normalized_text: str, name: str) -> bool:
++    """Bounded name hit (Batch 18 root-cause fix).
++
++    Previously this was a raw substring test over (name_ar, name_en,
++    code): the 2-letter country CODE matched inside unrelated words —
++    "ye" inside "yesterday/years", "in" inside half of English — so
++    any article mentioning no full country name inherited an arbitrary
++    country (in production: "YE" for world/sports news). Short names
++    now require clean boundaries via _city_name_hit; full names keep
++    substring semantics.
++    """
+     if not name:
+         return False
+-    return normalize_entity_name(name) in normalized_text
++    return _city_name_hit(normalized_text, normalize_entity_name(name))
+ 
+ 
+ async def seed_geo(session: AsyncSession) -> dict:
+@@ -116,7 +126,10 @@ def match_country_in_text(text: str, countries: list[Country]) -> Optional[tuple
+     normalized = normalize_entity_name(text)
+     best: Optional[tuple[Country, str, int]] = None
+     for country in countries:
+-        for name in (country.name_ar, country.name_en, country.code):
++        # Batch 18: country CODES are not matched in free text at all —
++        # even word-bounded they collide with English function words
++        # ("in", "us", "am"...). Names (AR/EN) carry the signal.
++        for name in (country.name_ar, country.name_en):
+             if not name or len(name.strip()) < 2:
+                 continue
+             if _contains_name(normalized, name):
+@@ -171,7 +184,9 @@ async def normalize_geo_for_text(session: AsyncSession, text: str,
+     countries = (await session.execute(select(Country))).scalars().all()
+     by_norm_name: dict[str, Country] = {}
+     for c in countries:
+-        for name in (c.name_ar, c.name_en, c.code):
++        # Batch 18: country CODES are excluded from the entity index —
++        # a bare extracted entity "YE"/"IN" is noise, never a country.
++        for name in (c.name_ar, c.name_en):
+             if name:
+                 by_norm_name[normalize_entity_name(name)] = c
+ 
+diff --git a/backend/tests/test_batch14.py b/backend/tests/test_batch14.py
+index dbc3bf1..f8da24d 100644
+--- a/backend/tests/test_batch14.py
++++ b/backend/tests/test_batch14.py
+@@ -19,9 +19,10 @@ def _read(rel: str) -> str:
+ 
+ def test_keyless_esri_basemaps():
+     m = _read("src/components/feed/intel-map.tsx")
+-    assert "Canvas/World_Dark_Gray_Base" in m
++    # Batch 18: dark base switched to CARTO dark_all (near-black landmass,
++    # keyless - verified HTTP 200 tile); light stays Esri Light Gray.
++    assert "basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png" in m
+     assert "Canvas/World_Light_Gray_Base" in m
+-    assert "basemaps.cartocdn.com/dark_all" not in m
+     assert "basemaps.cartocdn.com/light_all" not in m
+     # Satellite imagery + labels stay keyless Esri services.
+     assert "World_Imagery" in m
+diff --git a/backend/tests/test_batch16.py b/backend/tests/test_batch16.py
+index f3f47ab..c8599bc 100644
+--- a/backend/tests/test_batch16.py
++++ b/backend/tests/test_batch16.py
+@@ -77,7 +77,7 @@ def test_yemen_rail_purity():
+     assert 'region_class: "yemen"' not in dash
+     assert 'country_code: "YE"' in dash
+     # Client-side guard on both Yemen rails (hero + filter rail)
+-    assert dash.count('a.country.code?.toUpperCase() === "YE"') >= 2
++    assert dash.count("filter(yemenClean)") == 2  # Batch 18 guard v2 (fingerprint-aware)
+ 
+ 
+ def test_yemen_page_and_feed_guard():
+@@ -85,4 +85,4 @@ def test_yemen_page_and_feed_guard():
+     assert 'preset={{ country_code: "YE" }}' in page  # Batch 17: no region_class condition
+     feed = _read("src/components/feed/news-feed.tsx")
+     assert "Preset-country purity" in feed
+-    assert "a.country.code?.toUpperCase() === code" in feed
++    assert "a.country.code?.toUpperCase() !== code" in feed  # Batch 18 guard v2
+diff --git a/backend/tests/test_batch17.py b/backend/tests/test_batch17.py
+index 1555224..d5b3608 100644
+--- a/backend/tests/test_batch17.py
++++ b/backend/tests/test_batch17.py
+@@ -41,7 +41,7 @@ def test_yemen_rail_not_emptied_by_region_class():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert 'region_class: "yemen"' not in dash  # Batch 16 regression reverted
+     assert 'country_code: "YE"' in dash
+-    assert dash.count('a.country.code?.toUpperCase() === "YE"') >= 2
++    assert dash.count("filter(yemenClean)") == 2  # Batch 18 guard v2
+     page = _read("src/app/yemen/page.tsx")
+     assert "region_class" not in page
+ 
+@@ -49,7 +49,7 @@ def test_yemen_rail_not_emptied_by_region_class():
+ def test_compact_map_framing_and_mood():
+     m = _read("src/components/feed/intel-map.tsx")
+     assert "compact ? [40, 29]" in m  # Arabian Peninsula framing
+-    assert "[filter:brightness(0.62)_contrast(1.18)_saturate(0.85)]" in m
++    assert "[filter:brightness" not in m  # Batch 18: filter blacked out the map; CARTO dark instead
+     assert '"rgba(34,211,238,0.30)"' in m  # solid glow clusters
+ 
+ 
+diff --git a/backend/tests/test_batch18.py b/backend/tests/test_batch18.py
+new file mode 100644
+index 0000000..722a07a
+--- /dev/null
++++ b/backend/tests/test_batch18.py
+@@ -0,0 +1,99 @@
++"""Batch 18 (ROOT FIX): the Yemen rail kept surfacing world/sports news
++(Punch Nigeria, Fox News, Japan Times) despite three rounds of UI-side
++filtering. Root cause found in geo matching: `match_country_in_text`
++tested the 2-letter country CODE as a raw substring — "ye" matched
++inside "yesterday/years", "in" inside half of English — so any article
++naming no full country inherited an arbitrary country (in production,
++YE). Fix: short names (incl. codes) require clean word boundaries via
++_city_name_hit; codes are excluded from the entity index; the match
++fingerprint is exposed (geo_matched_country) so the UI can drop
++pre-fix artifacts. Also: keyless CARTO dark basemap (near-black
++landmass like the reference displays) replaces flat Esri gray, the
++Batch 17 canvas-darkening filter (which blacked out the map) is
++removed, and the dashboard goes full-bleed with a slimmer bottom strip.
++
++Isolated tests; the matcher tests need no DB.
++"""
++
++from pathlib import Path
++from types import SimpleNamespace as NS
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def _countries():
++    return [
++        NS(code="YE", name_en="Yemen", name_ar="اليمن"),
++        NS(code="NG", name_en="Nigeria", name_ar="نيجيريا"),
++        NS(code="US", name_en="United States", name_ar="الولايات المتحدة"),
++        NS(code="IN", name_en="India", name_ar="الهند"),
++    ]
++
++
++def test_country_code_no_longer_matches_inside_words():
++    from app.services.geo import match_country_in_text
++
++    # The production pollution pattern: no country named, "ye" inside words.
++    assert match_country_in_text(
++        "I battled poultry losses put my brother through university yesterday",
++        _countries(),
++    ) is None
++    # "in" inside ordinary English must not yield India either.
++    assert match_country_in_text(
++        "Reading the news in the morning briefing", _countries()
++    ) is None
++
++
++def test_country_names_still_match():
++    from app.services.geo import match_country_in_text
++
++    m = match_country_in_text("Protests erupt in Sanaa as Yemen rallies", _countries())
++    assert m is not None and m[0].code == "YE"
++    m = match_country_in_text("آخر أخبار اليمن اليوم من عدن", _countries())
++    assert m is not None and m[0].code == "YE"
++    m = match_country_in_text("The Nigerian league resumes this weekend", _countries())
++    assert m is None or m[0].code == "NG"
++
++
++def test_country_codes_never_match_free_text():
++    from app.services.geo import match_country_in_text
++
++    # Codes collide with English function words ("in", "us") — even a
++    # standalone acronym is not a reliable text signal; names are.
++    assert match_country_in_text("YE officials confirmed the report", _countries()) is None
++    assert match_country_in_text("US officials confirmed the report", _countries()) is None
++
++
++def test_geo_fingerprint_exposed_by_api():
++    schema = (BACKEND / "app/schemas/news.py").read_text(encoding="utf-8")
++    assert "geo_matched_country" in schema
++    api = (BACKEND / "app/api/v1/news.py").read_text(encoding="utf-8")
++    assert 'geo_matched_country=((article.article_metadata or {}).get("geo")' in api
++
++
++def test_frontend_drops_code_substring_artifacts():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "function yemenClean" in dash
++    assert "geo_matched_country" in dash
++    assert dash.count("filter(yemenClean)") == 2  # rail + hero bar
++    feed = _read("src/components/feed/news-feed.tsx")
++    assert "geo_matched_country" in feed  # preset guard v2
++
++
++def test_dark_landmass_basemap_and_no_canvas_filter():
++    m = _read("src/components/feed/intel-map.tsx")
++    assert "basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png" in m
++    assert "[filter:brightness" not in m  # Batch 17 blackout filter removed
++    assert "min-h-[420px]" not in m  # legend no longer clipped by forced height
++
++
++def test_full_bleed_wall_and_slimmer_strip():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert 'className="flex w-full flex-col gap-3 p-2.5' in dash
++    assert "max-w-[1700px]" not in dash
++    assert 'h-[124px]' in dash  # live pane slimmer; map dominates
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index f70bd53..9450ce5 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -45,13 +45,29 @@ const FILTERS: { key: FilterKey; label: DictKey }[] = [
+   { key: "bookmarks", label: "nav_bookmarks" },
+ ];
+ 
++/**
++ * Batch 18 — Yemen purity v2. The backend matcher fix stops NEW
++ * miscategorisation, but rows ingested under the old substring bug
++ * carry a bare 2-letter code as geo_matched_country ("YE" matched
++ * inside "yesterday") — that fingerprint is dropped here, along with
++ * region/location country disagreements.
++ */
++function yemenClean(a: NewsArticle): boolean {
++  if (a.country && a.country.code?.toUpperCase() !== "YE") return false;
++  const m = (a.geo_matched_country ?? "").trim();
++  if (m.length === 1 || m.length === 2) return false;
++  if (a.region_class && a.region_class !== "yemen") return false;
++  if (a.location && a.country && a.location.country_id != null && a.location.country_id !== a.country.id) return false;
++  return true;
++}
++
+ async function fetchFilter(f: FilterKey): Promise<NewsArticle[]> {
+   switch (f) {
+     case "yemen":
+       const items = (await api.getNews({ country_code: "YE", sort: "date_desc", size: 14 })).items ?? [];
+       // Client guard: the Yemen rail must never surface a non-Yemen item,
+       // even when a source was miscategorised at ingest time.
+-      return items.filter((a) => !a.country || a.country.code?.toUpperCase() === "YE");
++      return items.filter(yemenClean);
+     case "breaking":
+       return (await api.getNews({ is_breaking: true, sort: "date_desc", size: 14 })).items ?? [];
+     case "mideast":
+@@ -267,7 +283,7 @@ export default function DashboardPage() {
+         ]);
+         if (!cancelled) {
+           setStats(s);
+-          setYemenHero((y?.items ?? []).filter((a) => !a.country || a.country.code?.toUpperCase() === "YE"));
++          setYemenHero((y?.items ?? []).filter(yemenClean));
+         }
+       } catch (e) {
+         if (!cancelled) {
+@@ -363,10 +379,10 @@ export default function DashboardPage() {
+   ];
+ 
+   return (
+-    <div className="mx-auto flex w-full max-w-[1700px] flex-col gap-3 p-3 lg:p-4 xl:h-[calc(100dvh-108px)] xl:min-h-[620px]">
++    <div className="flex w-full flex-col gap-3 p-2.5 lg:p-3 xl:h-[calc(100dvh-108px)] xl:min-h-[620px]">
+       {/* THEATER 01 — Yemen situation bar (first, always) */}
+       <section
+-        className="hero-yemen surface-card relative shrink-0 overflow-hidden px-4 py-3.5 text-black sm:px-5"
++        className="hero-yemen surface-card relative shrink-0 overflow-hidden px-4 py-2.5 text-black sm:px-5"
+         style={{ background: "linear-gradient(100deg, #f59e0b, #fbbf24 55%, #f59e0b)" }}
+       >
+         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+@@ -479,7 +495,7 @@ export default function DashboardPage() {
+             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#f59e0b" }} />{t("ai_events")}</span>
+             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#a78bfa" }} />{t("nav_social")}</span>
+             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "#10b981" }} />{t("cam_cameras")}</span>
+-            <span className="ms-auto hidden font-mono text-[9px] tracking-[0.2em] sm:inline" dir="ltr">ESRI DARK BASE // AUTO-REFRESH</span>
++            <span className="ms-auto hidden font-mono text-[9px] tracking-[0.2em] sm:inline" dir="ltr">CARTO DARK BASE // AUTO-REFRESH</span>
+           </div>
+         </section>
+ 
+@@ -508,7 +524,7 @@ export default function DashboardPage() {
+       <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3">
+         <HudPanel title={t("nav_live_tv")} kicker="LIVE FEED" icon={Tv} href="/live">
+           <div className="p-3">
+-            <div className="scanlines relative h-[170px] w-full overflow-hidden rounded-[3px] border border-primary/20 bg-black">
++            <div className="scanlines relative h-[124px] w-full overflow-hidden rounded-[3px] border border-primary/20 bg-black">
+               {liveStarted ? (
+                 <iframe
+                   key={liveCh.channelId}
+@@ -589,7 +605,7 @@ export default function DashboardPage() {
+                     alt={c.name}
+                     loading="lazy"
+                     referrerPolicy="no-referrer"
+-                    className="h-28 w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
++                    className="h-[76px] w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
+                   />
+                   <span className="absolute start-2 top-2 inline-flex items-center gap-1 bg-black/70 px-1.5 py-0.5 font-mono text-[8px] font-bold tracking-[0.2em] text-red-300" dir="ltr">
+                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index d8530ce..1292b6e 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -22,7 +22,7 @@ const inputCls =
+ const labelCls = "text-xs font-medium text-muted-foreground";
+ // Batch 14: Esri official services (keyless, verified HTTP 200) —
+ // Carto raster tiles began serving "API KEY REQUIRED" watermarks.
+-const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
++const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"; // Batch 18: near-black landmass (reference look), keyless, verified HTTP 200
+ const LIGHT_TILE_URL = process.env.NEXT_PUBLIC_MAP_LIGHT_TILE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+ const SATELLITE_TILE_URL = process.env.NEXT_PUBLIC_MAP_SATELLITE_URL || "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+ const SATELLITE_LABELS_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+@@ -747,7 +747,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
+   const listToggleVariant: "default" | "outline" = view === "list" ? "default" : "outline";
+ 
+   return (
+-    <div className={compact ? "flex h-full min-h-[420px] flex-col overflow-hidden" : "h-[calc(100dvh-168px)] min-h-[480px] flex flex-col gap-2 overflow-hidden"}>
++    <div className={compact ? "flex h-full min-h-0 flex-col overflow-hidden" : "h-[calc(100dvh-168px)] min-h-[480px] flex flex-col gap-2 overflow-hidden"}>
+       {!compact && counts && (
+         <div className="flex flex-wrap gap-1 text-[10px]">
+           <Badge variant="outline">{t("map_geolocated")}: {formatNumber(counts.articles_geolocated + counts.events_geolocated + counts.social_geolocated, lang)}</Badge>
+@@ -784,7 +784,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
+               which overrides Tailwind's `absolute` — the container then collapses
+               to 2px height, the canvas overflows, and real mouse clicks never
+               reach it (verified via elementsFromPoint in-browser). */}
+-          <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className={compact ? "rounded-sm border border-primary/25 overflow-hidden bg-muted [filter:brightness(0.62)_contrast(1.18)_saturate(0.85)]" : "rounded-sm border border-primary/25 overflow-hidden bg-muted"} aria-label={t("map_title")} />
++          <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className="rounded-sm border border-primary/25 overflow-hidden bg-muted" aria-label={t("map_title")} />
+ 
+           {/* Filter overlay bottom-inline-start */}
+           <div className="absolute bottom-3 start-3 z-20 flex flex-col gap-1.5 bg-background/70 backdrop-blur-md border border-primary/25 rounded-sm p-2">
+@@ -897,7 +897,7 @@ export function IntelMap({ compact = false }: { compact?: boolean } = {}) {
+                 <span className="flex items-center gap-0.5">{t("sat_cloudCover")}: <input className="h-6 w-12 rounded-md border border-input bg-background px-1 text-[10px]" type="number" min="0" max="100" step="1" value={satMaxCloudCover ?? ""} onChange={(e) => setSatMaxCloudCover(e.target.value ? Number(e.target.value) : null)} /></span>
+               </div>
+             )}
+-            {!compact && (<p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · Esri World Imagery · © OpenStreetMap contributors</p>)}
++            {!compact && (<p className="text-[9px] text-muted-foreground">{overview.data?.note ?? ""} · {t("map_provenance")}: builtin-gazetteer-v1 · © OpenStreetMap contributors · CARTO</p>)}
+           </div>
+ 
+           {/* Selected detail floating panel */}
+diff --git a/frontend/src/components/feed/news-feed.tsx b/frontend/src/components/feed/news-feed.tsx
+index d573123..dd889cf 100644
+--- a/frontend/src/components/feed/news-feed.tsx
++++ b/frontend/src/components/feed/news-feed.tsx
+@@ -161,7 +161,15 @@ export function NewsFeed({
+     // miscategorised the source.
+     if (preset?.country_code) {
+       const code = preset.country_code.toUpperCase();
+-      return all.filter((a) => !a.country || a.country.code?.toUpperCase() === code);
++      return all.filter((a) => {
++        if (a.country && a.country.code?.toUpperCase() !== code) return false;
++        // Batch 18: drop pre-fix code-substring artifacts (bare 2-letter
++        // geo match) and geo country/location disagreements.
++        const m = (a.geo_matched_country ?? "").trim();
++        if (m.length === 1 || m.length === 2) return false;
++        if (a.location && a.country && a.location.country_id != null && a.location.country_id !== a.country.id) return false;
++        return true;
++      });
+     }
+     return all;
+   }, [news.data, preset?.country_code]);
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index eb2cf9c..4e964d4 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -177,6 +177,7 @@ export interface NewsArticle {
+   threat_level: string | null;
+   importance_score: number | null;
+   region_class: string | null;
++  geo_matched_country?: string | null;
+   threat_factors: Record<string, unknown> | null;
+   threat_manual: boolean;
+   dedup_group_id: number | null;
