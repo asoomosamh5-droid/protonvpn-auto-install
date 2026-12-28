@@ -1,4 +1,4 @@
-"""OSIRIS-style globe layer proxies (Batches 51/53/54).
+"""OSIRIS-style globe layer proxies (Batches 51/53/54/55).
 
 Flights (adsb.lol), submarine cables (TeleGeography public API)
 and weather (Open-Meteo) all lack CORS for browser-direct reads,
@@ -12,6 +12,9 @@ our own authenticated endpoints:
 - GET /geo/ports    — Natural Earth world ports (maritime layer)
 - GET /geo/wind      — wind flow segments on a 10-degree grid
 - GET /geo/aqi       — US AQI for priority cities
+- GET /geo/chokepoints — strategic straits/canals (static curated list)
+- GET /geo/kp          — NOAA SWPC planetary K-index (aurora oval)
+- GET /geo/waves       — significant wave height on the wind grid (marine)
 
 Pure parsers (parse_flights/parse_cables/parse_weather) are
 unit-testable without network; responses cache in-memory.
@@ -56,6 +59,25 @@ MIL_TYPES = {
 WIND_LATS = tuple(range(-50, 66, 10))
 WIND_LONS = tuple(range(-180, 180, 10))
 WIND_MIN_KMH = 8.0
+
+KP_URL = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json"
+
+# Strategic maritime chokepoints (name, lat, lon) — static, curated.
+CHOKEPOINTS = (
+    ("Bab el-Mandeb", 12.58, 43.33),
+    ("Strait of Hormuz", 26.57, 56.25),
+    ("Suez Canal (Port Said)", 31.26, 32.30),
+    ("Strait of Gibraltar", 35.97, -5.61),
+    ("Bosphorus", 41.12, 29.04),
+    ("Strait of Malacca", 3.00, 101.20),
+    ("Singapore Strait", 1.22, 103.90),
+    ("Panama Canal (Balboa)", 8.95, -79.57),
+    ("Taiwan Strait", 24.50, 119.00),
+    ("Korea Strait (Tsushima)", 34.30, 129.10),
+    ("Lombok Strait", -8.70, 115.70),
+    ("Cape of Good Hope", -34.85, 18.47),
+    ("Mozambique Channel", -18.00, 41.00),
+)
 
 CABLES_URL = "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json"
 CABLE_PATH_CAP = 1600
@@ -293,6 +315,53 @@ def parse_aqi(data, cities=WEATHER_CITIES) -> list[dict]:
     return out
 
 
+def parse_chokepoints(rows=CHOKEPOINTS) -> list[dict]:
+    """Static chokepoint tuples -> validated maritime points."""
+    out: list[dict] = []
+    for name, lat, lon in rows:
+        if -90 <= lat <= 90 and -180 <= lon <= 180 and str(name).strip():
+            out.append({"name": str(name), "lat": float(lat),
+                        "lon": float(lon)})
+    return out
+
+
+def parse_kp(data) -> dict:
+    """SWPC 1-minute K-index list -> latest estimated Kp (0-9)."""
+    for row in reversed(data or []):
+        if not isinstance(row, dict):
+            continue
+        for key in ("estimated_kp", "kp_index"):
+            value = row.get(key)
+            if isinstance(value, (int, float)):
+                return {"kp": max(0.0, min(9.0, float(value))),
+                        "time": row.get("time_tag")}
+    return {"kp": 0.0, "time": None}
+
+
+def parse_waves(data, lats=WIND_LATS, lons=WIND_LONS) -> list[dict]:
+    """Marine wave-height chunks -> sea-state points (ocean cells only)."""
+    if data and isinstance(data[0], list):
+        chunks = list(data)
+    else:
+        rows = data if isinstance(data, list) else [data]
+        chunks = [rows[i:i + len(lons)]
+                  for i in range(0, len(rows), len(lons))]
+    out: list[dict] = []
+    for li, lat in enumerate(lats):
+        chunk = chunks[li] if li < len(chunks) else []
+        for lon, row in zip(lons, chunk):
+            current = (row or {}).get("current") or {}
+            height = current.get("wave_height")
+            if not isinstance(height, (int, float)):
+                continue
+            out.append({
+                "lat": float(lat), "lon": float(lon), "h": float(height),
+                "dir": _num(current.get("wave_direction")),
+                "period": _num(current.get("wave_period")),
+            })
+    return out
+
+
 async def _get_json(url: str):
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(30.0, connect=10.0),
@@ -404,6 +473,45 @@ async def aqi(user: User = Depends(get_current_user)):
     except Exception:
         raise HTTPException(502, "air quality data unavailable")
     return _store("aqi", parse_aqi(data))
+
+
+@router.get("/chokepoints")
+async def chokepoints(user: User = Depends(get_current_user)):
+    return parse_chokepoints()
+
+
+@router.get("/kp")
+async def kp(user: User = Depends(get_current_user)):
+    cached = _cached("kp", 900)
+    if cached is not None:
+        return cached
+    try:
+        data = await _get_json(KP_URL)
+    except Exception:
+        raise HTTPException(502, "kp data unavailable")
+    return _store("kp", parse_kp(data))
+
+
+@router.get("/waves")
+async def waves(user: User = Depends(get_current_user)):
+    cached = _cached("waves", 1800)
+    if cached is not None:
+        return cached
+    lons = ",".join(str(v) for v in WIND_LONS)
+    urls = [
+        "https://marine-api.open-meteo.com/v1/marine"
+        f"?latitude={','.join([str(lat)] * len(WIND_LONS))}&longitude={lons}"
+        "&current=wave_height,wave_direction,wave_period"
+        for lat in WIND_LATS
+    ]
+    results = await asyncio.gather(
+        *(_get_json(u) for u in urls), return_exceptions=True)
+    chunks = [r if isinstance(r, list)
+              else ([r] if isinstance(r, dict) and "error" not in r else [])
+              for r in results]
+    if not any(chunks):
+        raise HTTPException(502, "wave data unavailable")
+    return _store("waves", parse_waves(chunks))
 
 
 def parse_ticker(usgs: dict, prices: dict) -> dict:

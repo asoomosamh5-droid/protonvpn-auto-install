@@ -1003,6 +1003,9 @@ export const api = {
   getPorts: () => request<{ name: string; lat: number; lon: number }[]>("/geo/ports", {}, true),  // Batch 53
   getWind: () => request<{ coords: [number, number][]; spd: number; kind?: string }[]>("/geo/wind", {}, true),  // Batch 54
   getAqi: () => request<{ name: string; lat: number; lon: number; aqi: number; pm25: number }[]>("/geo/aqi", {}, true),  // Batch 54
+  getChokepoints: () => request<{ name: string; lat: number; lon: number }[]>("/geo/chokepoints", {}, true),  // Batch 55
+  getKp: () => request<{ kp: number; time: string | null }>("/geo/kp", {}, true),  // Batch 55
+  getWaves: () => request<{ lat: number; lon: number; h: number; dir: number; period: number }[]>("/geo/waves", {}, true),  // Batch 55
   getTicker: () => request<{ quakes: { mag: number; place: string; time: number | null }[]; prices: { symbol: string; price: number; change_24h: number }[] }>("/geo/ticker", {}, true),  // Batch 52
   createCameraSource: (payload: {
     name: string; provider: string; base_url?: string | null;

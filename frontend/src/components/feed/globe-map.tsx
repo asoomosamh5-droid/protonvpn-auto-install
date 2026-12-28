@@ -110,6 +110,12 @@ function pointColor(p: MapPoint): string {
     const a = Number((p as { _aqi?: unknown })._aqi ?? 50);
     return a <= 50 ? "#4ade80" : a <= 100 ? "#facc15" : a <= 150 ? "#fb923c" : a <= 200 ? "#f87171" : "#c084fc";
   }
+  if (p.kind === "chokepoint") return "#fb7185";
+  if (p.kind === "aurora") return "#a3e635";
+  if (p.kind === "wave") {
+    const h = Number((p as { _h?: unknown })._h ?? 0);
+    return h >= 4 ? "#a855f7" : h >= 2.5 ? "#6366f1" : h >= 1 ? "#38bdf8" : "#7dd3fc";
+  }
   if (p.kind === "port") return "#67e8f9";
   if (p.kind === "terminator") return "#94a3b8";
   if (p.kind === "satellite") return "#e0f2fe";
@@ -275,6 +281,25 @@ async function fetchSatellites(): Promise<MapPoint[]> {
 
 // Batch 52: day/night terminator — 72 points on the great circle
 // perpendicular to the subsolar direction (recomputed per render).
+function auroraRingPoints(kp: number): MapPoint[] {
+  // Batch 55: auroral oval latitude shrinks toward the equator as Kp rises.
+  const band = Math.max(50, Math.min(72, 67 - kp * 1.8));
+  const out: MapPoint[] = [];
+  let n = 0;
+  for (const sign of [1, -1]) {
+    for (let i = 0; i < 48; i++) {
+      out.push(baseGlobePoint({
+        id: -9000000 - n, kind: "aurora", title: "Auroral oval",
+        place_name: "", time: new Date().toISOString(),
+        latitude: sign * band, longitude: -180 + i * 7.5,
+        coordinate_source: "NOAA SWPC Kp", _kp: kp,
+      }));
+      n++;
+    }
+  }
+  return out;
+}
+
 function sunTerminatorPoints(now: Date): MapPoint[] {
   const start = Date.UTC(now.getUTCFullYear(), 0, 0);
   const doy = Math.floor((now.getTime() - start) / 864e5);
@@ -387,6 +412,25 @@ export function GlobeMap({
     queryFn: () => api.getAqi(),
     retry: false,
     staleTime: 900000,
+  });
+  const chokepointsQ = useQuery({
+    queryKey: ["globe-chokepoints"],
+    queryFn: () => api.getChokepoints(),
+    retry: false,
+    staleTime: 86400000,
+  });
+  const kpQ = useQuery({
+    queryKey: ["globe-kp"],
+    queryFn: () => api.getKp(),
+    retry: false,
+    staleTime: 900000,
+    refetchInterval: 900000,
+  });
+  const wavesQ = useQuery({
+    queryKey: ["globe-waves"],
+    queryFn: () => api.getWaves(),
+    retry: false,
+    staleTime: 1800000,
   });
 
   const fail = (reason?: string) => {
@@ -580,7 +624,7 @@ export function GlobeMap({
   }, []);
 
   // Live data -> points, hub arcs, city labels.
-  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}:${windQ.dataUpdatedAt}:${aqiQ.dataUpdatedAt}`;
+  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}:${windQ.dataUpdatedAt}:${aqiQ.dataUpdatedAt}:${chokepointsQ.dataUpdatedAt}:${kpQ.dataUpdatedAt}:${wavesQ.dataUpdatedAt}`;
   useEffect(() => {
     const globe = globeRef.current;
     if (!globe) return;
@@ -635,16 +679,31 @@ export function GlobeMap({
       latitude: w.lat + 1.5, longitude: w.lon + 1.5,
       coordinate_source: "Open-Meteo air quality", _aqi: w.aqi,
     }));
+    const chokepointPts = (chokepointsQ.data ?? []).map((c, i) => baseGlobePoint({
+      id: -8000000 - i, kind: "chokepoint", title: c.name, place_name: c.name,
+      latitude: c.lat, longitude: c.lon,
+      coordinate_source: "Strategic chokepoint",
+    }));
+    const wavePts = (wavesQ.data ?? []).map((w, i) => baseGlobePoint({
+      id: -10000000 - i, kind: "wave", title: "Wave height " + w.h.toFixed(1) + "m",
+      place_name: "", time: new Date().toISOString(),
+      latitude: w.lat, longitude: w.lon,
+      coordinate_source: "Open-Meteo marine", _h: w.h,
+    }));
+    const auroraPts = kpQ.data ? auroraRingPoints(kpQ.data.kp) : [];
 
     try {
       globe
-        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...aqiPts, ...terminatorPts])
+        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...aqiPts, ...chokepointPts, ...wavePts, ...auroraPts, ...terminatorPts])
         .pointLat((d) => (d as MapPoint).latitude)
         .pointLng((d) => (d as MapPoint).longitude)
         .pointColor((d) => pointColor(d as MapPoint))
         .pointRadius((d) => {
           const gp = d as MapPoint;
           if (gp.kind === "terminator") return 0.3;
+          if (gp.kind === "chokepoint") return 0.85;
+          if (gp.kind === "aurora") return 0.22 + Math.min(9, Number((gp as { _kp?: unknown })._kp ?? 0)) * 0.02;
+          if (gp.kind === "wave") return 0.35 + Math.min(0.4, Number((gp as { _h?: unknown })._h ?? 0) / 6 * 0.4);
           if (gp.kind === "flight") return (gp as { _mil?: unknown })._mil ? 0.45 : 0.3; // Batch 54
           if (gp.kind === "weather") return 0.55 + Math.min(0.4, Number((gp as { _wind?: unknown })._wind ?? 0) / 150); // Batch 53 wind swell
           if (gp.kind === "aqi") return 0.5;
