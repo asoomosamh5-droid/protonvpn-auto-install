@@ -1,0 +1,380 @@
+/* Military Tactical Theme - NEWSINTEL PRO v2.0
+   Design: Integrated map-based control panel with tactical aesthetics
+   Focus: Single unified interface for all intelligence data
+*/
+
+/* -- Root Variables -- */
+:root {
+  /* Primary Military Colors */
+  --tac-primary: #1a1a2e;
+  --tac-primary-dark: #0d0d1a;
+  --tac-accent: #e9e43b; /* Amber/yellow */
+  --tac-accent-secondary: #00ff88; /* Green */
+  --tac-accent-tertiary: #ff6b6b; /* Red */
+  --tac-text: #f5f0e2;
+  --tac-text-secondary: #a5a5a5;
+  --tac-border: #3a3a4a;
+  
+  /* Status Colors */
+  --tac-critical: #ff6b6b;
+  --tac-high: #ffa366;
+  --tac-medium: #ffd93d;
+  --tac-low: #6ecbaf;
+  --tac-informational: #4d96ff;
+  
+  /* Background layers */
+  --tac-surface: #12121f;
+  --tac-surface-elevated: #1a1a2e;
+  --tac-surface-hover: #2a2a3a;
+  
+  /* Card styles */
+  --tac-card: rgba(17, 17, 26, 0.8);
+  --tac-card-border: rgba(58, 58, 74, 0.5);
+  
+  /* Gradients */
+  --tac-gradient-primary: linear-gradient(135deg, #1a1a2e 0%, #0d0d1a 100%);
+  --tac-gradient-card: linear-gradient(135deg, rgba(17,17,26,0.8) 0%, rgba(10,10,22,0.9) 100%);
+  --tac-gradient-accent: linear-gradient(135deg, #e9e43b 0%, #ff6b6b 100%);
+}
+
+/* -- Base Reset -- */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+  background: var(--tac-primary);
+  color: var(--tac-text);
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* -- Utility Classes -- */
+.tac-center { text-align: center; }
+.tac-left { text-align: left; }
+.tac-right { text-align: right; }
+
+.mb-1 { margin-bottom: 0.25rem; }
+.mb-2 { margin-bottom: 0.5rem; }
+.mb-3 { margin-bottom: 1rem; }
+.mb-4 { margin-bottom: 1.5rem; }
+.mb-5 { margin-bottom: 3rem; }
+
+.mt-1 { margin-top: 0.25rem; }
+.mt-2 { margin-top: 0.5rem; }
+.mt-3 { margin-top: 1rem; }
+.mt-4 { margin-top: 1.5rem; }
+.mt-5 { margin-top: 3rem; }
+
+.p-1 { padding: 0.25rem; }
+.p-2 { padding: 0.5rem; }
+.p-3 { padding: 1rem; }
+.p-4 { padding: 1.5rem; }
+.p-5 { padding: 3rem; }
+
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.flex-row { flex-direction: row; }
+.items-center { align-items: center; }
+.justify-center { justify-content: center; }
+.justify-between { justify-content: space-between; }
+
+.grid { display: grid; }
+.gap-1 { gap: 0.5rem; }
+.gap-2 { gap: 1rem; }
+.gap-3 { gap: 2rem; }
+
+/* -- Alert Badges -- */
+.tac-badge {
+  display: inline-block;
+  padding: 0.2em 0.6em;
+  font-size: 75%;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--tac-primary);
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: baseline;
+  border-radius: 0.25rem;
+}
+
+.tac-badge-critical { background: var(--tac-critical); color: white; }
+.tac-badge-high { background: var(--tac-high); color: white; }
+.tac-badge-medium { background: var(--tac-medium); color: var(--tac-primary); }
+.tac-badge-low { background: var(--tac-low); color: var(--tac-primary); }
+.tac-badge-informational { background: var(--tac-informational); color: white; }
+
+/* -- Status Indicators -- */
+.tac-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.tac-status-dot-critical { background: var(--tac-critical); }
+.tac-status-dot-high { background: var(--tac-high); }
+.tac-status-dot-medium { background: var(--tac-medium); }
+.tac-status-dot-low { background: var(--tac-low); }
+.tac-status-dot-ok { background: var(--tac-accent-secondary); }
+
+/* -- Panel Styles -- */
+.tac-panel {
+  background: var(--tac-card);
+  border: 1px solid var(--tac-border);
+  border-radius: 6px;
+  backdrop-filter: blur(10px);
+  margin: 0.5rem 0;
+}
+
+.tac-panel-header {
+  background: var(--tac-surface-elevated);
+  border-bottom: 1px solid var(--tac-border);
+  border-radius: 6px 6px 0 0;
+  padding: 0.5rem 1rem;
+}
+
+.tac-panel-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--tac-text);
+  margin: 0;
+}
+
+.tac-panel-body {
+  padding: 1rem;
+}
+
+/* -- Button Styles -- */
+.tac-btn {
+  display: inline-block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: middle;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  border: 1px solid transparent;
+  padding: 0.5rem 1rem;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.tac-btn:focus-visible {
+  outline: 2px solid var(--tac-accent);
+  outline-offset: 2px;
+}
+
+.tac-btn:hover {
+  filter: brightness(1.1);
+}
+
+.tac-btn:active {
+  filter: brightness(0.95);
+}
+
+.tac-btn:disabled {
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+/* Primary action buttons */
+.tac-btn-primary {
+  background: var(--tac-accent);
+  color: var(--tac-primary);
+  border-color: var(--tac-accent);
+}
+
+.tac-btn-primary:hover {
+  background: #f5d62c;
+  border-color: #f5d62c;
+}
+
+/* Action buttons */
+.tac-btn-action {
+  background: var(--tac-surface-elevated);
+  color: var(--tac-text);
+  border-color: var(--tac-border);
+}
+
+.tac-btn-action:hover {
+  background: var(--tac-surface-hover);
+}
+
+/* Destructive actions */
+.tac-btn-destructive {
+  background: rgba(255, 107, 107, 0.1);
+  color: var(--tac-critical);
+  border-color: var(--tac-critical);
+}
+
+.tac-btn-destructive:hover {
+  background: var(--tac-critical);
+  color: white;
+}
+
+/* -- Typography -- */
+.tac-heading {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--tac-text);
+  margin-bottom: 1rem;
+}
+
+.tac-heading-2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--tac-text);
+  margin-bottom: 0.75rem;
+}
+
+.tac-body {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--tac-text-secondary);
+}
+
+.tac-caption {
+  font-size: 0.75rem;
+  color: var(--tac-text-secondary);
+}
+
+/* -- Table Styles -- */
+.tac-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tac-table th {
+  background: var(--tac-surface-elevated);
+  color: var(--tac-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--tac-border);
+}
+
+.tac-table td {
+  background: var(--tac-card);
+  color: var(--tac-text);
+  font-size: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--tac-border);
+}
+
+.tac-table tr:hover td {
+  background: var(--tac-surface-hover);
+}
+
+/* -- Map Container -- */
+.tac-map-container {
+  position: relative;
+  width: 100%;
+  height: 700px;
+  background: var(--tac-primary);
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--tac-border);
+}
+
+.tac-map-loader {
+  position: absolute;
+  inset: 0;
+  background: var(--tac-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.tac-map-loading {
+  font-size: 1.25rem;
+  color: var(--tac-text-secondary);
+}
+
+/* -- Control Panel Overlay -- */
+.tac-control-panel {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--tac-surface);
+  border-top: 1px solid var(--tac-border);
+  border-radius: 0 0 8px 8px;
+  padding: 1rem;
+  z-index: 50;
+}
+
+.tac-control-panel-inner {
+  max-width: 1920px;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+/* -- Header/Toolbar -- */
+.tac-toolbar {
+  background: var(--tac-surface-elevated);
+  border-bottom: 1px solid var(--tac-border);
+  padding: 0.75rem 1rem;
+  border-radius: 8px 8px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.tac-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.tac-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* -- Form Elements -- */
+.tac-input {
+  background: var(--tac-surface);
+  border: 1px solid var(--tac-border);
+  color: var(--tac-text);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  border-radius: 4px;
+  width: 100%;
+  transition: border-color 0.15s ease;
+}
+
+.tac-input:focus {
+  outline: none;
+  border-color: var(--tac-accent);
+}
+
+/* -- Responsive -- */
+@media (max-width: 768px) {
+  .tac-map-container {
+    height: 500px;
+  }
+  
+  .tac-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  
+  .tac-panel {
+    margin: 0.25rem 0;
+  }
+}

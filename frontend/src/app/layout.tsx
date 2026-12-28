@@ -1,9 +1,11 @@
 import "./globals.css";
+import "./theme/tactical.css";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { Providers } from "@/components/providers";
+import { TacticalLayout } from "@/components/tactical-layout";
 
 /* Self-hosted fonts (Part 29): Docker build hosts cannot reach Google
    Fonts (ETIMEDOUT), so Cairo/Inter woff2 files are vendored under
@@ -12,8 +14,8 @@ const cairo = localFont({
   src: [
     { path: "../fonts/cairo-400-arabic.woff2", weight: "400", style: "normal" },
     { path: "../fonts/cairo-400-latin.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/cairo-500-arabic.woff2", weight: "500", style: "normal" },
-    { path: "../fonts/cairo-500-latin.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/cairo-500-arabic.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/cairo-500-latin.woff2", weight: "400", style: "normal" },
     { path: "../fonts/cairo-600-arabic.woff2", weight: "600", style: "normal" },
     { path: "../fonts/cairo-600-latin.woff2", weight: "600", style: "normal" },
     { path: "../fonts/cairo-700-arabic.woff2", weight: "700", style: "normal" },
@@ -36,7 +38,7 @@ const inter = localFont({
   variable: "--font-inter",
   display: "swap",
   fallback: ["system-ui", "sans-serif"],
-});
+};
 
 export const metadata = {
   title: "عبّاد إنتل | ABBAD Intel",
@@ -48,7 +50,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="ar" dir="rtl" suppressHydrationWarning className={`h-full ${cairo.variable} ${inter.variable}`}>
       <body className="h-full bg-background text-foreground antialiased font-sans">
         <Providers>
-          <AppShell>{children}</AppShell>
+          <TacticalLayout>{children}</TacticalLayout>
         </Providers>
       </body>
     </html>
