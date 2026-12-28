@@ -13,8 +13,8 @@ const cairo = localFont({
   src: [
     { path: "../fonts/cairo-400-arabic.woff2", weight: "400", style: "normal" },
     { path: "../fonts/cairo-400-latin.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/cairo-500-arabic.woff2", weight: "500", style: "normal" },
-    { path: "../fonts/cairo-500-latin.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/cairo-500-arabic.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/cairo-500-latin.woff2", weight: "400", style: "normal" },
     { path: "../fonts/cairo-600-arabic.woff2", weight: "600", style: "normal" },
     { path: "../fonts/cairo-600-latin.woff2", weight: "600", style: "normal" },
     { path: "../fonts/cairo-700-arabic.woff2", weight: "700", style: "normal" },
