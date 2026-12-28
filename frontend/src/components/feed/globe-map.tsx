@@ -98,6 +98,11 @@ const THREAT_COLORS: Record<string, string> = {
 function pointColor(p: MapPoint): string {
   const t = String((p as { threat_level?: string }).threat_level ?? "").toUpperCase();
   if (THREAT_COLORS[t]) return THREAT_COLORS[t];
+  if (p.kind === "satellite") return "#e0f2fe";
+  if (p.kind === "earthquake") {
+    const m = Number((p as { _mag?: unknown })._mag ?? 4.5);
+    return m >= 6 ? "#ef4444" : m >= 5 ? "#f97316" : "#eab308";
+  }
   if (p.kind === "event") return "#f59e0b";
   if (p.kind === "camera") return "#10b981";
   if (p.kind === "social_post") return "#a78bfa";
@@ -167,6 +172,93 @@ function latLngToVec3(lat: number, lng: number, r: number): THREE.Vector3 {
   );
 }
 
+// Batch 50: USGS earthquakes + CelesTrak stations propagation (OSIRIS-style layers).
+interface SatLib {
+  twoline2satrec: (l1: string, l2: string) => unknown;
+  propagate: (rec: unknown, date: Date) => { position?: unknown };
+  gstime: (date: Date) => unknown;
+  eciToGeodetic: (pos: unknown, gmst: unknown) => { latitude: number; longitude: number } | null;
+  degreesLat: (rad: number) => number;
+  degreesLong: (rad: number) => number;
+}
+
+function baseGlobePoint(partial: Partial<MapPoint> & { latitude: number; longitude: number }): MapPoint {
+  return {
+    id: 0, kind: "", title: "", url: null, time: null,
+    precision: "exact", coordinate_source: "", verification_status: "verified", approx: false,
+    ...partial,
+  };
+}
+
+async function fetchEarthquakes(): Promise<MapPoint[]> {
+  const res = await fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson");
+  if (!res.ok) throw new Error("usgs " + res.status);
+  const gj = (await res.json()) as { features?: Array<{ geometry?: { coordinates?: unknown[] } | null; properties?: { mag?: unknown; place?: unknown; url?: unknown; time?: unknown } | null }> };
+  const rows = (gj.features ?? []).flatMap((f, i) => {
+    const coords = f?.geometry?.coordinates;
+    const mag = Number(f?.properties?.mag);
+    if (!Array.isArray(coords) || !Number.isFinite(mag)) return [];
+    const lat = Number(coords[1]);
+    const lng = Number(coords[0]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+    const t = Number(f?.properties?.time);
+    return [baseGlobePoint({
+      id: -1000000 - i, kind: "earthquake",
+      title: String(f?.properties?.place ?? "Earthquake"),
+      place_name: String(f?.properties?.place ?? ""),
+      url: typeof f?.properties?.url === "string" ? f.properties.url : null,
+      time: Number.isFinite(t) ? new Date(t).toISOString() : null,
+      latitude: lat, longitude: lng,
+      coordinate_source: "USGS", is_breaking: mag >= 6,
+      _mag: mag,
+    })];
+  });
+  rows.sort((a, b) => Number(b._mag ?? 0) - Number(a._mag ?? 0));
+  return rows.slice(0, 180);
+}
+
+async function fetchSatellites(): Promise<MapPoint[]> {
+  const res = await fetch("https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle");
+  if (!res.ok) throw new Error("celestrak " + res.status);
+  const text = await res.text();
+  const satLib = (await import("satellite.js")) as unknown as SatLib;
+  const lines = text.split("\n").map((x) => x.trim()).filter(Boolean);
+  const now = new Date();
+  const gmst = satLib.gstime(now);
+  const seen = new Set<string>();
+  const out: MapPoint[] = [];
+  for (let i = 0; i + 2 < lines.length; i += 3) {
+    const name = lines[i];
+    const l1 = lines[i + 1];
+    const l2 = lines[i + 2];
+    if (!l1.startsWith("1 ") || !l2.startsWith("2 ")) continue;
+    const norad = l1.slice(2, 7).trim();
+    if (seen.has(norad)) continue;
+    seen.add(norad);
+    try {
+      const rec = satLib.twoline2satrec(l1, l2);
+      const pv = satLib.propagate(rec, now);
+      if (!pv?.position || typeof pv.position !== "object") continue;
+      const geo = satLib.eciToGeodetic(pv.position, gmst);
+      if (!geo) continue;
+      const lat = satLib.degreesLat(geo.latitude);
+      const lng = satLib.degreesLong(geo.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      out.push(baseGlobePoint({
+        id: -2000000 - out.length, kind: "satellite",
+        title: name, place_name: name,
+        time: now.toISOString(),
+        latitude: lat, longitude: lng,
+        coordinate_source: "CelesTrak",
+      }));
+    } catch {
+      continue;
+    }
+    if (out.length >= 120) break;
+  }
+  return out;
+}
+
 export function GlobeMap({
   range = "all",
   onFallback,
@@ -202,6 +294,19 @@ export function GlobeMap({
     queryKey: ["globe-social", query],
     queryFn: () => api.getMapPoints("social", query),
     retry: false,
+  });
+  const earthquakesQ = useQuery({
+    queryKey: ["globe-earthquakes"],
+    queryFn: fetchEarthquakes,
+    retry: false,
+    staleTime: 300000,
+  });
+  const satellitesQ = useQuery({
+    queryKey: ["globe-satellites"],
+    queryFn: fetchSatellites,
+    retry: false,
+    staleTime: 60000,
+    refetchInterval: 60000,
   });
 
   const fail = (reason?: string) => {
@@ -395,7 +500,7 @@ export function GlobeMap({
   }, []);
 
   // Live data -> points, hub arcs, city labels.
-  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}`;
+  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}`;
   useEffect(() => {
     const globe = globeRef.current;
     if (!globe) return;
@@ -427,11 +532,16 @@ export function GlobeMap({
 
     try {
       globe
-        .pointsData(pts)
+        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? [])])
         .pointLat((d) => (d as MapPoint).latitude)
         .pointLng((d) => (d as MapPoint).longitude)
         .pointColor((d) => pointColor(d as MapPoint))
-        .pointRadius((d) => ((d as MapPoint).is_breaking ? 0.95 : 0.65))
+        .pointRadius((d) => {
+          const gp = d as MapPoint;
+          if (gp.kind === "satellite") return 0.32;
+          if (gp.kind === "earthquake") return Math.min(1.15, 0.45 + Number((gp as { _mag?: unknown })._mag ?? 4.5) * 0.09);
+          return gp.is_breaking ? 0.95 : 0.65;
+        })
         .pointResolution(20)
         .pointAltitude(() => 0.02)
         // NOTE: no .pointLabel in three-globe 2.42 (globe.gl only) —
