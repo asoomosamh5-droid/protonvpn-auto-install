@@ -1,5 +1,5 @@
 import "./globals.css";
-import "./theme/tactical.css";
+import "../theme/tactical.css";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 

@@ -1,40 +1,40 @@
 "use client";
 
 import { TacticalLayout } from "@/components/tactical-layout";
+import dynamic from "next/dynamic";
+import { useState } from "react";
+import { useI18n } from "@/lib/i18n";
+
+const NewsMap = dynamic(
+  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
+  {
+    ssr: false,
+    loading: () => <div className="flex h-[60vh] items-center justify-center p-8">جاري تحميل البيانات...</div>,
+  },
+);
 
 export default function DashboardPage() {
+  const { t } = useI18n();
+  const [view, setView] = useState<"map" | "list">("map");
+
   return (
     <TacticalLayout>
-      <div className="min-h-screen">
-        <h1 className="tac-heading-2 text-2xl mb-4">لوحة التحكم الاستخباراتية</h1>
-        <p className="tac-caption mb-8">
-          النظام مركزي الآن - جميع البيانات داخل الخريطة التفاعلية
+      <div className="min-h-screen flex flex-col">
+        <h1 className="tac-heading-2 text-2xl mb-4">
+          {t("nav_news")}
+        </h1>
+        <p className="tac-caption mb-4">
+          {t("dash_on_demand")}
         </p>
-        <div className="tac-panel tac-panel-height-64">
-          <div className="tac-panel-header">
-            <h2 className="tac-panel-title">حالة النظام</h2>
-          </div>
-          <div className="tac-panel-body">
-            <div className="flex items-center gap-3">
-              <span className="tac-status-dot tac-status-dot-ok" />
-              <span className="tac-caption">القاعدة جاهزة</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="tac-status-dot tac-status-dot-ok" /></span>
-              <span className="tac-caption">الذاكرة المؤقتة</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="tac-status-dot tac-status-dot-ok" /></span>
-              <span className="tac-caption">شبكة الويب</span>
-            </div>
-          </div>
+        <div className="flex-1">
+          <IntelMap compact />
         </div>
-        <div className="tac-panel tac-panel-height-96">
+        <div className="tac-panel tac-panel-height-96 mt-4">
           <div className="tac-panel-header">
-            <h2 className="tac-panel-title">آخر الأخبار</h2>
+            <h2 className="tac-panel-title">{t("dash_on_demand")}</h2>
           </div>
           <div className="tac-panel-body">
-            <div className="space-y-2">
+            <div className="space-y-2 max-h-64 overflow-y-auto">
               <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#ff6b6b" }}>
                 <span className="tac-badge tac-badge-critical">حرج</span>
                 <span className="truncate w-48 line-clamp-1" dir="auto">

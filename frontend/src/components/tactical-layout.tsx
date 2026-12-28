@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import { Activity, MapPin, Newspaper, Tv, Video, Zap, ArrowLeft } from "lucide-react";
 
 const IntelMap = dynamic(
   () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
@@ -67,7 +65,6 @@ export function TacticalLayout({ children }: { children?: ReactNode }) {
 
   return (
     <div className="tac-container min-h-screen flex flex-col">
-      {/* شريط الأدوات العسكري */}
       <header className="tac-toolbar">
         <div className="tac-toolbar-left flex items-center gap-3">
           <span className="h-3 w-3 animate-ping rounded-full bg-red-500" />
@@ -75,16 +72,14 @@ export function TacticalLayout({ children }: { children?: ReactNode }) {
           <span className="tac-badge tac-badge-critical">حالة تأهب</span>
         </div>
         <div className="tac-toolbar-right flex items-center gap-2">
-          <Link href="/dashboard" className="tac-btn tac-btn-action">لوحة التحكم</Link>
-          <Link href="/map" className="tac-btn tac-btn-primary">الخريطة الحية</Link>
-          <Link href="/news" className="tac-btn tac-btn-action">الأخبار</Link>
-          <Link href="/events" className="tac-btn tac-btn-action">الأحداث</Link>
-          <Link href="/social" className="tac-btn tac-btn-action">التواصل</Link>
-          <Link href="/alerts" className="tac-btn tac-btn-action">التنبيهات</Link>
+          <a href="/dashboard" className="tac-btn tac-btn-action">لوحة التحكم</a>
+          <a href="/map" className="tac-btn tac-btn-primary">الخريطة الحية</a>
+          <a href="/news" className="tac-btn tac-btn-action">الأخبار</a>
+          <a href="/events" className="tac-btn tac-btn-action">الأحداث</a>
+          <a href="/social" className="tac-btn tac-btn-action">التواصل</a>
+          <a href="/alerts" className="tac-btn tac-btn-action">التنبيهات</a>
         </div>
       </header>
-
-      {/* المحتوى الرئيسي */}
       <main className="flex-1 flex flex-col relative">
         {children}
       </main>
