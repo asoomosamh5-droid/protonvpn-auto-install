@@ -996,6 +996,10 @@ export const api = {
   // Batch 40: resolve a channel's current live videoId (live_stream embeds are dead).
   resolveLiveStream: (channelId: string) =>
     request<{ channel_id: string; video_id: string | null; live: boolean }>(`/live/resolve/${channelId}`),
+  // Batch 51: OSIRIS-style globe layers proxied by /geo.
+  getFlights: () => request<{ lat: number; lon: number; alt: number; flight: string }[]>("/geo/flights", {}, true),
+  getCables: () => request<{ name: string; coords: [number, number][] }[]>("/geo/cables", {}, true),
+  getWeather: () => request<{ name: string; lat: number; lon: number; temp: number }[]>("/geo/weather", {}, true),
   createCameraSource: (payload: {
     name: string; provider: string; base_url?: string | null;
     config?: Record<string, unknown> | null; is_enabled?: boolean;

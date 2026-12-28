@@ -98,6 +98,11 @@ const THREAT_COLORS: Record<string, string> = {
 function pointColor(p: MapPoint): string {
   const t = String((p as { threat_level?: string }).threat_level ?? "").toUpperCase();
   if (THREAT_COLORS[t]) return THREAT_COLORS[t];
+  if (p.kind === "flight") return "#fde68a";
+  if (p.kind === "weather") {
+    const t = Number((p as { _temp?: unknown })._temp ?? 20);
+    return t >= 30 ? "#ef4444" : t >= 20 ? "#f97316" : t >= 10 ? "#eab308" : t >= 0 ? "#22d3ee" : "#7dd3fc";
+  }
   if (p.kind === "satellite") return "#e0f2fe";
   if (p.kind === "earthquake") {
     const m = Number((p as { _mag?: unknown })._mag ?? 4.5);
@@ -308,6 +313,25 @@ export function GlobeMap({
     staleTime: 60000,
     refetchInterval: 60000,
   });
+  const flightsQ = useQuery({
+    queryKey: ["globe-flights"],
+    queryFn: () => api.getFlights(),
+    retry: false,
+    staleTime: 20000,
+    refetchInterval: 30000,
+  });
+  const weatherQ = useQuery({
+    queryKey: ["globe-weather"],
+    queryFn: () => api.getWeather(),
+    retry: false,
+    staleTime: 900000,
+  });
+  const cablesQ = useQuery({
+    queryKey: ["globe-cables"],
+    queryFn: () => api.getCables(),
+    retry: false,
+    staleTime: 86400000,
+  });
 
   const fail = (reason?: string) => {
     if (failedRef.current) return;
@@ -500,7 +524,7 @@ export function GlobeMap({
   }, []);
 
   // Live data -> points, hub arcs, city labels.
-  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}`;
+  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}`;
   useEffect(() => {
     const globe = globeRef.current;
     if (!globe) return;
@@ -530,20 +554,38 @@ export function GlobeMap({
         color: c.color,
       }));
 
+    const flightPts = (flightsQ.data ?? []).map((f, i) => baseGlobePoint({
+      id: -3000000 - i, kind: "flight", title: f.flight || "Aircraft",
+      place_name: f.flight || "", time: new Date().toISOString(),
+      latitude: f.lat, longitude: f.lon,
+      coordinate_source: "ADS-B (adsb.lol)", _alt: f.alt,
+    }));
+    const weatherPts = (weatherQ.data ?? []).map((w, i) => baseGlobePoint({
+      id: -4000000 - i, kind: "weather", title: w.name, place_name: w.name,
+      latitude: w.lat, longitude: w.lon,
+      coordinate_source: "Open-Meteo", _temp: w.temp,
+    }));
+
     try {
       globe
-        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? [])])
+        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts])
         .pointLat((d) => (d as MapPoint).latitude)
         .pointLng((d) => (d as MapPoint).longitude)
         .pointColor((d) => pointColor(d as MapPoint))
         .pointRadius((d) => {
           const gp = d as MapPoint;
+          if (gp.kind === "flight") return 0.3;
+          if (gp.kind === "weather") return 0.55;
           if (gp.kind === "satellite") return 0.32;
           if (gp.kind === "earthquake") return Math.min(1.15, 0.45 + Number((gp as { _mag?: unknown })._mag ?? 4.5) * 0.09);
           return gp.is_breaking ? 0.95 : 0.65;
         })
         .pointResolution(20)
-        .pointAltitude(() => 0.02)
+        .pointAltitude((d) => {
+          const gp = d as MapPoint;
+          if (gp.kind === "flight") return 0.02 + Math.min(0.1, Number((gp as { _alt?: unknown })._alt ?? 0) / 400000);
+          return 0.02;
+        })
         // NOTE: no .pointLabel in three-globe 2.42 (globe.gl only) —
         // Batch 23 removed it; city labels below carry the names.
         .arcsData(arcs)
@@ -570,7 +612,15 @@ export function GlobeMap({
         // NOTE: no .labelDotColor in three-globe 2.42 — the dot takes
         // the label color (Batch 23).
         .labelColor(() => "rgba(226,246,255,0.92)")
-        .labelResolution(2);
+        .labelResolution(2)
+        .pathsData(cablesQ.data ?? [])
+        .pathPoints((d) => (d as { coords: [number, number][] }).coords)
+        .pathPointLat((pt) => (pt as [number, number])[0])
+        .pathPointLng((pt) => (pt as [number, number])[1])
+        .pathPointAlt(() => 0.008)
+        .pathColor(() => "rgba(56,189,248,0.4)")
+        .pathStroke(() => 0.55)
+        .pathTransitionDuration(0);
     } catch (err) {
       fail("DATA: " + (err instanceof Error ? err.message : String(err)));
     }
