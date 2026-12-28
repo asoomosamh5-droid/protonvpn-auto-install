@@ -58,7 +58,7 @@ def test_parse_weather_aligns_cities():
     data = [{"current": {"temperature_2m": 18.5}},
             {"current": {"temperature_2m": 7}}]
     out = parse_weather(data, cities)
-    assert out[0] == {"name": "Sanaa", "lat": 15.35, "lon": 44.19, "temp": 18.5}
+    assert out[0] == {"name": "Sanaa", "lat": 15.35, "lon": 44.19, "temp": 18.5, "precip_mm": 0.0, "wind_kmh": 0.0, "wind_dir": 0.0, "code": 0}  # Batch 53 fields
     assert out[1]["temp"] == 7.0
 
 

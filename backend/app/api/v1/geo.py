@@ -1,4 +1,4 @@
-"""OSIRIS-style globe layer proxies (Batch 51).
+"""OSIRIS-style globe layer proxies (Batches 51/53).
 
 Flights (adsb.lol), submarine cables (TeleGeography public API)
 and weather (Open-Meteo) all lack CORS for browser-direct reads,
@@ -8,7 +8,8 @@ our own authenticated endpoints:
 - GET /geo/flights  — 10 regional ADS-B queries merged/deduped
 - GET /geo/cables   — TeleGeography cable routes, simplified
   (data credit: TeleGeography Submarine Cable Map, CC BY-SA 4.0)
-- GET /geo/weather  — current temperature for priority cities
+- GET /geo/weather  — temperature, rain and wind for priority cities
+- GET /geo/ports    — Natural Earth world ports (maritime layer)
 
 Pure parsers (parse_flights/parse_cables/parse_weather) are
 unit-testable without network; responses cache in-memory.
@@ -47,6 +48,12 @@ FLIGHTS_CAP = 700
 CABLES_URL = "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json"
 CABLE_PATH_CAP = 1600
 CABLE_PART_POINTS = 48
+
+PORTS_URL = (
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector"
+    "/master/geojson/ne_10m_ports.geojson"
+)
+PORTS_CAP = 600
 
 WEATHER_CITIES = (
     ("Sanaa", 15.35, 44.19), ("Aden", 12.78, 45.03),
@@ -147,19 +154,62 @@ def parse_cables(data: dict) -> list[dict]:
     return paths
 
 
+def _num(value, default=0.0) -> float:
+    return float(value) if isinstance(value, (int, float)) else default
+
+
 def parse_weather(data, cities=WEATHER_CITIES) -> list[dict]:
-    """Open-Meteo multi-location response -> aligned city temps."""
+    """Open-Meteo multi-location response -> aligned city weather.
+
+    Batch 53: precipitation (rain), wind speed/direction and the WMO
+    weather code join temperature to drive OSIRIS wind/rain styling.
+    """
     rows = data if isinstance(data, list) else [data]
     out: list[dict] = []
     for i, city in enumerate(cities):
         if i >= len(rows):
             break
-        temp = ((rows[i] or {}).get("current") or {}).get("temperature_2m")
+        current = (rows[i] or {}).get("current") or {}
+        temp = current.get("temperature_2m")
         if not isinstance(temp, (int, float)):
             continue
         name, lat, lon = city
-        out.append({"name": name, "lat": lat, "lon": lon, "temp": float(temp)})
+        out.append({
+            "name": name, "lat": lat, "lon": lon, "temp": float(temp),
+            "precip_mm": _num(current.get("precipitation")),
+            "wind_kmh": _num(current.get("wind_speed_10m")),
+            "wind_dir": _num(current.get("wind_direction_10m")),
+            "code": int(_num(current.get("weather_code"))),
+        })
     return out
+
+
+def parse_ports(data: dict) -> list[dict]:
+    """Natural Earth ports GeoJSON -> maritime layer points.
+
+    Sorted by scalerank (lower = more significant port), capped at
+    PORTS_CAP; malformed features skipped.
+    Data: Natural Earth (public domain).
+    """
+    rows = []
+    for feature in (data or {}).get("features") or []:
+        geom = feature.get("geometry") or {}
+        if geom.get("type") != "Point":
+            continue
+        props = feature.get("properties") or {}
+        name = str(props.get("name") or "").strip()
+        coords = geom.get("coordinates") or []
+        try:
+            lng, lat = float(coords[0]), float(coords[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if not name or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            continue
+        rank = props.get("scalerank")
+        rows.append((rank if isinstance(rank, (int, float)) else 99,
+                     {"name": name, "lat": lat, "lon": lng}))
+    rows.sort(key=lambda r: r[0])
+    return [r[1] for r in rows[:PORTS_CAP]]
 
 
 async def _get_json(url: str):
@@ -210,13 +260,27 @@ async def weather(user: User = Depends(get_current_user)):
     lons = ",".join(str(c[2]) for c in WEATHER_CITIES)
     url = (
         "https://api.open-meteo.com/v1/forecast"
-        f"?latitude={lats}&longitude={lons}&current=temperature_2m&timezone=GMT"
+        f"?latitude={lats}&longitude={lons}&timezone=GMT"
+        "&current=temperature_2m,precipitation,wind_speed_10m"
+        ",wind_direction_10m,weather_code"
     )
     try:
         data = await _get_json(url)
     except Exception:
         raise HTTPException(502, "weather data unavailable")
     return _store("weather", parse_weather(data))
+
+
+@router.get("/ports")
+async def ports(user: User = Depends(get_current_user)):
+    cached = _cached("ports", 86400)
+    if cached is not None:
+        return cached
+    try:
+        data = await _get_json(PORTS_URL)
+    except Exception:
+        raise HTTPException(502, "port data unavailable")
+    return _store("ports", parse_ports(data))
 
 
 def parse_ticker(usgs: dict, prices: dict) -> dict:

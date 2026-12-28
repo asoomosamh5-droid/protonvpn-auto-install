@@ -999,7 +999,8 @@ export const api = {
   // Batch 51: OSIRIS-style globe layers proxied by /geo.
   getFlights: () => request<{ lat: number; lon: number; alt: number; flight: string }[]>("/geo/flights", {}, true),
   getCables: () => request<{ name: string; coords: [number, number][] }[]>("/geo/cables", {}, true),
-  getWeather: () => request<{ name: string; lat: number; lon: number; temp: number }[]>("/geo/weather", {}, true),
+  getWeather: () => request<{ name: string; lat: number; lon: number; temp: number; precip_mm?: number; wind_kmh?: number; wind_dir?: number; code?: number }[]>("/geo/weather", {}, true),
+  getPorts: () => request<{ name: string; lat: number; lon: number }[]>("/geo/ports", {}, true),  // Batch 53
   getTicker: () => request<{ quakes: { mag: number; place: string; time: number | null }[]; prices: { symbol: string; price: number; change_24h: number }[] }>("/geo/ticker", {}, true),  // Batch 52
   createCameraSource: (payload: {
     name: string; provider: string; base_url?: string | null;

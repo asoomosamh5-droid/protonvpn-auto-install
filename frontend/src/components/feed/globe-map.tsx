@@ -100,9 +100,13 @@ function pointColor(p: MapPoint): string {
   if (THREAT_COLORS[t]) return THREAT_COLORS[t];
   if (p.kind === "flight") return "#fde68a";
   if (p.kind === "weather") {
+    // Batch 53 (rain): wet cities turn blue, intensity by mm.
+    const rain = Number((p as { _precip?: unknown })._precip ?? 0);
+    if (rain > 0) return rain >= 10 ? "#2563eb" : rain >= 2 ? "#3b82f6" : "#60a5fa";
     const t = Number((p as { _temp?: unknown })._temp ?? 20);
     return t >= 30 ? "#ef4444" : t >= 20 ? "#f97316" : t >= 10 ? "#eab308" : t >= 0 ? "#22d3ee" : "#7dd3fc";
   }
+  if (p.kind === "port") return "#67e8f9";
   if (p.kind === "terminator") return "#94a3b8";
   if (p.kind === "satellite") return "#e0f2fe";
   if (p.kind === "earthquake") {
@@ -362,6 +366,12 @@ export function GlobeMap({
     retry: false,
     staleTime: 86400000,
   });
+  const portsQ = useQuery({
+    queryKey: ["globe-ports"],
+    queryFn: () => api.getPorts(),
+    retry: false,
+    staleTime: 86400000,
+  });
 
   const fail = (reason?: string) => {
     if (failedRef.current) return;
@@ -554,7 +564,7 @@ export function GlobeMap({
   }, []);
 
   // Live data -> points, hub arcs, city labels.
-  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}`;
+  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}`;
   useEffect(() => {
     const globe = globeRef.current;
     if (!globe) return;
@@ -595,11 +605,17 @@ export function GlobeMap({
       id: -4000000 - i, kind: "weather", title: w.name, place_name: w.name,
       latitude: w.lat, longitude: w.lon,
       coordinate_source: "Open-Meteo", _temp: w.temp,
+      _precip: w.precip_mm ?? 0, _wind: w.wind_kmh ?? 0,
+    }));
+    const portPts = (portsQ.data ?? []).map((p, i) => baseGlobePoint({
+      id: -6000000 - i, kind: "port", title: p.name, place_name: p.name,
+      latitude: p.lat, longitude: p.lon,
+      coordinate_source: "Natural Earth ports",
     }));
 
     try {
       globe
-        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...terminatorPts])
+        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...terminatorPts])
         .pointLat((d) => (d as MapPoint).latitude)
         .pointLng((d) => (d as MapPoint).longitude)
         .pointColor((d) => pointColor(d as MapPoint))
@@ -607,7 +623,7 @@ export function GlobeMap({
           const gp = d as MapPoint;
           if (gp.kind === "terminator") return 0.3;
           if (gp.kind === "flight") return 0.3;
-          if (gp.kind === "weather") return 0.55;
+          if (gp.kind === "weather") return 0.55 + Math.min(0.4, Number((gp as { _wind?: unknown })._wind ?? 0) / 150); // Batch 53 wind swell
           if (gp.kind === "satellite") return 0.32;
           if (gp.kind === "earthquake") return Math.min(1.15, 0.45 + Number((gp as { _mag?: unknown })._mag ?? 4.5) * 0.09);
           return gp.is_breaking ? 0.95 : 0.65;
