@@ -217,66 +217,50 @@ export default function CamerasPage() {
         </Card>
       )}
 
-      {/* List */}
-      <Card className="surface-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-start text-sm">
-            <thead className="bg-primary/5 text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="p-3">#{t("id")}</th>
-                <th className="p-3">{t("name")}</th>
-                <th className="p-3">{t("source")}</th>
-                <th className="p-3">{t("type")}</th>
-                <th className="p-3">{t("status")}</th>
-                <th className="p-3">{t("preview")}</th>
-                <th className="p-3">{t("actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {camItems.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="p-12 text-center text-muted-foreground space-y-2">
-                    <Video className="mx-auto h-8 w-8 opacity-20" />
-                    <p>{t("cam_empty")}</p>
-                    <p className="text-[11px]">{t("cam_emptyHint")}</p>
-                  </td>
-                </tr>
-              )}
-              {camItems.map((c) => (
-                <tr key={c.id} className="group border-b transition-colors last:border-b-0 hover:bg-accent/40">
-                  <td className="p-3 font-mono">{c.id}</td>
-                  <td className="p-3" dir="auto"><button type="button" onClick={() => setViewing(c)} className="font-bold text-primary hover:underline">{c.name}</button></td>
-                  <td className="p-3 text-[11px] text-muted-foreground" dir="auto">{srcItems.find((x) => x.id === c.source_id)?.name ?? c.source_id}</td>
-                  <td className="p-3 text-[11px] text-muted-foreground">{c.content_type}</td>
-                  <td className="p-3">
-                    <Badge variant={c.is_enabled ? "default" : "outline"}>
-                      {c.is_enabled ? t("src_stateActive") : t("src_stateDisabled")}
-                    </Badge>
-                  </td>
-                  <td className="p-3">
-                    {c.source_url ? (
-                      <button type="button" onClick={() => setViewing(c)} title={t("cam_watchLive")} className="block transition-opacity hover:opacity-80">
-                        <AuthedImg cameraId={c.id} alt="" title={c.name} className="h-12 w-16 rounded-lg object-cover border" />
-                      </button>
-                    ) : (
-                      <div className="h-12 w-16 rounded bg-muted flex items-center justify-center text-[10px] text-muted-foreground">{t("noPreview")}</div>
-                    )}
-                  </td>
-                  <td className="p-3">
-                    <Button size="sm" variant="ghost" onClick={() => {
-                      if (!c.is_enabled) return;
-                      toggleMut.mutate(c);
-                    }} disabled={!c.is_enabled || toggleMut.isPending}>
-                      {c.is_enabled ? <Power className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => { if (confirm(t("confirmDelete"))) deleteMut.mutate(c.id); }}><Trash2 className="h-3 w-3" /></Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {/* Batch 49: card grid — 1500+ cameras read as a wall, not a table */}
+      {camItems.length === 0 ? (
+        <Card className="surface-card p-12 text-center text-muted-foreground space-y-2">
+          <Video className="mx-auto h-8 w-8 opacity-20" />
+          <p>{t("cam_empty")}</p>
+          <p className="text-[11px]">{t("cam_emptyHint")}</p>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          {camItems.map((c) => (
+            <div key={c.id} className="surface-card group overflow-hidden transition-colors hover:border-primary/50">
+              <button type="button" onClick={() => setViewing(c)} title={t("cam_watchLive")} className="relative block aspect-video w-full bg-black">
+                {c.source_url ? (
+                  <AuthedImg cameraId={c.id} alt="" title={c.name} className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center gap-1.5 text-[10px] text-muted-foreground"><Video className="h-4 w-4 opacity-40" />{t("noPreview")}</span>
+                )}
+                {c.content_type === "stream" && (
+                  <span className="absolute start-1.5 top-1.5 inline-flex items-center gap-1 bg-black/70 px-1.5 py-0.5 font-mono text-[8px] font-bold tracking-[0.18em] text-red-300" dir="ltr"><span className="h-1 w-1 animate-pulse rounded-full bg-red-500" aria-hidden="true" />LIVE</span>
+                )}
+                {c.country_code && (
+                  <span className="absolute end-1.5 top-1.5 bg-black/70 px-1.5 py-0.5 font-mono text-[8px] font-bold tracking-[0.18em] text-white/90" dir="ltr">{c.country_code}</span>
+                )}
+              </button>
+              <div className="p-3">
+                <button type="button" onClick={() => setViewing(c)} className="line-clamp-2 min-h-[2.5rem] text-start text-sm font-bold leading-snug text-primary hover:underline" dir="auto">{c.name}</button>
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <span className="truncate" dir="auto">{srcItems.find((x) => x.id === c.source_id)?.name ?? c.source_id}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1"><span className={cn("h-1.5 w-1.5 rounded-full", c.is_enabled ? "bg-emerald-400" : "bg-muted-foreground")} />{c.is_enabled ? t("src_stateActive") : t("src_stateDisabled")}</span>
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                  <span className="truncate" dir="auto">{c.location_name || c.region || ""}</span>
+                  <span className="shrink-0 font-mono" dir="ltr">{c.content_type}</span>
+                </div>
+                <div className="mt-2 flex items-center gap-1 border-t border-border/60 pt-2">
+                  <Button size="sm" variant="ghost" onClick={() => { if (!c.is_enabled) return; toggleMut.mutate(c); }} disabled={!c.is_enabled || toggleMut.isPending}>{c.is_enabled ? <Power className="h-3 w-3" /> : <Play className="h-3 w-3" />}</Button>
+                  <Button size="sm" variant="outline" onClick={() => { if (confirm(t("confirmDelete"))) deleteMut.mutate(c.id); }}><Trash2 className="h-3 w-3" /></Button>
+                  <span className="ms-auto font-mono text-[10px] text-muted-foreground" dir="ltr">#{c.id}</span>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
-      </Card>
+      )}
       {camPages > 1 && (
         <div className="flex items-center justify-between">
           <Button size="sm" variant="outline" disabled={camPage <= 1} onClick={() => { setCamPage((p) => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("previous")}</Button>
