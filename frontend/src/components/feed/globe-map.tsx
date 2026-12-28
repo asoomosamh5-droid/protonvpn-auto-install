@@ -82,7 +82,7 @@ import { api, type MapPoint } from "@/lib/api";
  * failure. Data is the platform's real geolocated feed (no fixtures):
  * only the arc *routes* are derived geometry between real cities.
  */
-export type GlobeRange = "all" | "24h" | "7d";
+export type GlobeRange = "all" | "24h" | "48h" | "72h" | "7d";  // Batch 52: timeline slider steps
 
 const COUNTRIES_URL =
   "https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json";
@@ -103,6 +103,7 @@ function pointColor(p: MapPoint): string {
     const t = Number((p as { _temp?: unknown })._temp ?? 20);
     return t >= 30 ? "#ef4444" : t >= 20 ? "#f97316" : t >= 10 ? "#eab308" : t >= 0 ? "#22d3ee" : "#7dd3fc";
   }
+  if (p.kind === "terminator") return "#94a3b8";
   if (p.kind === "satellite") return "#e0f2fe";
   if (p.kind === "earthquake") {
     const m = Number((p as { _mag?: unknown })._mag ?? 4.5);
@@ -264,6 +265,39 @@ async function fetchSatellites(): Promise<MapPoint[]> {
   return out;
 }
 
+// Batch 52: day/night terminator — 72 points on the great circle
+// perpendicular to the subsolar direction (recomputed per render).
+function sunTerminatorPoints(now: Date): MapPoint[] {
+  const start = Date.UTC(now.getUTCFullYear(), 0, 0);
+  const doy = Math.floor((now.getTime() - start) / 864e5);
+  const declRad = -23.44 * Math.cos((((doy + 10) / 365.25) * 2 * Math.PI)) * (Math.PI / 180);
+  const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60;
+  let subLng = 180 - 15 * utcHours;
+  while (subLng > 180) subLng -= 360;
+  while (subLng < -180) subLng += 360;
+  const subLngRad = (subLng * Math.PI) / 180;
+  const sx = Math.cos(declRad) * Math.cos(subLngRad);
+  const sy = Math.cos(declRad) * Math.sin(subLngRad);
+  const sz = Math.sin(declRad);
+  let ux = -sy, uy = sx, uz = 0;
+  const ul = Math.hypot(ux, uy);
+  if (ul < 1e-6) { ux = 1; uy = 0; uz = 0; } else { ux /= ul; uy /= ul; }
+  const vx = sy * uz - sz * uy;
+  const vy = sz * ux - sx * uz;
+  const vz = sx * uy - sy * ux;
+  const out: MapPoint[] = [];
+  for (let i = 0; i < 72; i++) {
+    const th = (i / 72) * 2 * Math.PI;
+    const px = ux * Math.cos(th) + vx * Math.sin(th);
+    const py = uy * Math.cos(th) + vy * Math.sin(th);
+    const pz = uz * Math.cos(th) + vz * Math.sin(th);
+    const lat = (Math.asin(Math.max(-1, Math.min(1, pz))) * 180) / Math.PI;
+    const lng = (Math.atan2(py, px) * 180) / Math.PI;
+    out.push(baseGlobePoint({ id: -5000000 - i, kind: "terminator", title: "", latitude: lat, longitude: lng, coordinate_source: "solar" }));
+  }
+  return out;
+}
+
 export function GlobeMap({
   range = "all",
   onFallback,
@@ -277,12 +311,8 @@ export function GlobeMap({
   const fallbackRef = useRef(onFallback);
   fallbackRef.current = onFallback;
 
-  const dateFrom =
-    range === "all"
-      ? undefined
-      : new Date(Date.now() - (range === "24h" ? 864e5 : 7 * 864e5))
-          .toISOString()
-          .slice(0, 10);
+  const rangeHours = range === "all" ? 0 : range === "7d" ? 168 : parseInt(range, 10) || 24;
+  const dateFrom = rangeHours === 0 ? undefined : new Date(Date.now() - rangeHours * 36e5).toISOString().slice(0, 10);
   const query = { date_from: dateFrom };
 
   const newsQ = useQuery({
@@ -554,6 +584,7 @@ export function GlobeMap({
         color: c.color,
       }));
 
+    const terminatorPts = sunTerminatorPoints(new Date());
     const flightPts = (flightsQ.data ?? []).map((f, i) => baseGlobePoint({
       id: -3000000 - i, kind: "flight", title: f.flight || "Aircraft",
       place_name: f.flight || "", time: new Date().toISOString(),
@@ -568,12 +599,13 @@ export function GlobeMap({
 
     try {
       globe
-        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts])
+        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...terminatorPts])
         .pointLat((d) => (d as MapPoint).latitude)
         .pointLng((d) => (d as MapPoint).longitude)
         .pointColor((d) => pointColor(d as MapPoint))
         .pointRadius((d) => {
           const gp = d as MapPoint;
+          if (gp.kind === "terminator") return 0.3;
           if (gp.kind === "flight") return 0.3;
           if (gp.kind === "weather") return 0.55;
           if (gp.kind === "satellite") return 0.32;

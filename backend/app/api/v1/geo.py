@@ -217,3 +217,57 @@ async def weather(user: User = Depends(get_current_user)):
     except Exception:
         raise HTTPException(502, "weather data unavailable")
     return _store("weather", parse_weather(data))
+
+
+def parse_ticker(usgs: dict, prices: dict) -> dict:
+    """USGS top quakes + CoinGecko prices -> ticker payload."""
+    quakes = []
+    for f in (usgs or {}).get("features") or []:
+        props = f.get("properties") or {}
+        mag, place = props.get("mag"), props.get("place")
+        if isinstance(mag, (int, float)) and place:
+            quakes.append({
+                "mag": float(mag), "place": str(place)[:120],
+                "time": props.get("time"),
+            })
+    quakes.sort(key=lambda q: -q["mag"])
+    symbols = {"bitcoin": "BTC", "ethereum": "ETH", "tether-gold": "XAU"}
+    price_rows = []
+    for cid, sym in symbols.items():
+        row = (prices or {}).get(cid) or {}
+        usd, change = row.get("usd"), row.get("usd_24h_change")
+        if isinstance(usd, (int, float)):
+            price_rows.append({
+                "symbol": sym, "price": float(usd),
+                "change_24h": float(change) if isinstance(change, (int, float)) else 0.0,
+            })
+    return {"quakes": quakes[:5], "prices": price_rows}
+
+
+@router.get("/ticker")
+async def ticker(user: User = Depends(get_current_user)):
+    cached = _cached("ticker", 300)
+    if cached is not None:
+        return cached
+
+    async def _safe(url: str):
+        try:
+            return await _get_json(url)
+        except Exception:
+            return {}
+
+    usgs, coin = await asyncio.gather(
+        _safe("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson"),
+        _safe(
+            "https://api.coingecko.com/api/v3/simple/price"
+            "?ids=bitcoin,ethereum,tether-gold&vs_currencies=usd"
+            "&include_24hr_change=true"
+        ),
+    )
+    result = parse_ticker(
+        usgs if isinstance(usgs, dict) else {},
+        coin if isinstance(coin, dict) else {},
+    )
+    if not result["quakes"] and not result["prices"]:
+        raise HTTPException(502, "ticker data unavailable")
+    return _store("ticker", result)

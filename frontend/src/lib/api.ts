@@ -1000,6 +1000,7 @@ export const api = {
   getFlights: () => request<{ lat: number; lon: number; alt: number; flight: string }[]>("/geo/flights", {}, true),
   getCables: () => request<{ name: string; coords: [number, number][] }[]>("/geo/cables", {}, true),
   getWeather: () => request<{ name: string; lat: number; lon: number; temp: number }[]>("/geo/weather", {}, true),
+  getTicker: () => request<{ quakes: { mag: number; place: string; time: number | null }[]; prices: { symbol: string; price: number; change_24h: number }[] }>("/geo/ticker", {}, true),  // Batch 52
   createCameraSource: (payload: {
     name: string; provider: string; base_url?: string | null;
     config?: Record<string, unknown> | null; is_enabled?: boolean;

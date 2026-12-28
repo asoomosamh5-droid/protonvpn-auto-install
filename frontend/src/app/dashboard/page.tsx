@@ -707,6 +707,20 @@ export default function DashboardPage() {
             </button>
           ))}
         </span>
+        <span className="ms-auto hidden shrink-0 items-center gap-2 md:ms-0 lg:flex" dir="ltr">
+          <span className="font-mono text-[8px] font-bold tracking-[0.15em] text-muted-foreground">TIME</span>
+          <input
+            type="range"
+            min={1}
+            max={7}
+            step={1}
+            value={globeRange === "all" ? 7 : globeRange === "7d" ? 7 : Math.min(7, Math.max(1, Math.round(parseInt(globeRange, 10) / 24) || 1))}
+            onChange={(e) => { const d = Number(e.target.value); setGlobeRange(d <= 1 ? "24h" : d >= 7 ? "7d" : (`${d * 24}h` as GlobeRange)); }}
+            className="h-1 w-24 cursor-pointer accent-primary"
+            aria-label="Timeline days"
+          />
+          <span className="font-mono text-[9px] font-bold tracking-[0.15em] text-muted-foreground">{globeRange === "all" ? "ALL" : globeRange.toUpperCase()}</span>
+        </span>
       </div>
 
       {/* BOTTOM MOSAIC — LIVE NEWS | LIVE WEBCAMS | AI INSIGHTS (reference row) */}

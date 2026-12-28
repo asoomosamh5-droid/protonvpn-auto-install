@@ -35,13 +35,34 @@ export function BreakingTicker() {
 
   const items = breaking.data?.items ?? [];
 
+  const tickerQ = useQuery({
+    queryKey: ["geo-ticker"],
+    queryFn: () => api.getTicker(),
+    enabled,
+    refetchInterval: 300000,
+    retry: false,
+  });
+
   // All hooks must run unconditionally, above every early return —
   // otherwise the hook count changes between renders when breaking
   // items appear/disappear and React throws #310, blanking the shell.
   const [translating, setTranslating] = useState<Set<number>>(new Set());
   const [translations, setTranslations] = useState<Map<number, string>>(new Map());
 
-  if (!enabled || items.length === 0) return null;
+  const extras = [
+    ...(tickerQ.data?.quakes ?? []).map((q) => ({
+      key: `q-${q.place}`,
+      dot: q.mag >= 6 ? "bg-red-500" : q.mag >= 5 ? "bg-orange-500" : "bg-yellow-500",
+      text: `M${q.mag.toFixed(1)} · ${q.place}`,
+    })),
+    ...(tickerQ.data?.prices ?? []).map((pr) => ({
+      key: `p-${pr.symbol}`,
+      dot: pr.change_24h >= 0 ? "bg-emerald-400" : "bg-red-400",
+      text: `${pr.symbol} $${pr.price.toLocaleString(undefined, { maximumFractionDigits: pr.price >= 1000 ? 0 : 2 })} ${pr.change_24h >= 0 ? "▲" : "▼"}${Math.abs(pr.change_24h).toFixed(1)}%`,
+    })),
+  ];
+
+  if (!enabled || (items.length === 0 && extras.length === 0)) return null;
 
   const handleTranslate = async (articleId: number, sourceLang: string | null | undefined) => {
     const src = sourceLang || "ar";
@@ -83,6 +104,7 @@ export function BreakingTicker() {
   };
 
   const doubled = [...items, ...items];
+  const doubledExtras = [...extras, ...extras];
   return (
     <div className="flex items-stretch border-b bg-destructive/10" role="marquee" aria-label={t("nav_breaking")}>
       <span className="flex shrink-0 items-center gap-1.5 bg-destructive px-3 py-1.5 text-xs font-bold text-destructive-foreground">
@@ -122,6 +144,12 @@ export function BreakingTicker() {
               </div>
             );
           })}
+          {doubledExtras.map((x, i) => (
+            <span key={`${x.key}-${i}`} className="inline-flex items-center gap-2 text-xs font-medium">
+              <span className={`h-1.5 w-1.5 rounded-full ${x.dot}`} />
+              <span dir="auto">{x.text}</span>
+            </span>
+          ))}
         </div>
       </div>
     </div>
