@@ -455,7 +455,7 @@ export default function DashboardPage() {
   // with raw URLs kept working).
   useEffect(() => {
     let cancelled = false;
-    api.getCameras({ enabled_only: true })
+    api.getCameras({ enabled_only: true, size: 100 })  // Batch 47: see ARGUS streams beyond page 1
       .then((r) => { if (!cancelled) { const all = r.items ?? []; all.sort((a, b) => Number(!!b.stream_url) - Number(!!a.stream_url)); setCameras(all.slice(0, 6)); } })  // Batch 43: video cameras lead the tile wall
       .catch(() => { /* panel shows empty state */ })
       .finally(() => { if (!cancelled) setCamLoading(false); });

@@ -46,7 +46,7 @@ def test_live_switcher_and_real_cameras():
     dash = _read("src/app/dashboard/page.tsx")
     assert "liveIdx" in dash
     assert "www.youtube.com/embed/${liveVideoId}" in dash  # Batch 40 by-id player
-    assert "getCameras({ enabled_only: true })" in dash
+    assert "getCameras({ enabled_only: true, size: 100 })" in dash  # Batch 47 full first hundred
     assert "AuthedImg" in dash  # Batch 41 proxied snapshots
     assert "camTick" not in dash  # Batch 39: busting throttled to black
 
