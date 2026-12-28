@@ -19,11 +19,17 @@ https://github.com/GoSlowPoke168/Argus
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import mmap
 import tempfile
+from collections import Counter
 from collections.abc import Iterator
+from datetime import datetime, timezone
 from pathlib import Path
+
+logger = logging.getLogger("argus_import")
 
 import httpx
 from sqlalchemy import func, select
@@ -156,72 +162,108 @@ def map_feature(feature: dict) -> dict | None:
     }
 
 
-async def _download(dest: str) -> None:
+async def _download(dest: str) -> int:
+    downloaded = 0
     async with httpx.AsyncClient(
-        timeout=httpx.Timeout(180.0, connect=15.0), follow_redirects=True
+        timeout=httpx.Timeout(300.0, connect=15.0), follow_redirects=True
     ) as client:
         async with client.stream("GET", DATASET_URL) as resp:
             resp.raise_for_status()
             with open(dest, "wb") as fh:
                 async for chunk in resp.aiter_bytes(1 << 20):
                     fh.write(chunk)
+                    downloaded += len(chunk)
+                    if downloaded % (16 << 20) < (1 << 20):
+                        logger.info(
+                            "argus download %.0f MB...", downloaded / 1048576)
+    return downloaded
+
+
+_IMPORT_LOCK = asyncio.Lock()
 
 
 async def import_argus_cameras(session) -> int:
-    """Import priority ARGUS cameras once. Returns rows inserted;
-    0 when the ARGUS source already has cameras (steady state)."""
-    source = (await session.execute(
-        select(CameraSource).where(CameraSource.name == SOURCE_NAME)
-    )).scalar_one_or_none()
-    if source is not None:
-        count = (await session.execute(
-            select(func.count()).select_from(Camera)
-            .where(Camera.source_id == source.id)
-        )).scalar_one()
-        if count:
-            return 0
-    else:
-        source = CameraSource(
-            name=SOURCE_NAME,
-            provider="argus-opencctv",
-            base_url="https://github.com/GoSlowPoke168/Argus",
-            is_enabled=True,
-        )
-        session.add(source)
-        await session.flush()
+    """Import priority ARGUS cameras, resumably (Batch 46).
 
-    tmp = tempfile.NamedTemporaryFile(
-        suffix=".geojson", delete=False, dir="/tmp")
-    tmp_path = tmp.name
-    tmp.close()
-    inserted = 0
-    try:
-        await _download(tmp_path)
-        per_country: dict[str, int] = {}
-        batch: list[Camera] = []
-        for feature in _iter_features(tmp_path):
-            if inserted >= TOTAL_CAP:
-                break
-            row = map_feature(feature)
-            if row is None:
-                continue
-            country = row.pop("_country")
-            if per_country.get(country, 0) >= COUNTRY_CAPS[country]:
-                continue
-            per_country[country] = per_country.get(country, 0) + 1
-            batch.append(Camera(source_id=source.id, **row))
-            inserted += 1
-            if len(batch) >= 200:
+    Commits every batch, so a free-tier spin-down or restart mid-
+    import keeps progress; the next boot tops up to TOTAL_CAP from
+    the existing rows instead of restarting. Returns rows inserted
+    by this run (0 once the cap is reached)."""
+    if _IMPORT_LOCK.locked():
+        logger.info("argus import already running; skipping duplicate")
+        return 0
+    async with _IMPORT_LOCK:
+        source = (await session.execute(
+            select(CameraSource).where(CameraSource.name == SOURCE_NAME)
+        )).scalar_one_or_none()
+        if source is None:
+            source = CameraSource(
+                name=SOURCE_NAME,
+                provider="argus-opencctv",
+                base_url="https://github.com/GoSlowPoke168/Argus",
+                is_enabled=True,
+            )
+            session.add(source)
+            await session.flush()
+            await session.commit()
+        source_id = source.id
+
+        existing = (await session.execute(
+            select(Camera.provider_camera_id, Camera.country_code)
+            .where(Camera.source_id == source_id)
+        )).all()
+        have = len(existing)
+        if have >= TOTAL_CAP:
+            return 0
+        have_pids = {r[0] for r in existing}
+        per_country: Counter = Counter(r[1] for r in existing if r[1])
+        source.sync_status = "syncing"
+        await session.commit()
+        logger.info("argus import (re)starting: %s already present", have)
+
+        tmp = tempfile.NamedTemporaryFile(
+            suffix=".geojson", delete=False, dir="/tmp")
+        tmp_path = tmp.name
+        tmp.close()
+        inserted = 0
+        try:
+            await _download(tmp_path)
+            batch: list[Camera] = []
+            for feature in _iter_features(tmp_path):
+                if have + inserted >= TOTAL_CAP:
+                    break
+                row = map_feature(feature)
+                if row is None:
+                    continue
+                pid = row["provider_camera_id"]
+                if pid in have_pids:
+                    continue
+                country = row.pop("_country")
+                if per_country.get(country, 0) >= COUNTRY_CAPS[country]:
+                    continue
+                per_country[country] += 1
+                have_pids.add(pid)
+                batch.append(Camera(source_id=source_id, **row))
+                inserted += 1
+                if len(batch) >= 200:
+                    session.add_all(batch)
+                    await session.flush()
+                    await session.commit()
+                    batch.clear()
+                    logger.info(
+                        "argus import progress: %s inserted this run", inserted)
+            if batch:
                 session.add_all(batch)
                 await session.flush()
-                batch.clear()
-        if batch:
-            session.add_all(batch)
-            await session.flush()
-        await session.commit()
-        return inserted
-    finally:
-        try:
-            Path(tmp_path).unlink(missing_ok=True)
-        except OSError:
-            pass
+                await session.commit()
+            source.sync_status = "ready"
+            source.last_success_at = datetime.now(timezone.utc)
+            await session.commit()
+            logger.info("argus import done: inserted %s (total %s)",
+                        inserted, have + inserted)
+            return inserted
+        finally:
+            try:
+                Path(tmp_path).unlink(missing_ok=True)
+            except OSError:
+                pass
