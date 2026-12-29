@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 
+import { useI18n } from "@/lib/i18n";  // Batch 57: was missing
+
 // Dynamic imports for heavy components
-const TacticalLayout = dynamic(() => import("../components/tactical-layout"), {
+const TacticalLayout = dynamic(() => import("@/components/tactical-layout"), {
   ssr: false,
 });
 

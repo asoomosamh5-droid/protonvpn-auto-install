@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import "./tactical.css"; // Import the CSS file for styling
+import "../theme/tactical.css"; // Batch 57: css lives in src/theme
 
 // Pure tactical layout component - no inline CSS
 export default function TacticalLayout({
@@ -22,3 +22,5 @@ export default function TacticalLayout({
     </div>
   );
 }
+
+export { TacticalLayout };  // Batch 57: named export for pages

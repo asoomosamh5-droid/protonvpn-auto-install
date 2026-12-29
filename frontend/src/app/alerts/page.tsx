@@ -31,7 +31,7 @@ export default function AlertsPage() {
           {t("dash_flash")}
         </p>
         <div className="flex-1">
-          <IntelMap compact overlayClassName="tac-map-overlay" onPointClick={() => setView("list")} />
+          <AlertsMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
         </div>
         <div className="tac-panel tac-panel-height-96 mt-4">
           <div className="tac-panel-header">

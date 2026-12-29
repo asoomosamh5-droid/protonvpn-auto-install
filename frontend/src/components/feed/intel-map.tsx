@@ -98,61 +98,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const [satMaxSpatialRes, setSatMaxSpatialRes] = useState<number | null>(null);
   const [debouncedBounds, setDebouncedBounds] = useState<{ west: number; south: number; east: number; north: number } | null>(null);
   const [satSelected, setSatSelected] = useState<SatelliteSceneItem | null>(null);
-  // Batch 50: Live data subscription via WebSocket and initial fetch
-  const [points, setPoints] = useState<MapPoint[]>([]);
-
-  // WebSocket live subscription effect
-  useEffect(() => {
-    const unsubscribe = subscribeMapLive(
-      setPoints,
-      setShowNews,
-      setShowEvents,
-      setShowSocial,
-      setShowCameras
-    );
-    return () => {
-      unsubscribe?.();
-    };
-  }, [setPoints, setShowNews, setShowEvents, setShowSocial, setShowCameras]);
-
-  // Initial live data fetch on mount
-  useEffect(() => {
-    let cancelled = false;
-    ;(async () => {
-      try {
-        const [liveNews, liveEvents, liveSocial, liveCameras] = await Promise.all([
-          api.getMapLiveNews(100).then((r) => r.points ?? []).catch(() => []),
-          api.getMapLiveEvents(100).then((r) => r.points ?? []).catch(() => []),
-          api.getMapLiveSocial(100).then((r) => r.points ?? []).catch(() => []),
-          api.getMapLiveCameras(true, 50).then((r) => r.points ?? []).catch(() => []),
-        ]);
-        if (!cancelled) {
-          const mergedNews = [...new Set([...(newsQ.data?.points ?? []), ...liveNews])];
-          const mergedEvents = [...new Set([...(eventsQ.data?.points ?? []), ...liveEvents])];
-          const mergedSocial = [...new Set([...(socialQ.data?.points ?? []), ...liveSocial])];
-          const mergedCameras = [...new Set([...(camPoints ?? []), ...liveCameras])];
-          setPoints([...mergedNews, ...mergedEvents, ...mergedSocial, ...mergedCameras]);
-        }
-      } catch (e) {
-        if (!cancelled) console.error("Failed to fetch live map data:", e);
-      } finally {
-        if (!cancelled) setNewsLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
-
-  // Periodic refresh when filters/range change - keep original logic
-  useEffect(() => {
-    let cancelled = false;
-    setNewsLoading(true);
-    setNewsError(false);
-    fetchFilter(filter)
-      .then((items) => { if (!cancelled) setNews(items); })
-      .catch(() => { if (!cancelled) { setNews([]); setNewsError(true); } })
-      .finally(() => { if (!cancelled) setNewsLoading(false); });
-    return () => { cancelled = true; };
-  }, [filter, reloadTick]);
+  // Batch 57: theme-added WS/live-fetch effects removed (subscribeMapLive/fetchFilter do not exist); points are derived from the queries below.
   const [satPage, setSatPage] = useState(1);
   const [satPages, setSatPages] = useState(1);
   const [satTimeline, setSatTimeline] = useState<SatelliteSceneItem[] | null>(null);
@@ -303,18 +249,19 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // Batch 50: Use live-updated points state
   // The points state is now updated via WebSocket subscription and initial fetch,
   // Batch 50: Live-updated points from WebSocket subscription and initial fetch
-  const _livePoints = points; // updated by WS subscription and initial fetch effect
   const _apiPoints: MapPoint[] = [
     ...(showNews ? newsQ.data?.points ?? [] : []),
     ...(showEvents ? eventsQ.data?.points ?? [] : []),
     ...(showSocial ? socialQ.data?.points ?? [] : []),
     ...(showCameras ? camPoints : []),
   ];
+  const _livePoints: MapPoint[] = _apiPoints; // Batch 57: derived from queries (theme WS state removed)
 
   // Merge live and API data: live items first, then unique API items
   const _mergedPoints: MapPoint[] = [..._livePoints, ..._apiPoints.filter(
     (apiPt) => !_livePoints.some((livePt) => livePt.id === apiPt.id)
   )];
+  const points = _mergedPoints; // Batch 57: single derived points list
 
   // Anchored popup window shown at the clicked point itself (DOM built with
   // textContent only — DB titles can never inject markup).
