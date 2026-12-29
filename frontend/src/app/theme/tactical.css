@@ -1,0 +1,110 @@
+/* Tactical theme for NEWSINTEL PRO - Military theme styles */
+:root {
+  --tac-primary: #1a1a2e;
+  --tac-secondary: #16213e;
+  --tac-accent: #e94560;
+  --tac-success: #0f3460;
+  --tac-text: #ffffff;
+  --tac-muted: #a8a8d0;
+}
+
+.tactical-layout {
+  min-height: 100vh;
+  background: var(--tac-primary);
+  color: var(--tac-text);
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.tactical-nav {
+  background: var(--tac-secondary);
+  padding: 1rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tactical-nav ul {
+  display: flex;
+  gap: 1.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tactical-nav a {
+  color: var(--tac-text);
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.3s;
+}
+
+.tactical-nav a:hover {
+  color: var(--tac-accent);
+}
+
+.tactical-header {
+  background: var(--tac-secondary);
+  padding: 2rem;
+  text-align: center;
+  margin: 1rem 0;
+}
+
+.tactical-header h1 {
+  color: var(--tac-accent);
+  font-size: 2rem;
+  margin: 0;
+}
+
+.tactical-main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.tactical-footer {
+  background: var(--tac-secondary);
+  padding: 1rem 2rem;
+  text-align: center;
+  margin-top: 2rem;
+  color: var(--tac-muted);
+  font-size: 0.9rem;
+}
+
+.tactical-logo {
+  color: var(--tac-accent);
+  font-size: 1.5rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+.nav-link {
+  color: var(--tac-text);
+  text-decoration: none;
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  transition: background 0.3s;
+}
+
+.nav-link:hover {
+  background: rgba(233, 69, 96, 0.2);
+  color: var(--tac-accent);
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .tactical-nav {
+    flex-direction: column;
+    padding: 1rem;
+  }
+  
+  .tactical-nav ul {
+    margin-top: 1rem;
+    justify-content: center;
+    width: 100%;
+  }
+  
+  .tactical-nav li {
+    width: 100%;
+    text-align: center;
+  }
+}
