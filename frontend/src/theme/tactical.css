@@ -462,8 +462,8 @@ button.hud-list-item:hover {
 /* Mobile: side panel becomes a bottom sheet above the ticker */
 @media (max-width: 768px) {
   .hud-side-panel {
-    inset-inline-start: 12px !important;
-    inset-inline-end: 12px;
+    left: 12px !important;
+    right: 12px;
     width: auto !important;
     top: auto !important;
     bottom: 44px;
@@ -555,4 +555,46 @@ button.hud-list-item:hover {
 .tac-map-view {
   position: absolute;
   inset: 0;
+}
+
+/* Batch 60: deep-zoom floating camera previews pinned above their points
+   (OSIRIS-style). Rendered by IntelMap when zoom >= 13. */
+.hud-cam-float {
+  position: absolute;
+  z-index: 26;
+  width: 154px;
+  padding: 0;
+  text-align: start;
+  pointer-events: auto;
+  background: rgba(6, 14, 22, 0.94);
+  border: 1px solid var(--tac-line);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 16px rgba(34, 211, 238, 0.25);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  transform: translate(-50%, -118%);
+}
+.hud-cam-float::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 2px;
+  height: 9px;
+  background: var(--tac-cyan);
+}
+.hud-cam-float-img {
+  display: block;
+  width: 100%;
+  height: 82px;
+  object-fit: cover;
+  background: #0a1622;
+}
+.hud-cam-float-name {
+  display: block;
+  padding: 3px 7px 5px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--tac-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

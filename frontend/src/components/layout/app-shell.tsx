@@ -138,7 +138,7 @@ function TopbarClock() {
 }
 
 function SystemHealthDot() {
-  const health = useQuery({ queryKey: ["top-health"], queryFn: api.getHealth, refetchInterval: 30000, retry: false });
+  const health = useQuery({ queryKey: ["top-health"], queryFn: api.getHealth, refetchInterval: 30000, retry: 1 });  // Batch 60: ride out backend cold-start blips
   const ok = health.data?.status === "ok" || health.data?.status === "healthy";
   const level = health.isError ? "FAULT" : ok ? "READY" : "CHECK";
   const cls = health.isError

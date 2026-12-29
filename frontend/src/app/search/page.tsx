@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { timeAgo, useDebounced } from "@/lib/format";
+import { isShownArabic } from "@/lib/news-ar";  // Batch 60
 import { api, type AiSearchItem, type NewsArticle } from "@/lib/api";
 import { useState, useEffect } from "react";
 import { useI18n } from "@/lib/i18n";

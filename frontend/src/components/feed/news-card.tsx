@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";  // Batch 60
 import Link from "next/link";
+import { isShownArabic, scheduleAutoTranslate } from "@/lib/news-ar";  // Batch 60
 import { useMutation } from "@tanstack/react-query";
 import {
   Bookmark,
@@ -104,6 +105,10 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
   // Batch 17: many publisher thumbnails are logos/hotlink-protected —
   // a failed load collapses to the tidy placeholder instead of a broken box.
   const [imgOk, setImgOk] = useState(true);
+  // Batch 60: Arabic UI hides untranslated articles; request translation once.
+  useEffect(() => {
+    if (lang === "ar") scheduleAutoTranslate([article], 1);
+  }, [article, lang]);
   const thumb = article.thumbnail_url && imgOk ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -270,6 +275,8 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
 
   const threatAccent = article.threat_level ? THREAT_ACCENT[article.threat_level.toUpperCase()] : undefined;
   const cardCls = cn("group surface-card transition-colors duration-150 hover:border-primary/60 border-s-4", article.is_breaking && "border-t-2 border-t-red-500/80", !threatAccent && "border-s-transparent", threatAccent);
+
+  if (lang === "ar" && !isShownArabic(article)) return null;  // Batch 60: no untranslated news in Arabic UI
 
   if (grid) {
     return (

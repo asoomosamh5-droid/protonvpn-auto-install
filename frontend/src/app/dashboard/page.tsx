@@ -26,6 +26,7 @@ import {
 import { api, type CameraItem, type EventBrief, type NewsArticle } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { formatDate, formatNumber, timeAgo } from "@/lib/format";
+import { isShownArabic, scheduleAutoTranslate } from "@/lib/news-ar";  // Batch 60
 import { CameraViewer } from "@/components/feed/camera-viewer";
 import { AuthedImg } from "@/components/feed/authed-img";
 
@@ -85,7 +86,7 @@ function PanelShell({
   children: ReactNode;
 }) {
   return (
-    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] end-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
+    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] left-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
       <div className="hud-panel-head">
         {icon}
         <span>{title}</span>
@@ -174,9 +175,13 @@ export default function DashboardPage() {
   }, []);
 
   const tickerTitles = useMemo(
-    () => (tickerQ.data?.items ?? []).map((a) => a.title_ar || a.title),
-    [tickerQ.data],
+    () => (tickerQ.data?.items ?? []).filter((a) => lang !== "ar" || isShownArabic(a)).map((a) => a.title_ar || a.title),
+    [tickerQ.data, lang],
   );
+  // Batch 60: auto-translate untranslated items (shown once stored).
+  useEffect(() => { if (tickerQ.data) scheduleAutoTranslate(tickerQ.data.items, 3); }, [tickerQ.data]);
+  useEffect(() => { if (newsQ.data) scheduleAutoTranslate(newsQ.data.items, 3); }, [newsQ.data]);
+  useEffect(() => { if (alertsQ.data) scheduleAutoTranslate(alertsQ.data.items, 3); }, [alertsQ.data]);
 
   const stats = statsQ.data;
   const toggle = (kind: Exclude<PanelKind, null>) =>
@@ -204,9 +209,10 @@ export default function DashboardPage() {
   );
 
   const newsRows = (items: NewsArticle[] | undefined, loading: boolean, empty: string) => {
+    const visible = lang === "ar" ? (items ?? []).filter((a) => isShownArabic(a)) : items;
     if (loading) return <StateText text="جارٍ جلب البيانات المباشرة..." />;
-    if (!items?.length) return <StateText text={empty} />;
-    return items.map((a) => (
+    if (!visible?.length) return <StateText text={empty} />;
+    return visible.map((a) => (
       <Link key={a.id} href={`/news/${a.id}`} className="hud-list-item">
         <span className="hud-threat" style={{ background: threatColor(a), color: threatColor(a) }} />
         <span className="min-w-0 flex-1">
@@ -288,7 +294,7 @@ export default function DashboardPage() {
       </div>
 
       {/* الرصيف الجانبي */}
-      <div className="absolute top-1/2 end-3 z-30 flex -translate-y-1/2 flex-col gap-2"  >
+      <div className="absolute top-1/2 left-4 z-30 flex -translate-y-1/2 flex-col gap-2"  >
         {dockBtn("news", "الموجز", <Newspaper />, stats?.latest_24h ?? null)}
         {dockBtn("cameras", "الكاميرات", <Video />, camCountQ.data?.meta.total ?? null)}
         {dockBtn("events", "الأحداث", <CalendarDays />, null)}

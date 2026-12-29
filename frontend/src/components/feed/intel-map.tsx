@@ -6,6 +6,8 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { AuthedImg } from "@/components/feed/authed-img";  // Batch 60
+import { CameraViewer } from "@/components/feed/camera-viewer";  // Batch 60
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
@@ -109,6 +111,10 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
+  const [viewingCam, setViewingCam] = useState<CameraItem | null>(null);  // Batch 60: side live window
+  const [camThumbs, setCamThumbs] = useState<{ cam: CameraItem; x: number; y: number }[]>([]);  // Batch 60: zoom>=13 previews
+  const camListRef = useRef<CameraItem[]>([]);  // Batch 60: latest cameras for map-move handler
+  const popupUrlsRef = useRef<Set<string>>(new Set());  // Batch 60: snapshot object URLs to revoke
   // Latest points/popup-builder for the once-registered map click handlers.
   // Handlers registered inside the per-data-change source recreation below
   // accumulated across generations: stale closures then won async races
@@ -241,10 +247,30 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     content_type: c.content_type,
     camera_type: c.camera_type,
     status: c.status,
+    stream_url: c.stream_url,  // Batch 60: live HLS for popup viewer
     provider_camera_id: c.provider_camera_id,
     source_id: c.source_id,
     source_name: sourceNameById.get(c.source_id) ?? undefined,
   } as MapPoint));
+  camListRef.current = camList;  // Batch 60
+  // Batch 60: floating video previews pinned above nearby cameras at deep zoom.
+  function updateCamThumbs() {
+    const map = mapRef.current;
+    if (!map) return;
+    if (map.getZoom() < 13) {
+      setCamThumbs((prev) => (prev.length ? [] : prev));
+      return;
+    }
+    const b = map.getBounds();
+    const c = map.getCenter();
+    const inView = camListRef.current
+      .filter((cc) => cc.latitude != null && cc.longitude != null && cc.longitude >= b.getWest() && cc.longitude <= b.getEast() && cc.latitude >= b.getSouth() && cc.latitude <= b.getNorth())
+      .sort((a2, b2) => ((a2.longitude! - c.lng) ** 2 + (a2.latitude! - c.lat) ** 2) - ((b2.longitude! - c.lng) ** 2 + (b2.latitude! - c.lat) ** 2));
+    setCamThumbs(inView.slice(0, 6).map((cc) => {
+      const pt = map.project([cc.longitude as number, cc.latitude as number]);
+      return { cam: cc, x: pt.x, y: pt.y };
+    }));
+  }
 
   // Batch 50: Use live-updated points state
   // The points state is now updated via WebSocket subscription and initial fetch,
@@ -313,6 +339,30 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       ? `${t("map_provenance")}: ${p.coordinate_source}`
       : p.approx ? t("map_countryNote") : t("map_cityNote");
     wrap.appendChild(note);
+    if (p.kind === "camera") {
+      // Batch 60: snapshot preview + live-view button inside the point window.
+      const stream = (p as { stream_url?: string | null }).stream_url ?? null;
+      const box = document.createElement("div");
+      box.style.cssText = "position:relative;width:100%;aspect-ratio:16/9;margin-top:6px;background:#0a1622;border:1px solid hsl(var(--primary) / 0.45);overflow:hidden;border-radius:4px";
+      const img = document.createElement("img");
+      img.alt = p.title;
+      img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover";
+      box.appendChild(img);
+      api.getCameraSnapshot(p.id).then((blob) => {
+        const u = URL.createObjectURL(blob);
+        popupUrlsRef.current.add(u);
+        img.src = u;
+      }).catch(() => undefined);
+      wrap.appendChild(box);
+      const liveBtn = document.createElement("button");
+      liveBtn.type = "button";
+      liveBtn.textContent = stream ? "▶ بث مباشر — مشاهدة حية" : "مشاهدة الكاميرا";
+      liveBtn.style.cssText = "width:100%;margin-top:6px;padding:6px 10px;font-size:12px;font-weight:800;color:#06202b;background:linear-gradient(90deg,#22d3ee,#2dd4bf);border:none;border-radius:4px;cursor:pointer";
+      liveBtn.addEventListener("click", () => setViewingCam({
+        id: p.id, name: p.title, source_url: p.url, stream_url: stream, location_name: p.city ?? null,
+      } as CameraItem));
+      wrap.appendChild(liveBtn);
+    }
     const links = document.createElement("div");
     links.className = "flex flex-wrap gap-3 pt-1";
     if (p.kind === "news") {
@@ -555,6 +605,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       setSatSelected(null);
     });
     mapRef.current = map;
+    map.on("moveend", updateCamThumbs);  // Batch 60: refresh floating previews
     (window as unknown as { __intelMap?: maplibregl.Map }).__intelMap = map;
     let boundsTimeout: ReturnType<typeof setTimeout> | null = null;
     const captureBounds = () => {
@@ -641,6 +692,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     if (!selected || view !== "map") {
       popupRef.current?.remove();
       popupRef.current = null;
+      popupUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));  // Batch 60
+      popupUrlsRef.current.clear();
       return;
     }
     const open = () => {
@@ -904,6 +957,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
               to 2px height, the canvas overflows, and real mouse clicks never
               reach it (verified via elementsFromPoint in-browser). */}
           <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className="rounded-sm border border-primary/25 overflow-hidden bg-muted" aria-label={t("map_title")} />
+
+          {/* Batch 60: deep-zoom floating camera previews (click opens side live window) */}
+          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={camThumbs.length === 0}>
+            {camThumbs.map(({ cam, x, y }) => (
+              <button key={cam.id} type="button" onClick={() => setViewingCam(cam)} className="hud-cam-float" style={{ left: x, top: y }} title={cam.name}>
+                <AuthedImg cameraId={cam.id} alt={cam.name} className="hud-cam-float-img" />
+                {cam.stream_url ? <span className="hud-live-tag">LIVE</span> : null}
+                <span className="hud-cam-float-name" dir="auto">{cam.name}</span>
+              </button>
+            ))}
+          </div>
 
           {/* Filter overlay bottom-inline-start */}
           <div className={compact
@@ -1300,6 +1364,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
           ))}
         </div>
       )}
+      {/* Batch 60: side live window for camera points / floating previews */}
+      <CameraViewer camera={viewingCam} onClose={() => setViewingCam(null)} />
     </div>
   );
 }

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";  // Batch 60
 import { Zap, Languages, Loader2 } from "lucide-react";
 
 import { api, getToken, ApiError, clearTokens } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { isShownArabic, scheduleAutoTranslate } from "@/lib/news-ar";  // Batch 60
 
 /** Part 22 §9: LIVE breaking-news ticker fed by real breaking articles.
  *  Renders nothing when there are no breaking items (never invented). */
@@ -33,7 +34,7 @@ export function BreakingTicker() {
     retry: false,
   });
 
-  const items = breaking.data?.items ?? [];
+  const rawItems = breaking.data?.items ?? [];  // Batch 60: filtered after translations state below
 
   const tickerQ = useQuery({
     queryKey: ["geo-ticker"],
@@ -48,6 +49,12 @@ export function BreakingTicker() {
   // items appear/disappear and React throws #310, blanking the shell.
   const [translating, setTranslating] = useState<Set<number>>(new Set());
   const [translations, setTranslations] = useState<Map<number, string>>(new Map());
+  // Batch 60: Arabic UI shows only translated / Arabic-script breaking news;
+  // the rest trigger one automatic translation attempt and appear later.
+  const items = lang === "ar" ? rawItems.filter((a) => translations.has(a.id) || isShownArabic(a)) : rawItems;
+  useEffect(() => {
+    if (lang === "ar") scheduleAutoTranslate(rawItems, 3);
+  }, [rawItems, lang]);
 
   const extras = [
     ...(tickerQ.data?.quakes ?? []).map((q) => ({

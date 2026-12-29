@@ -94,14 +94,15 @@ export function CameraViewer({
   const useStream = !!camera.stream_url && !videoFailed;
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 p-4"
+      className="fixed inset-0 z-[120] bg-black/50"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="w-full max-w-5xl border border-border bg-card shadow-[0_0_60px_rgba(0,0,0,0.8)]"
+        className="absolute right-3 bottom-3 w-[min(460px,94vw)] border border-cyan-400/40 bg-[#081220]/95 shadow-[0_0_40px_rgba(34,211,238,0.35)]"
         onClick={(e) => e.stopPropagation()}
+        style={{ clipPath: "polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px)" }}
       >
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
