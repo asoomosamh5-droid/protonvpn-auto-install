@@ -1,3 +1,5 @@
+"use client";
+
 /* Frontend - NEWSINTEL PRO with military-tactical theme */
 import "./theme/tactical.css";
 import { useState } from "react";
