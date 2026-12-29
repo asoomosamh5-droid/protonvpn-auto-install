@@ -9,7 +9,8 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  // تعريف الروابط هنا لتجنب خطأ التعريف
+  const navLinks = ["لوحة التحكم", "الأخبار"];
 
   return (
     <html lang="ar" dir="rtl">
