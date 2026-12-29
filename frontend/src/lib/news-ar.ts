@@ -27,7 +27,7 @@ const attempted = new Set<number>();
 /** Fire-and-forget auto-translate for the first `limit` untranslated
  *  items not yet attempted this session. Failures are silent (the item
  *  simply stays hidden until the pipeline stores a translation). */
-export function scheduleAutoTranslate(items: TitleLike[], limit = 3): void {
+export function scheduleAutoTranslate(items: TitleLike[], limit = 3): number {  // Batch 61: returns fired count
   let fired = 0;
   for (const a of items) {
     if (fired >= limit) break;
@@ -36,4 +36,5 @@ export function scheduleAutoTranslate(items: TitleLike[], limit = 3): void {
     fired += 1;
     void api.translateArticle(a.id, "ar").catch(() => undefined);
   }
+  return fired;
 }

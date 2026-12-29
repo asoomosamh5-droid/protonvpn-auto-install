@@ -162,6 +162,9 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     queryFn: () => api.getCameras({ page: 1, size: 100, enabled_only: true }),
     retry: false,
   });
+  // Batch 61: pages 2-3 so the map carries ~300 camera points, not 100.
+  const camerasQ2 = useQuery({ queryKey: ["cameras", "map-p2"], queryFn: () => api.getCameras({ page: 2, size: 100, enabled_only: true }), retry: false });
+  const camerasQ3 = useQuery({ queryKey: ["cameras", "map-p3"], queryFn: () => api.getCameras({ page: 3, size: 100, enabled_only: true }), retry: false });
   const cameraSourcesQ = useQuery({
     queryKey: ["cameras-sources"],
     queryFn: () => api.getCameraSources({ active_only: true }),
@@ -226,7 +229,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     if (camContentType !== "all" && c.content_type !== camContentType) return false;
     return true;
   }
-  const camList: CameraItem[] = camerasQ.data?.items ?? [];
+  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 61
   const camSources: CameraSourceItem[] = cameraSourcesQ.data ?? [];
   const sourceNameById = new Map(camSources.map((s) => [s.id, s.name]));
   const camPoints: MapPoint[] = camList.filter(camValid).map((c) => ({
@@ -271,6 +274,13 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       return { cam: cc, x: pt.x, y: pt.y };
     }));
   }
+
+  // Batch 61: keep canvas sized across fullscreen toggles.
+  useEffect(() => {
+    const onFs = () => mapRef.current?.resize();
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
 
   // Batch 50: Use live-updated points state
   // The points state is now updated via WebSocket subscription and initial fetch,
@@ -345,14 +355,16 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       const box = document.createElement("div");
       box.style.cssText = "position:relative;width:100%;aspect-ratio:16/9;margin-top:6px;background:#0a1622;border:1px solid hsl(var(--primary) / 0.45);overflow:hidden;border-radius:4px";
       const img = document.createElement("img");
-      img.alt = p.title;
+      img.alt = "";
+      img.onerror = () => { box.style.display = "none"; };  // Batch 61: no snapshot -> no empty box
       img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover";
       box.appendChild(img);
       api.getCameraSnapshot(p.id).then((blob) => {
         const u = URL.createObjectURL(blob);
         popupUrlsRef.current.add(u);
+        img.alt = p.title;
         img.src = u;
-      }).catch(() => undefined);
+      }).catch(() => { box.style.display = "none"; });
       wrap.appendChild(box);
       const liveBtn = document.createElement("button");
       liveBtn.type = "button";
@@ -1132,7 +1144,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
 
           {/* Selected detail floating panel */}
           <div className={compact ? "absolute bottom-3 end-3 z-20 w-[300px] max-w-[calc(100%-24px)] max-h-[55%] overflow-y-auto xl:end-[324px]" : "absolute top-3 end-3 z-20 w-[320px] max-w-[calc(100%-24px)] max-h-[calc(100%-90px)] overflow-y-auto"}>
-            {selected ? (
+            {selected && !compact ? (
               <Card ref={cardRef} className="mil-panel p-3.5 space-y-2">
                 <p className="hud-label flex items-center gap-2">
                   <span className="text-primary">///</span> {t("map_selectedTarget")}

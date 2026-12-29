@@ -119,7 +119,7 @@ export default function DashboardPage() {
   });
   const tickerQ = useQuery({
     queryKey: ["ops-ticker"],
-    queryFn: () => api.getNews({ page: 1, size: 10 }),
+    queryFn: () => api.getNews({ page: 1, size: 30, sort: "date_desc" }),  // Batch 61: wider pool for Arabic filter
     refetchInterval: 180_000,
   });
   const camCountQ = useQuery({
@@ -129,12 +129,12 @@ export default function DashboardPage() {
   });
   const newsQ = useQuery({
     queryKey: ["ops-news"],
-    queryFn: () => api.getNews({ page: 1, size: 14 }),
+    queryFn: () => api.getNews({ page: 1, size: 30, sort: "date_desc" }),  // Batch 61
     enabled: panel === "news",
   });
   const alertsQ = useQuery({
     queryKey: ["ops-alerts"],
-    queryFn: () => api.getNews({ page: 1, size: 12, is_breaking: true }),
+    queryFn: () => api.getNews({ page: 1, size: 30, is_breaking: true, sort: "date_desc" }),  // Batch 61
     enabled: panel === "alerts",
   });
   const camQ = useQuery({
@@ -179,9 +179,9 @@ export default function DashboardPage() {
     [tickerQ.data, lang],
   );
   // Batch 60: auto-translate untranslated items (shown once stored).
-  useEffect(() => { if (tickerQ.data) scheduleAutoTranslate(tickerQ.data.items, 3); }, [tickerQ.data]);
-  useEffect(() => { if (newsQ.data) scheduleAutoTranslate(newsQ.data.items, 3); }, [newsQ.data]);
-  useEffect(() => { if (alertsQ.data) scheduleAutoTranslate(alertsQ.data.items, 3); }, [alertsQ.data]);
+  useEffect(() => { if (tickerQ.data && scheduleAutoTranslate(tickerQ.data.items, 5) > 0) { const id = setTimeout(() => void tickerQ.refetch(), 15000); return () => clearTimeout(id); } }, [tickerQ.data]);
+  useEffect(() => { if (newsQ.data && scheduleAutoTranslate(newsQ.data.items, 5) > 0) { const id = setTimeout(() => void newsQ.refetch(), 15000); return () => clearTimeout(id); } }, [newsQ.data]);
+  useEffect(() => { if (alertsQ.data && scheduleAutoTranslate(alertsQ.data.items, 5) > 0) { const id = setTimeout(() => void alertsQ.refetch(), 15000); return () => clearTimeout(id); } }, [alertsQ.data]);  // Batch 61
 
   const stats = statsQ.data;
   const toggle = (kind: Exclude<PanelKind, null>) =>

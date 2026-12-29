@@ -19,7 +19,7 @@ export function BreakingTicker() {
     queryKey: ["news", "ticker"],
     queryFn: async () => {
       try {
-        return await api.getNews({ is_breaking: true, size: 10, sort: "date_desc" });
+        return await api.getNews({ is_breaking: true, size: 25, sort: "date_desc" })  // Batch 61: wider pool;
       } catch (err) {
         // التicker واجهة اختيارية: 401 (توكن منتهي/غير صالح) أو أي خطأ Netzwerk
         // لا يجب أن يُسقط الصفحة. إعادة نتيجة فارغة تخفي الشريط بصمت.
@@ -53,7 +53,10 @@ export function BreakingTicker() {
   // the rest trigger one automatic translation attempt and appear later.
   const items = lang === "ar" ? rawItems.filter((a) => translations.has(a.id) || isShownArabic(a)) : rawItems;
   useEffect(() => {
-    if (lang === "ar") scheduleAutoTranslate(rawItems, 3);
+    if (lang === "ar" && scheduleAutoTranslate(rawItems, 5) > 0) {
+      const id = setTimeout(() => void breaking.refetch(), 15000);  // Batch 61: show once stored
+      return () => clearTimeout(id);
+    }
   }, [rawItems, lang]);
 
   const extras = [

@@ -62,7 +62,6 @@ body.tactical-layout {
 }
 
 .hud-panel {
-  position: relative;
   background: linear-gradient(160deg, rgba(13, 30, 46, 0.94), rgba(6, 14, 22, 0.92));
   border: 1px solid var(--tac-line);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), inset 0 0 24px rgba(34, 211, 238, 0.1);
@@ -555,6 +554,30 @@ button.hud-list-item:hover {
 .tac-map-view {
   position: absolute;
   inset: 0;
+}
+
+/* Batch 61: dark HUD styling for MapLibre point popups (default is white) */
+.maplibregl-popup-content {
+  background: #081220;
+  color: var(--tac-text);
+  border: 1px solid var(--tac-line);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), 0 0 22px rgba(34, 211, 238, 0.18);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  padding: 0;
+}
+.maplibregl-popup-tip {
+  border-top-color: #081220 !important;
+  border-bottom-color: #081220 !important;
+}
+.maplibregl-popup-close-button {
+  color: var(--tac-text);
+  font-size: 17px;
+  line-height: 1;
+  padding: 3px 9px;
+  z-index: 2;
+}
+.maplibregl-popup-close-button:hover {
+  color: var(--tac-cyan);
 }
 
 /* Batch 60: deep-zoom floating camera previews pinned above their points
