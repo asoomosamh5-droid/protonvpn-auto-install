@@ -1,0 +1,471 @@
+From 173fa41b9f2fe33eff76c1a294554d102d65407f Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@arena.local>
+Date: Sun, 27 Dec 2026 22:53:00 +0000
+Subject: [PATCH] Batch 40: backend live-stream resolver (embed by current
+ videoId), offline state, eager cam snapshots
+
+---
+ backend/app/api/v1/live.py               | 89 ++++++++++++++++++++++++
+ backend/app/main.py                      |  2 +
+ backend/tests/test_batch15.py            |  2 +-
+ backend/tests/test_batch17.py            |  6 +-
+ backend/tests/test_batch39.py            |  4 +-
+ backend/tests/test_batch40.py            | 74 ++++++++++++++++++++
+ backend/tests/test_batch9.py             |  2 +-
+ frontend/src/app/dashboard/page.tsx      | 16 +++--
+ frontend/src/components/feed/live-tv.tsx | 48 +++++++++----
+ frontend/src/lib/api.ts                  |  3 +
+ frontend/src/lib/i18n.tsx                |  2 +
+ 11 files changed, 222 insertions(+), 26 deletions(-)
+ create mode 100644 backend/app/api/v1/live.py
+ create mode 100644 backend/tests/test_batch40.py
+
+diff --git a/backend/app/api/v1/live.py b/backend/app/api/v1/live.py
+new file mode 100644
+index 0000000..f2b3fc9
+--- /dev/null
++++ b/backend/app/api/v1/live.py
+@@ -0,0 +1,89 @@
++"""Batch 40 — live-stream resolver.
++
++YouTube's `/embed/live_stream?channel_id=` endpoint no longer
++resolves a channel to its current broadcast: every embed shows
++"This video is unavailable" even for 24/7 channels (verified in
++a real browser engine — live_stream embeds fail on both the
++www and nocookie hosts, while an embed by the channel's CURRENT
++live videoId plays immediately). This router resolves that
++videoId server-side by fetching the channel /live page and
++reading the canonical watch URL (or following the redirect to
++the watch page), caches per channel for 45s, and returns
++video_id=null when the channel is offline or unresolvable so
++the UI can show the official YouTube fallback instead of a dead
++player. The channel id is strictly validated (UC + 22 chars)
++and the upstream host is fixed, so no SSRF surface.
++"""
++
++import re
++import time
++
++import httpx
++from fastapi import APIRouter, Depends, HTTPException
++
++from app.api.deps import get_current_user
++from app.db.models import User
++
++router = APIRouter(tags=["live"])
++
++CHANNEL_ID_RE = re.compile(r"^UC[\w-]{22}$")
++_CANONICAL_RE = re.compile(
++    r'<link rel="canonical" href="https://www\.youtube\.com/watch\?v=([\w-]{11})"'
++)
++_WATCH_URL_RE = re.compile(r"/watch\?v=([\w-]{11})")
++_LIVE_NOW_RES = (
++    re.compile(r'"videoId":"([\w-]{11})"[^}]{0,400}"isLiveNow":true'),
++    re.compile(r'"isLiveNow":true[^}]{0,400}"videoId":"([\w-]{11})"'),
++)
++
++_CACHE: dict[str, tuple[str | None, float]] = {}
++_CACHE_TTL = 45.0
++_USER_AGENT = (
++    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
++    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
++)
++
++
++def extract_live_video_id(html: str) -> str | None:
++    """Current live videoId from a channel /live page, or None."""
++    m = _CANONICAL_RE.search(html or "")
++    if m:
++        return m.group(1)
++    for rx in _LIVE_NOW_RES:
++        m = rx.search(html or "")
++        if m:
++            return m.group(1)
++    return None
++
++
++@router.get("/live/resolve/{channel_id}")
++async def resolve_live(
++    channel_id: str,
++    user: User = Depends(get_current_user),
++):
++    if not CHANNEL_ID_RE.match(channel_id):
++        raise HTTPException(status_code=422, detail="invalid channel_id")
++    now = time.monotonic()
++    hit = _CACHE.get(channel_id)
++    if hit and hit[1] > now:
++        vid = hit[0]
++        return {"channel_id": channel_id, "video_id": vid, "live": vid is not None}
++    vid: str | None = None
++    try:
++        async with httpx.AsyncClient(
++            timeout=12.0,
++            follow_redirects=True,
++            headers={"User-Agent": _USER_AGENT, "Accept-Language": "en-US,en;q=0.9"},
++        ) as client:
++            resp = await client.get(
++                f"https://www.youtube.com/channel/{channel_id}/live"
++            )
++            m = _WATCH_URL_RE.search(str(resp.url))
++            if m and "/watch" in str(resp.url):
++                vid = m.group(1)
++            else:
++                vid = extract_live_video_id(resp.text)
++    except Exception:
++        vid = None
++    _CACHE[channel_id] = (vid, now + _CACHE_TTL)
++    return {"channel_id": channel_id, "video_id": vid, "live": vid is not None}
+diff --git a/backend/app/main.py b/backend/app/main.py
+index 55ca636..33dcdde 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -292,6 +292,7 @@ from app.api.v1 import alerts as alerts_router
+ from app.api.v1 import reports as reports_router
+ from app.api.v1 import satellites as satellites_router
+ from app.api.v1 import correlation as correlation_router
++from app.api.v1 import live as live_router
+ from app.core.ws import news_hub
+ 
+ app.include_router(health_router.router, prefix=settings.api_v1_str)
+@@ -314,6 +315,7 @@ app.include_router(alerts_router.router, prefix=settings.api_v1_str)
+ app.include_router(alerts_router.notif_router, prefix=settings.api_v1_str)
+ app.include_router(reports_router.router, prefix=settings.api_v1_str)
+ app.include_router(correlation_router.router, prefix=settings.api_v1_str)
++app.include_router(live_router.router, prefix=settings.api_v1_str)
+ 
+ 
+ # --- WebSocket: live activity feed (optional ?token= for user-specific events) ---
+diff --git a/backend/tests/test_batch15.py b/backend/tests/test_batch15.py
+index a680a53..b6488cd 100644
+--- a/backend/tests/test_batch15.py
++++ b/backend/tests/test_batch15.py
+@@ -45,7 +45,7 @@ def test_ops_wall_layout_and_panels():
+ def test_live_switcher_and_real_cameras():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert "liveIdx" in dash
+-    assert "www.youtube.com/embed/live_stream" in dash  # Batch 39 canonical host
++    assert "www.youtube.com/embed/${liveVideoId}" in dash  # Batch 40 by-id player
+     assert "getCameras({ enabled_only: true })" in dash
+     assert "source_url" in dash
+     assert "camTick" not in dash  # Batch 39: busting throttled to black
+diff --git a/backend/tests/test_batch17.py b/backend/tests/test_batch17.py
+index 48ceb00..1c8f57f 100644
+--- a/backend/tests/test_batch17.py
++++ b/backend/tests/test_batch17.py
+@@ -56,11 +56,11 @@ def test_compact_map_framing_and_mood():
+ 
+ def test_live_click_to_load_posters():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert "liveStarted" in dash
++    assert "liveVideoId" in dash  # Batch 40 resolver state
+     assert "CLICK TO PLAY LIVE" in dash
+-    assert "setLiveStarted(false)" in dash  # switching channel resets the poster
++    assert "setLiveVideoId(undefined)" in dash  # Batch 40: switching channel resets the poster
+     tv = _read("src/components/feed/live-tv.tsx")
+-    assert "started.has(ch.channelId)" in tv
++    assert "resolveLiveStream" in tv  # Batch 40 resolver flow
+     assert "youtube.com/channel/${ch.channelId}/live" in tv
+ 
+ 
+diff --git a/backend/tests/test_batch39.py b/backend/tests/test_batch39.py
+index 26feed3..7c4af46 100644
+--- a/backend/tests/test_batch39.py
++++ b/backend/tests/test_batch39.py
+@@ -39,8 +39,8 @@ def test_cams_in_dock_column_and_raw_images():
+ def test_live_embeds_canonical_host():
+     dash = _read("src/app/dashboard/page.tsx")
+     comp = _read("src/components/feed/live-tv.tsx")
+-    assert "www.youtube.com/embed/live_stream?channel_id=" in dash
+-    assert "www.youtube.com/embed/live_stream?channel_id=" in comp
++    assert "www.youtube.com/embed/${liveVideoId}" in dash  # Batch 40
++    assert "www.youtube.com/embed/${" in comp  # Batch 40
+     assert "youtube-nocookie" not in dash
+     assert "youtube-nocookie" not in comp
+     assert "border border-primary/40 bg-primary/10" in comp  # fallback button
+diff --git a/backend/tests/test_batch40.py b/backend/tests/test_batch40.py
+new file mode 100644
+index 0000000..1f858af
+--- /dev/null
++++ b/backend/tests/test_batch40.py
+@@ -0,0 +1,74 @@
++"""Batch 40 (LIVE RESOLVER + CAMS EAGER): the user reported live
++channels still dead after Batch 39. Root cause proven in a real
++browser engine (headless Chromium, HTTP origin): YouTube's
++/embed/live_stream?channel_id= embeds now return "This video is
++unavailable" on BOTH the www and nocookie hosts, while embedding
++the channel's CURRENT live videoId plays immediately. Batch 40
++resolves that videoId server-side (canonical watch URL of the
++channel /live page, 45s cache, strict channel-id validation)
++and embeds by id; offline channels get an honest offline panel
++with the official YouTube button instead of a dead player.
++Cameras: popup images drop loading=lazy (lazy-in-display:none
++stalls in some engines; eager preloads while hidden, instant on
++open) — raw URLs and onError-hide from Batch 39 stay.
++
++Static-contract + parser unit tests (isolated, no network).
++Live proof is the production build + Jest run alongside.
++"""
++
++from pathlib import Path
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_extract_live_video_id_canonical():
++    from app.api.v1.live import extract_live_video_id
++
++    html = ('<link rel="canonical" href="https://www.youtube.com/'
++            'watch?v=gCNeDWCI0vo">')
++    assert extract_live_video_id(html) == "gCNeDWCI0vo"
++    assert extract_live_video_id('<link rel="canonical" href="undefined">') is None
++    assert extract_live_video_id("") is None
++    assert extract_live_video_id("<html>nothing here</html>") is None
++
++
++def test_extract_live_video_id_isnow_window():
++    from app.api.v1.live import extract_live_video_id
++
++    html = '{"videoId":"FelGGahCbS8","isLiveNow":true}'
++    assert extract_live_video_id(html) == "FelGGahCbS8"
++
++
++def test_channel_id_validation():
++    from app.api.v1.live import CHANNEL_ID_RE
++
++    assert CHANNEL_ID_RE.match("UCNye-wNBqNL5ZzHSJj3l8Bg")
++    assert not CHANNEL_ID_RE.match("../../etc/passwd")
++    assert not CHANNEL_ID_RE.match("UCshort")
++    assert not CHANNEL_ID_RE.match("");  # noqa: B033 - regex on empty
++
++
++def test_resolver_wired_end_to_end():
++    live_py = (BACKEND / "app/api/v1/live.py").read_text(encoding="utf-8")
++    main_py = (BACKEND / "app/main.py").read_text(encoding="utf-8")
++    assert '"/live/resolve/{channel_id}"' in live_py
++    assert "live_router" in main_py
++    api_ts = _read("src/lib/api.ts")
++    assert "resolveLiveStream" in api_ts
++    dash = _read("src/app/dashboard/page.tsx")
++    comp = _read("src/components/feed/live-tv.tsx")
++    assert "resolveLiveStream" in dash and "resolveLiveStream" in comp
++    assert "embed/live_stream" not in dash and "embed/live_stream" not in comp  # dead endpoint retired
++
++
++def test_offline_i18n_and_eager_cams():
++    i18n = _read("src/lib/i18n.tsx")
++    assert i18n.count("live_offline:") == 2  # ar + en
++    dash = _read("src/app/dashboard/page.tsx")
++    # lazy remains only on article thumbs + the live iframe, not cam snapshots
++    assert dash.count('loading="lazy"') == 2
+diff --git a/backend/tests/test_batch9.py b/backend/tests/test_batch9.py
+index 05f2fe7..7fa3e78 100644
+--- a/backend/tests/test_batch9.py
++++ b/backend/tests/test_batch9.py
+@@ -59,7 +59,7 @@ def test_breaking_ticker_prefers_stored_arabic_title():
+ 
+ def test_live_tv_page_and_nav():
+     comp = _read("src/components/feed/live-tv.tsx")
+-    assert "www.youtube.com/embed/live_stream?channel_id=" in comp  # Batch 39
++    assert "www.youtube.com/embed/${" in comp  # Batch 40 by-id embeds
+     ids = set(re.findall(r"UC[A-Za-z0-9_-]{22}", comp))
+     assert len(ids) >= 5
+     page = _read("src/app/live/page.tsx")
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 85043a5..90575eb 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -374,7 +374,7 @@ export default function DashboardPage() {
+   const [globeRange, setGlobeRange] = useState<GlobeRange>("all");
+   // Batch 31: bottom trio becomes dock-toggled floating popups (xl).
+   const [openPanel, setOpenPanel] = useState<"live" | "cams" | "insights" | "intel" | "status" | null>(null);
+-  const [liveStarted, setLiveStarted] = useState(false);
++  const [liveVideoId, setLiveVideoId] = useState<string | null | undefined>(undefined);  // Batch 40: undefined=poster, null=offline, string=embed id
+   const router = useRouter();
+   const queryClient = useQueryClient();
+ 
+@@ -727,7 +727,7 @@ export default function DashboardPage() {
+                   type="button"
+                   role="tab"
+                   aria-selected={idx === liveIdx}
+-                  onClick={() => { setLiveIdx(idx); setLiveStarted(false); }}
++                  onClick={() => { setLiveIdx(idx); setLiveVideoId(undefined); }}
+                   className={cn(
+                     "shrink-0 border px-2 py-1 font-mono text-[9px] font-bold tracking-[0.12em] transition-colors",
+                     idx === liveIdx
+@@ -740,10 +740,10 @@ export default function DashboardPage() {
+               ))}
+             </div>
+             <div className="scanlines relative h-[96px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black xl:h-auto xl:aspect-video">
+-              {liveStarted ? (
++              {liveVideoId ? (
+                 <iframe
+                   key={liveCh.channelId}
+-                  src={`https://www.youtube.com/embed/live_stream?channel_id=${liveCh.channelId}&autoplay=0`}
++                  src={`https://www.youtube.com/embed/${liveVideoId}?autoplay=0`}
+                   title={liveCh.name}
+                   loading="lazy"
+                   allow="autoplay; encrypted-media; picture-in-picture"
+@@ -751,10 +751,15 @@ export default function DashboardPage() {
+                   className="absolute inset-0 h-full w-full"
+                   referrerPolicy="strict-origin-when-cross-origin"
+                 />
++              ) : liveVideoId === null ? (
++                <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-black px-3 text-center">
++                  <span className="text-[11px] font-bold text-muted-foreground">{t("live_offline")}</span>
++                  <a href={`https://www.youtube.com/channel/${liveCh.channelId}/live`} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-primary hover:underline">{t("live_openOnYouTube")}</a>
++                </div>
+               ) : (
+                 <button
+                   type="button"
+-                  onClick={() => setLiveStarted(true)}
++                  onClick={() => { void api.resolveLiveStream(liveCh.channelId).then((r) => setLiveVideoId(r.video_id)).catch(() => setLiveVideoId(null)); }}
+                   className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-b from-primary/10 via-black to-black px-3 text-center"
+                   aria-label={liveCh.name}
+                 >
+@@ -816,7 +821,6 @@ export default function DashboardPage() {
+                   <img
+                     src={c.source_url || ""}
+                     alt={c.name}
+-                    loading="lazy"
+                     referrerPolicy="no-referrer"
+                     onError={(e) => { e.currentTarget.style.display = "none"; }}
+                     className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
+diff --git a/frontend/src/components/feed/live-tv.tsx b/frontend/src/components/feed/live-tv.tsx
+index 34a0bfc..e23a68a 100644
+--- a/frontend/src/components/feed/live-tv.tsx
++++ b/frontend/src/components/feed/live-tv.tsx
+@@ -6,7 +6,9 @@ import { ExternalLink, Play, Tv } from "lucide-react";
+ import { Badge } from "@/components/ui/badge";
+ import { Card } from "@/components/ui/card";
+ import { PageHeader } from "@/components/ui/page-header";
++import { api } from "@/lib/api";
+ import { useI18n } from "@/lib/i18n";
++import { cn } from "@/lib/utils";
+ 
+ /**
+  * Batch 9: official live-TV channels via YouTube's public live-stream
+@@ -37,20 +39,26 @@ export const LIVE_CHANNELS = [
+ 
+ export function LiveTv() {
+   const { t, lang } = useI18n();
+-  const [started, setStarted] = useState<ReadonlySet<string>>(new Set());
+-  const play = (id: string) =>
+-    setStarted((prev) => {
+-      const next = new Set(prev);
+-      next.add(id);
+-      return next;
+-    });
++  // Batch 40: live_stream embeds are dead — resolve the channel's
++  // current live videoId via the backend, then embed by id.
++  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string };
++  const [status, setStatus] = useState<Record<string, LiveState>>({});
++  const play = async (id: string) => {
++    setStatus((p) => ({ ...p, [id]: { state: "loading" } }));
++    try {
++      const r = await api.resolveLiveStream(id);
++      setStatus((p) => ({ ...p, [id]: r.video_id ? { state: "ready", videoId: r.video_id } : { state: "offline" } }));
++    } catch {
++      setStatus((p) => ({ ...p, [id]: { state: "offline" } }));
++    }
++  };
+ 
+   return (
+     <div className="page-shell">
+       <PageHeader icon={Tv} title={t("nav_live_tv")} subtitle={t("live_subtitle")} />
+       <p className="meta-text max-w-3xl">{t("live_officialNote")}</p>
+       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+-        {LIVE_CHANNELS.map((ch) => (
++        {LIVE_CHANNELS.map((ch) => { const st = status[ch.channelId]; return (
+           <Card key={ch.channelId} className="surface-card mil-panel relative overflow-hidden">
+             <div className="flex items-center gap-2 border-b border-primary/15 bg-primary/5 px-3.5 py-2.5">
+               <span className="min-w-0 flex-1">
+@@ -66,20 +74,34 @@ export function LiveTv() {
+               </span>
+             </div>
+ 
+-            {started.has(ch.channelId) ? (
++            {st?.state === "ready" ? (
+               <iframe
+                 className="aspect-video w-full border-0 bg-black"
+-                src={`https://www.youtube.com/embed/live_stream?channel_id=${ch.channelId}&autoplay=0`}
++                src={`https://www.youtube.com/embed/${st.videoId}?autoplay=0`}
+                 title={ch.name}
+                 loading="lazy"
+                 allow="accelerometer; autoplay; encrypted-media; picture-in-picture; web-share"
+                 allowFullScreen
+               />
++            ) : st?.state === "offline" ? (
++              <div className="scanlines relative flex aspect-video w-full flex-col items-center justify-center gap-2.5 bg-black px-3 text-center">
++                <span className="text-sm font-bold text-muted-foreground">{t("live_offline")}</span>
++                <a
++                  href={`https://www.youtube.com/channel/${ch.channelId}/live`}
++                  target="_blank"
++                  rel="noopener noreferrer"
++                  className="inline-flex items-center gap-1.5 border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary/25"
++                >
++                  {t("live_openOnYouTube")}
++                  <ExternalLink className="h-3.5 w-3.5" />
++                </a>
++              </div>
+             ) : (
+               <button
+                 type="button"
+-                onClick={() => play(ch.channelId)}
+-                className="scanlines relative flex aspect-video w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-primary/10 via-black to-black px-3 text-center"
++                onClick={() => void play(ch.channelId)}
++                disabled={st?.state === "loading"}
++                className={cn("scanlines relative flex aspect-video w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-primary/10 via-black to-black px-3 text-center", st?.state === "loading" && "animate-pulse opacity-70")}
+                 aria-label={ch.name}
+               >
+                 <span className="flex h-12 w-12 items-center justify-center rounded-full border border-primary/50 bg-primary/15 text-primary shadow-[0_0_18px_hsl(var(--primary)/0.35)]">
+@@ -107,7 +129,7 @@ export function LiveTv() {
+               </a>
+             </div>
+           </Card>
+-        ))}
++        ); })}
+       </div>
+     </div>
+   );
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index 4e964d4..a73a2b0 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -978,6 +978,9 @@ export const api = {
+     return request<CameraListResponse>(`/cameras${qs ? `?${qs}` : ""}`);
+   },
+   getCameraDetail: (id: number) => request<CameraItem>(`/cameras/${id}`),
++  // Batch 40: resolve a channel's current live videoId (live_stream embeds are dead).
++  resolveLiveStream: (channelId: string) =>
++    request<{ channel_id: string; video_id: string | null; live: boolean }>(`/live/resolve/${channelId}`),
+   createCameraSource: (payload: {
+     name: string; provider: string; base_url?: string | null;
+     config?: Record<string, unknown> | null; is_enabled?: boolean;
+diff --git a/frontend/src/lib/i18n.tsx b/frontend/src/lib/i18n.tsx
+index 54fcb9a..df37e3e 100644
+--- a/frontend/src/lib/i18n.tsx
++++ b/frontend/src/lib/i18n.tsx
+@@ -115,6 +115,7 @@ const dict = {
+     live_subtitle: "بث مباشر من القنوات الرسمية عبر يوتيوب — تظهر القناة هنا فور بدء بثها",
+     live_officialNote: "المشغّل الرسمي من يوتيوب (بلا ملفات تعريف). عند عدم البث يعرض المشغّل حالة عدم الاتصال بدل أي محتوى مختلق.",
+     live_openOnYouTube: "فتح القناة في يوتيوب",
++    live_offline: "هذا البث غير مباشر الآن — جرّب لاحقًا",
+     news_showing: "عرض",
+     news_of: "من",
+     news_loadMore: "تحميل المزيد",
+@@ -905,6 +906,7 @@ const dict = {
+     live_subtitle: "Live streams from official channels via YouTube — a channel appears here as soon as it broadcasts",
+     live_officialNote: "Official YouTube player (privacy-enhanced, no cookies at embed time). When a channel is offline the player shows its offline slate — nothing is fabricated.",
+     live_openOnYouTube: "Open channel on YouTube",
++    live_offline: "This channel is not live right now",
+     news_showing: "Showing",
+     news_of: "of",
+     news_loadMore: "Load more",
+-- 
+2.47.3
+

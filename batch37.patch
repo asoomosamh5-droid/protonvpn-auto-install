@@ -1,0 +1,189 @@
+From 2d9cac3bde4c3eca9efe5c98b0881836f65613f9 Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@arena.local>
+Date: Sun, 27 Dec 2026 22:12:42 +0000
+Subject: [PATCH] Batch 37: popups start 206px (measured ~20px clear air below
+ Yemen strip), insights joins left column at 60px
+
+---
+ backend/tests/test_batch19.py       |  4 ++--
+ backend/tests/test_batch30.py       |  2 +-
+ backend/tests/test_batch31.py       |  6 ++---
+ backend/tests/test_batch32.py       |  4 ++--
+ backend/tests/test_batch36.py       |  5 +++--
+ backend/tests/test_batch37.py       | 35 +++++++++++++++++++++++++++++
+ frontend/src/app/dashboard/page.tsx | 10 ++++-----
+ 7 files changed, 51 insertions(+), 15 deletions(-)
+ create mode 100644 backend/tests/test_batch37.py
+
+diff --git a/backend/tests/test_batch19.py b/backend/tests/test_batch19.py
+index f2f9134..1853824 100644
+--- a/backend/tests/test_batch19.py
++++ b/backend/tests/test_batch19.py
+@@ -32,8 +32,8 @@ def _read(rel: str) -> str:
+ 
+ def test_floating_rails_over_map():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert "xl:fixed xl:right-[96px] xl:top-[188px] xl:bottom-[64px]" in dash  # Batch 36 popup band
+-    assert "xl:fixed xl:left-[60px] xl:top-[188px] xl:bottom-[64px]" in dash  # Batch 36
++    assert "xl:fixed xl:right-[96px] xl:top-[206px] xl:bottom-[64px]" in dash  # Batch 37 strip gap
++    assert "xl:fixed xl:left-[60px] xl:top-[206px] xl:bottom-[64px]" in dash  # Batch 37
+     assert "bg-card/85 backdrop-blur-md" in dash  # translucent over the map
+     assert "order-1 surface-card mil-panel flex h-[440px]" in dash  # map fills area, first on mobile
+     assert "xl:h-[calc(100dvh-124px)]" in dash
+diff --git a/backend/tests/test_batch30.py b/backend/tests/test_batch30.py
+index cd53e9b..d24231c 100644
+--- a/backend/tests/test_batch30.py
++++ b/backend/tests/test_batch30.py
+@@ -36,7 +36,7 @@ def test_full_bleed_layers():
+ 
+ def test_floating_chrome_over_globe():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert "xl:fixed xl:right-[96px] xl:top-[188px] xl:bottom-[64px]" in dash  # Batch 36 popup band
++    assert "xl:fixed xl:right-[96px] xl:top-[206px] xl:bottom-[64px]" in dash  # Batch 37 strip gap
+     assert "xl:bottom-3 xl:end-3 xl:start-[64px]" in dash  # Batch 33 bottom edge
+     assert "xl:top-[70px]" not in dash  # Batch 33: floating header gone
+ 
+diff --git a/backend/tests/test_batch31.py b/backend/tests/test_batch31.py
+index 9e55ce6..8fb80e8 100644
+--- a/backend/tests/test_batch31.py
++++ b/backend/tests/test_batch31.py
+@@ -35,7 +35,7 @@ def test_dock_state_and_buttons():
+ 
+ def test_panels_float_when_open_hidden_when_closed():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert 'xl:fixed xl:right-[96px] xl:top-[188px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-264px)] xl:w-[440px]' in dash  # Batch 36
+-    assert 'xl:fixed xl:left-1/2 xl:top-[188px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-264px)] xl:w-[720px]' in dash  # Batch 36
+-    assert 'xl:fixed xl:left-[384px] xl:top-[188px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-264px)] xl:w-[390px]' in dash  # Batch 36
++    assert 'xl:fixed xl:right-[96px] xl:top-[206px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-282px)] xl:w-[440px]' in dash  # Batch 36
++    assert 'xl:fixed xl:left-1/2 xl:top-[206px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-282px)] xl:w-[720px]' in dash  # Batch 36
++    assert 'xl:fixed xl:left-[60px] xl:top-[206px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-282px)] xl:w-[390px]' in dash  # Batch 37 left column
+     assert dash.count(": \"xl:hidden\"") == 5  # Batch 32: trio + both rails
+diff --git a/backend/tests/test_batch32.py b/backend/tests/test_batch32.py
+index 7109191..f34c569 100644
+--- a/backend/tests/test_batch32.py
++++ b/backend/tests/test_batch32.py
+@@ -37,8 +37,8 @@ def test_five_button_dock():
+ 
+ def test_rails_are_popups_not_permanent():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert "xl:fixed xl:right-[96px] xl:top-[188px] xl:bottom-[64px] xl:z-30" in dash  # Batch 36 popup band
+-    assert "xl:fixed xl:left-[60px] xl:top-[188px] xl:bottom-[64px] xl:z-30" in dash  # Batch 36
++    assert "xl:fixed xl:right-[96px] xl:top-[206px] xl:bottom-[64px] xl:z-30" in dash  # Batch 37 strip gap
++    assert "xl:fixed xl:left-[60px] xl:top-[206px] xl:bottom-[64px] xl:z-30" in dash  # Batch 37
+     assert "xl:bottom-3 xl:end-3 xl:start-[64px]" in dash  # Batch 33 bottom edge
+ 
+ 
+diff --git a/backend/tests/test_batch36.py b/backend/tests/test_batch36.py
+index 15814ff..17dbeeb 100644
+--- a/backend/tests/test_batch36.py
++++ b/backend/tests/test_batch36.py
+@@ -26,7 +26,8 @@ def _read(rel: str) -> str:
+ 
+ def test_popups_below_hero_strip():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert dash.count("xl:top-[188px]") == 5  # every dock popup
++    assert dash.count("xl:top-[206px]") == 5  # every dock popup (Batch 37)
++    assert "xl:top-[188px]" not in dash  # Batch 37: 2px gap was a collision
+     assert "xl:top-[68px]" not in dash
+     assert "xl:top-[104px]" not in dash
+ 
+@@ -41,5 +42,5 @@ def test_rails_fill_band_and_panels_hug_content():
+ 
+ def test_popups_clear_app_rail():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert "xl:right-[96px] xl:top-[188px]" in dash
++    assert "xl:right-[96px] xl:top-[206px]" in dash  # Batch 37
+     assert "xl:right-[356px]" not in dash
+diff --git a/backend/tests/test_batch37.py b/backend/tests/test_batch37.py
+new file mode 100644
+index 0000000..2cdcfae
+--- /dev/null
++++ b/backend/tests/test_batch37.py
+@@ -0,0 +1,35 @@
++"""Batch 37 (POPUP GAP + COLUMN): user screenshots after Batch 36
++showed the popups still colliding with the Yemen hero strip.
++Pixel measurement of the user's own screenshots (1919x916,
++DPR-cancelled ratio): hero strip bottom edge at 185.6 CSS px,
++popup tops at top-[188px] — a 2.4px gap, visually a collision.
++All five popups now start at top-[206px] (~20px clear air below
++the strip; short-viewport caps shift to calc(100dvh-282px)).
++For column harmony the insights popup leaves its orphaned
++left-[384px] and joins the left column at left-[60px], aligned
++with the status panel; intel/live already share right-[96px].
++
++Static-contract tests (isolated). Live proof is the production
++build + Jest run alongside this file.
++"""
++
++from pathlib import Path
++
++FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_popups_clear_yemen_strip_by_real_gap():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert dash.count("xl:top-[206px]") == 5
++    assert "xl:top-[188px]" not in dash  # Batch 36 collision gone
++    assert dash.count("xl:max-h-[calc(100dvh-282px)]") == 3
++
++
++def test_left_column_aligned():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "xl:fixed xl:left-[60px] xl:top-[206px] xl:z-30 xl:h-auto" in dash  # insights
++    assert "xl:left-[384px]" not in dash  # orphaned Batch 31 spot gone
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 96ae0bb..51104d2 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -552,7 +552,7 @@ export default function DashboardPage() {
+       {/* OPS WALL GRID: intel rail | BIG tactical map | flash + status */}
+       <div className="relative flex min-h-0 flex-col xl:absolute xl:inset-0 xl:block xl:flex-1">
+         {/* START rail: on-demand intel feed */}
+-        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className={cn("order-2 z-20 mt-3 min-h-0 bg-card/85 backdrop-blur-md xl:mt-0 xl:h-auto xl:w-[320px]", openPanel === "intel" ? "xl:fixed xl:right-[96px] xl:top-[188px] xl:bottom-[64px] xl:z-30 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]" : "xl:hidden")}>
++        <HudPanel title={t("dash_on_demand")} kicker="INTEL FEED" icon={Newspaper} href="/news" className={cn("order-2 z-20 mt-3 min-h-0 bg-card/85 backdrop-blur-md xl:mt-0 xl:h-auto xl:w-[320px]", openPanel === "intel" ? "xl:fixed xl:right-[96px] xl:top-[206px] xl:bottom-[64px] xl:z-30 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]" : "xl:hidden")}>
+           <div className="grid grid-cols-3 gap-px border-b border-border/70 bg-border/70" role="tablist" aria-label={t("dash_on_demand")}>
+             {FILTERS.map((f) => {
+               const active = filter === f.key;
+@@ -645,7 +645,7 @@ export default function DashboardPage() {
+         </section>
+ 
+         {/* END rail: flash traffic + system status */}
+-        <div className={cn("order-3 z-20 mt-3 flex flex-col gap-3 xl:mt-0 xl:w-[300px]", openPanel === "status" ? "xl:fixed xl:left-[60px] xl:top-[188px] xl:bottom-[64px] xl:z-30 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]" : "xl:hidden")}>
++        <div className={cn("order-3 z-20 mt-3 flex flex-col gap-3 xl:mt-0 xl:w-[300px]", openPanel === "status" ? "xl:fixed xl:left-[60px] xl:top-[206px] xl:bottom-[64px] xl:z-30 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]" : "xl:hidden")}>
+           <HudPanel title={t("dash_flash")} kicker="FLASH TRAFFIC" icon={Zap} href="/breaking" className="min-h-0 flex-1">
+             <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-1">
+               {flashNews.length === 0 ? (
+@@ -716,7 +716,7 @@ export default function DashboardPage() {
+           href="/live"
+           className={cn(
+             openPanel === "live"
+-              ? "xl:fixed xl:right-[96px] xl:top-[188px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-264px)] xl:w-[440px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
++              ? "xl:fixed xl:right-[96px] xl:top-[206px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-282px)] xl:w-[440px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+               : "xl:hidden",
+           )}
+         >
+@@ -797,7 +797,7 @@ export default function DashboardPage() {
+           href="/cameras"
+           className={cn(
+             openPanel === "cams"
+-              ? "xl:fixed xl:left-1/2 xl:top-[188px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-264px)] xl:w-[720px] xl:-translate-x-1/2 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
++              ? "xl:fixed xl:left-1/2 xl:top-[206px] xl:z-30 xl:h-[420px] xl:max-h-[calc(100dvh-282px)] xl:w-[720px] xl:-translate-x-1/2 xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+               : "xl:hidden",
+           )}
+         >
+@@ -841,7 +841,7 @@ export default function DashboardPage() {
+           href="/system-health"
+           className={cn(
+             openPanel === "insights"
+-              ? "xl:fixed xl:left-[384px] xl:top-[188px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-264px)] xl:w-[390px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
++              ? "xl:fixed xl:left-[60px] xl:top-[206px] xl:z-30 xl:h-auto xl:max-h-[calc(100dvh-282px)] xl:w-[390px] xl:shadow-[0_0_50px_rgba(0,0,0,0.65)]"
+               : "xl:hidden",
+           )}
+         >
+-- 
+2.47.3
+

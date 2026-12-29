@@ -1,0 +1,198 @@
+diff --git a/backend/tests/test_batch18.py b/backend/tests/test_batch18.py
+index 9eab09a..b845f28 100644
+--- a/backend/tests/test_batch18.py
++++ b/backend/tests/test_batch18.py
+@@ -96,4 +96,4 @@ def test_full_bleed_wall_and_slimmer_strip():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert 'className="flex w-full flex-col gap-3 p-2.5' in dash
+     assert "max-w-[1700px]" not in dash
+-    assert 'h-[112px]' in dash  # Batch 24: globe needs the height
++    assert 'h-[96px]' in dash  # Batch 28: map area priority
+diff --git a/backend/tests/test_batch20.py b/backend/tests/test_batch20.py
+index 9cb956f..02192a7 100644
+--- a/backend/tests/test_batch20.py
++++ b/backend/tests/test_batch20.py
+@@ -59,7 +59,7 @@ def test_bottom_row_reference_panels():
+     assert "STRATEGIC POSTURE" in dash
+     assert "THEATER 01" in dash
+     assert "slice(0, 6)" in dash  # six-up webcam mosaic
+-    assert "xl:h-[232px]" in dash  # Batch 24: globe needs the height
++    assert "xl:h-[192px]" in dash  # Batch 28: map area priority
+ 
+ 
+ def test_slim_theater_strip():
+diff --git a/backend/tests/test_batch24.py b/backend/tests/test_batch24.py
+index ecec512..7304669 100644
+--- a/backend/tests/test_batch24.py
++++ b/backend/tests/test_batch24.py
+@@ -49,5 +49,6 @@ def test_visible_points_labels_graticules():
+ 
+ def test_globe_panel_gains_height():
+     dash = _read("src/app/dashboard/page.tsx")
+-    assert "xl:h-[232px]" in dash
+-    assert "h-[112px]" in dash
++    # Batch 28 supersedes: bottom strip 232->192, live pane 112->96.
++    assert "xl:h-[192px]" in dash
++    assert "h-[96px]" in dash
+diff --git a/backend/tests/test_batch25.py b/backend/tests/test_batch25.py
+index a046264..a0c9203 100644
+--- a/backend/tests/test_batch25.py
++++ b/backend/tests/test_batch25.py
+@@ -36,7 +36,7 @@ def test_latin_only_globe_labels():
+ 
+ def test_globe_fit_margin_and_points():
+     g = _read("src/components/feed/globe-map.tsx")
+-    assert "Math.tan(limiting) * 0.84" in g  # Batch 27 sphere-fill fit
++    assert "Math.tan(limiting) * 0.96" in g  # Batch 28 sphere fills panel
+     assert ".pointResolution(20)" in g
+     assert "is_breaking ? 0.95 : 0.65" in g
+ 
+diff --git a/backend/tests/test_batch26.py b/backend/tests/test_batch26.py
+index 7ccc839..697d656 100644
+--- a/backend/tests/test_batch26.py
++++ b/backend/tests/test_batch26.py
+@@ -32,7 +32,7 @@ def test_refit_until_first_interaction():
+     assert "userInteracted = true;" in g
+     assert "if (!userInteracted) {" in g
+     assert "fittedOnce" not in g.split("const fit = ")[1].split("const tick")[0] or "if (!userInteracted)" in g
+-    assert "Math.tan(limiting) * 0.84" in g  # Batch 27 sphere-fill fit
++    assert "Math.tan(limiting) * 0.96" in g  # Batch 28 sphere fills panel
+ 
+ 
+ def test_yemen_guard_v5_title_hit():
+diff --git a/backend/tests/test_batch27.py b/backend/tests/test_batch27.py
+index 4aaa75c..6b5d577 100644
+--- a/backend/tests/test_batch27.py
++++ b/backend/tests/test_batch27.py
+@@ -27,7 +27,7 @@ def _read(rel: str) -> str:
+ 
+ def test_sphere_fill_fit():
+     g = _read("src/components/feed/globe-map.tsx")
+-    assert "const alpha = Math.atan(Math.tan(limiting) * 0.84);" in g
++    assert "const alpha = Math.atan(Math.tan(limiting) * 0.96);" in g  # Batch 28: 96% fill
+     assert "return 100 / Math.sin(alpha);" in g
+     assert "effectiveR" not in g.split("const fitDistance")[1].split("const fit =")[0]
+ 
+@@ -35,4 +35,4 @@ def test_sphere_fill_fit():
+ def test_opening_view_and_rotation():
+     g = _read("src/components/feed/globe-map.tsx")
+     assert "latLngToVec3(28, 42, 380)" in g
+-    assert "controls.autoRotateSpeed = 0.3;" in g
++    assert "controls.autoRotateSpeed = 0.15;" in g  # Batch 28: slower drift
+diff --git a/backend/tests/test_batch28.py b/backend/tests/test_batch28.py
+new file mode 100644
+index 0000000..7e9c5c8
+--- /dev/null
++++ b/backend/tests/test_batch28.py
+@@ -0,0 +1,37 @@
++"""Batch 28 (MAP AREA): the user screenshot (cropped: sphere ~69%
++of a short wide canvas, rotated to the Pacific) — "the map shape
++and its area are very small". Fitting alone cannot fix a starved
++canvas: the panel is a thin strip because the hero strip and the
++bottom mosaic take the vertical space.
++
++Batch 28 structural rebalance: hero strip py-2 -> py-1.5, bottom
++strip 232 -> 192px, live pane 112 -> 96px — the map section gains
++~46px of canvas height; sphere fit target 84% -> 96% of the
++limiting dimension (halo clipped at panel edges, the reference's
++edge-to-edge presence); auto-rotation 0.3 -> 0.15 so the opening
++Gulf theatre stays in frame between screenshots.
++
++Static-contract tests (isolated). Live proof is the production
++build + Jest run alongside this file.
++"""
++
++from pathlib import Path
++
++FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_sphere_fills_canvas_height():
++    g = _read("src/components/feed/globe-map.tsx")
++    assert "Math.tan(limiting) * 0.96" in g
++    assert "controls.autoRotateSpeed = 0.15;" in g
++
++
++def test_map_section_gains_height():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "xl:h-[192px]" in dash
++    assert "h-[96px]" in dash
++    assert "hero-yemen surface-card relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5" in dash
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index cc2480a..6465041 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -480,7 +480,7 @@ export default function DashboardPage() {
+   return (
+     <div className="flex w-full flex-col gap-3 p-2.5 lg:p-3 xl:h-[calc(100dvh-124px)] xl:min-h-[620px]">
+       {/* THEATER 01 — Yemen strip (slim, reference proportions) */}
+-      <section className="hero-yemen surface-card relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-5">
++      <section className="hero-yemen surface-card relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 sm:px-5">
+         <span className="flex items-center gap-2">
+           <MapPin className="h-4 w-4 shrink-0 text-amber-400" />
+           <span className="text-xl font-black tracking-tight text-amber-300">{t("nav_yemen")}</span>
+@@ -662,7 +662,7 @@ export default function DashboardPage() {
+       </div>
+ 
+       {/* BOTTOM MOSAIC — LIVE NEWS | LIVE WEBCAMS | AI INSIGHTS (reference row) */}
+-      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[232px]">
++      <div className="grid shrink-0 grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:h-[192px]">
+         <HudPanel title={t("nav_live_tv")} kicker="LIVE NEWS" icon={Tv} href="/live">
+           <div className="flex min-h-0 flex-1 flex-col p-3 pt-2">
+             <div className="scrollbar-hide flex shrink-0 gap-1 overflow-x-auto pb-2" role="tablist" aria-label={t("nav_live_tv")}>
+@@ -684,7 +684,7 @@ export default function DashboardPage() {
+                 </button>
+               ))}
+             </div>
+-            <div className="scanlines relative h-[112px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
++            <div className="scanlines relative h-[96px] w-full shrink-0 overflow-hidden rounded-[2px] border border-primary/20 bg-black">
+               {liveStarted ? (
+                 <iframe
+                   key={liveCh.channelId}
+diff --git a/frontend/src/components/feed/globe-map.tsx b/frontend/src/components/feed/globe-map.tsx
+index d2a5154..4a03099 100644
+--- a/frontend/src/components/feed/globe-map.tsx
++++ b/frontend/src/components/feed/globe-map.tsx
+@@ -53,6 +53,13 @@ import { api, type MapPoint } from "@/lib/api";
+  * reference), slower auto-rotation, opening view centred on the
+  * Gulf theatre (lat 28, lng 42).
+  *
++ * Batch 28 (user: "map area is very small"): the wide short panel
++ * starves the sphere however it is fitted. Dashboard gives the
++ * map section more height (slimmer hero + bottom strip) and the
++ * sphere now fills 96% of the canvas height (halo clipped at the
++ * panel edges, reference-style presence). Rotation slowed to
++ * 0.15 so the home theatre remains in frame.
++ *
+  * Failure contract: ANY WebGL/library/data-boot failure calls
+  * onFallback so the dashboard swaps back to the proven 2D IntelMap.
+  * The globe is a progressive enhancement, never a single point of
+@@ -253,7 +260,7 @@ export function GlobeMap({
+       controls.maxDistance = 600;
+       controls.rotateSpeed = 0.55;
+       controls.autoRotate = true;
+-      controls.autoRotateSpeed = 0.3;
++      controls.autoRotateSpeed = 0.15;
+       let userInteracted = false;
+       controls.addEventListener("start", () => {
+         userInteracted = true;
+@@ -282,13 +289,13 @@ export function GlobeMap({
+       // globe with its halo, never clipped by the panel edges.
+       // (Batch 26: no fittedOnce latch — see fit() below.)
+       const fitDistance = (aspect: number) => {
+-        // Batch 27: SPHERE diameter fills 84% of the limiting
++        // Batch 28: SPHERE diameter fills 96% of the limiting
+         // dimension (projected fractions, not angular): the halo
+         // then grazes top/bottom edges exactly like the reference.
+         const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
+         const halfH = Math.atan(Math.tan(halfV) * aspect);
+         const limiting = Math.min(halfV, halfH);
+-        const alpha = Math.atan(Math.tan(limiting) * 0.84);
++        const alpha = Math.atan(Math.tan(limiting) * 0.96);
+         return 100 / Math.sin(alpha);
+       };
+       const fit = () => {

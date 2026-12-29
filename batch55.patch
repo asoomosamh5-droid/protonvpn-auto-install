@@ -1,0 +1,360 @@
+From 5c7710844b690b71ea82da640df556af237bfd97 Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@arena.local>
+Date: Mon, 28 Dec 2026 01:45:32 +0000
+Subject: [PATCH] Batch 55: strategic chokepoints, aurora Kp ring, sea-state
+ waves
+
+---
+ backend/app/api/v1/geo.py                  | 110 ++++++++++++++++++++-
+ backend/tests/test_batch55.py              |  66 +++++++++++++
+ frontend/src/components/feed/globe-map.tsx |  63 +++++++++++-
+ frontend/src/lib/api.ts                    |   3 +
+ 4 files changed, 239 insertions(+), 3 deletions(-)
+ create mode 100644 backend/tests/test_batch55.py
+
+diff --git a/backend/app/api/v1/geo.py b/backend/app/api/v1/geo.py
+index 721d68b..e776f07 100644
+--- a/backend/app/api/v1/geo.py
++++ b/backend/app/api/v1/geo.py
+@@ -1,4 +1,4 @@
+-"""OSIRIS-style globe layer proxies (Batches 51/53/54).
++"""OSIRIS-style globe layer proxies (Batches 51/53/54/55).
+ 
+ Flights (adsb.lol), submarine cables (TeleGeography public API)
+ and weather (Open-Meteo) all lack CORS for browser-direct reads,
+@@ -12,6 +12,9 @@ our own authenticated endpoints:
+ - GET /geo/ports    — Natural Earth world ports (maritime layer)
+ - GET /geo/wind      — wind flow segments on a 10-degree grid
+ - GET /geo/aqi       — US AQI for priority cities
++- GET /geo/chokepoints — strategic straits/canals (static curated list)
++- GET /geo/kp          — NOAA SWPC planetary K-index (aurora oval)
++- GET /geo/waves       — significant wave height on the wind grid (marine)
+ 
+ Pure parsers (parse_flights/parse_cables/parse_weather) are
+ unit-testable without network; responses cache in-memory.
+@@ -57,6 +60,25 @@ WIND_LATS = tuple(range(-50, 66, 10))
+ WIND_LONS = tuple(range(-180, 180, 10))
+ WIND_MIN_KMH = 8.0
+ 
++KP_URL = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json"
++
++# Strategic maritime chokepoints (name, lat, lon) — static, curated.
++CHOKEPOINTS = (
++    ("Bab el-Mandeb", 12.58, 43.33),
++    ("Strait of Hormuz", 26.57, 56.25),
++    ("Suez Canal (Port Said)", 31.26, 32.30),
++    ("Strait of Gibraltar", 35.97, -5.61),
++    ("Bosphorus", 41.12, 29.04),
++    ("Strait of Malacca", 3.00, 101.20),
++    ("Singapore Strait", 1.22, 103.90),
++    ("Panama Canal (Balboa)", 8.95, -79.57),
++    ("Taiwan Strait", 24.50, 119.00),
++    ("Korea Strait (Tsushima)", 34.30, 129.10),
++    ("Lombok Strait", -8.70, 115.70),
++    ("Cape of Good Hope", -34.85, 18.47),
++    ("Mozambique Channel", -18.00, 41.00),
++)
++
+ CABLES_URL = "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json"
+ CABLE_PATH_CAP = 1600
+ CABLE_PART_POINTS = 48
+@@ -293,6 +315,53 @@ def parse_aqi(data, cities=WEATHER_CITIES) -> list[dict]:
+     return out
+ 
+ 
++def parse_chokepoints(rows=CHOKEPOINTS) -> list[dict]:
++    """Static chokepoint tuples -> validated maritime points."""
++    out: list[dict] = []
++    for name, lat, lon in rows:
++        if -90 <= lat <= 90 and -180 <= lon <= 180 and str(name).strip():
++            out.append({"name": str(name), "lat": float(lat),
++                        "lon": float(lon)})
++    return out
++
++
++def parse_kp(data) -> dict:
++    """SWPC 1-minute K-index list -> latest estimated Kp (0-9)."""
++    for row in reversed(data or []):
++        if not isinstance(row, dict):
++            continue
++        for key in ("estimated_kp", "kp_index"):
++            value = row.get(key)
++            if isinstance(value, (int, float)):
++                return {"kp": max(0.0, min(9.0, float(value))),
++                        "time": row.get("time_tag")}
++    return {"kp": 0.0, "time": None}
++
++
++def parse_waves(data, lats=WIND_LATS, lons=WIND_LONS) -> list[dict]:
++    """Marine wave-height chunks -> sea-state points (ocean cells only)."""
++    if data and isinstance(data[0], list):
++        chunks = list(data)
++    else:
++        rows = data if isinstance(data, list) else [data]
++        chunks = [rows[i:i + len(lons)]
++                  for i in range(0, len(rows), len(lons))]
++    out: list[dict] = []
++    for li, lat in enumerate(lats):
++        chunk = chunks[li] if li < len(chunks) else []
++        for lon, row in zip(lons, chunk):
++            current = (row or {}).get("current") or {}
++            height = current.get("wave_height")
++            if not isinstance(height, (int, float)):
++                continue
++            out.append({
++                "lat": float(lat), "lon": float(lon), "h": float(height),
++                "dir": _num(current.get("wave_direction")),
++                "period": _num(current.get("wave_period")),
++            })
++    return out
++
++
+ async def _get_json(url: str):
+     async with httpx.AsyncClient(
+         timeout=httpx.Timeout(30.0, connect=10.0),
+@@ -406,6 +475,45 @@ async def aqi(user: User = Depends(get_current_user)):
+     return _store("aqi", parse_aqi(data))
+ 
+ 
++@router.get("/chokepoints")
++async def chokepoints(user: User = Depends(get_current_user)):
++    return parse_chokepoints()
++
++
++@router.get("/kp")
++async def kp(user: User = Depends(get_current_user)):
++    cached = _cached("kp", 900)
++    if cached is not None:
++        return cached
++    try:
++        data = await _get_json(KP_URL)
++    except Exception:
++        raise HTTPException(502, "kp data unavailable")
++    return _store("kp", parse_kp(data))
++
++
++@router.get("/waves")
++async def waves(user: User = Depends(get_current_user)):
++    cached = _cached("waves", 1800)
++    if cached is not None:
++        return cached
++    lons = ",".join(str(v) for v in WIND_LONS)
++    urls = [
++        "https://marine-api.open-meteo.com/v1/marine"
++        f"?latitude={','.join([str(lat)] * len(WIND_LONS))}&longitude={lons}"
++        "&current=wave_height,wave_direction,wave_period"
++        for lat in WIND_LATS
++    ]
++    results = await asyncio.gather(
++        *(_get_json(u) for u in urls), return_exceptions=True)
++    chunks = [r if isinstance(r, list)
++              else ([r] if isinstance(r, dict) and "error" not in r else [])
++              for r in results]
++    if not any(chunks):
++        raise HTTPException(502, "wave data unavailable")
++    return _store("waves", parse_waves(chunks))
++
++
+ def parse_ticker(usgs: dict, prices: dict) -> dict:
+     """USGS top quakes + CoinGecko prices -> ticker payload."""
+     quakes = []
+diff --git a/backend/tests/test_batch55.py b/backend/tests/test_batch55.py
+new file mode 100644
+index 0000000..911ab92
+--- /dev/null
++++ b/backend/tests/test_batch55.py
+@@ -0,0 +1,66 @@
++"""Batch 55: strategic chokepoints, aurora/Kp ring, sea-state waves.
++
++Parsers are pure: static chokepoint tuples are validated,
++parse_kp reads the latest SWPC estimated K-index, parse_waves
++keeps ocean cells with a numeric wave height.
++Frontend wiring is covered by static contracts.
++"""
++
++import pathlib
++
++from app.api.v1.geo import parse_chokepoints, parse_kp, parse_waves
++
++ROOT = pathlib.Path(__file__).resolve().parents[2]
++GEO = (ROOT / "backend/app/api/v1/geo.py").read_text()
++API_TS = (ROOT / "frontend/src/lib/api.ts").read_text()
++GLOBE = (ROOT / "frontend/src/components/feed/globe-map.tsx").read_text()
++
++
++def test_parse_chokepoints_static_list():
++    out = parse_chokepoints()
++    assert out[0] == {"name": "Bab el-Mandeb", "lat": 12.58, "lon": 43.33}
++    assert len(out) == 13
++    assert all(-90 <= p["lat"] <= 90 and -180 <= p["lon"] <= 180 for p in out)
++    bad = parse_chokepoints((("Nowhere", 999.0, 0.0), ("Ok", 1.0, 2.0)))
++    assert bad == [{"name": "Ok", "lat": 1.0, "lon": 2.0}]
++
++
++def test_parse_kp_latest_estimated():
++    data = [
++        {"time_tag": "2026-12-28T00:00:00", "estimated_kp": 2.0},
++        {"time_tag": "2026-12-28T01:00:00", "estimated_kp": 4.5},
++    ]
++    assert parse_kp(data) == {"kp": 4.5, "time": "2026-12-28T01:00:00"}
++    # kp_index fallback + clamp to [0, 9]
++    assert parse_kp([{"kp_index": 12}])["kp"] == 9.0
++    assert parse_kp([{"kp": "3Z"}]) == {"kp": 0.0, "time": None}
++    assert parse_kp([])["kp"] == 0.0
++    assert parse_kp(None)["kp"] == 0.0
++
++
++def test_parse_waves_ocean_cells_only():
++    def row(h):
++        return {"current": {"wave_height": h, "wave_direction": 90,
++                            "wave_period": 5.0}}
++
++    chunks = [[row(1.8), row(None), row(4.2)]]
++    out = parse_waves(chunks, lats=(25.0,), lons=(50.0, 60.0, 70.0))
++    assert [p["h"] for p in out] == [1.8, 4.2]   # null (land) skipped
++    assert out[0] == {"lat": 25.0, "lon": 50.0, "h": 1.8,
++                      "dir": 90.0, "period": 5.0}
++    flat = parse_waves([row(0.5)], lats=(0.0,), lons=(0.0,))
++    assert len(flat) == 1 and flat[0]["h"] == 0.5
++
++
++def test_batch55_contracts():
++    assert '@router.get("/chokepoints")' in GEO
++    assert '@router.get("/kp")' in GEO and '@router.get("/waves")' in GEO
++    assert "services.swpc.noaa.gov" in GEO and "marine-api.open-meteo.com" in GEO
++    assert "getChokepoints" in API_TS and "/geo/chokepoints" in API_TS
++    assert "getKp" in API_TS and "/geo/kp" in API_TS
++    assert "getWaves" in API_TS and "/geo/waves" in API_TS
++    assert "globe-chokepoints" in GLOBE and "globe-kp" in GLOBE
++    assert "-8000000" in GLOBE and "-9000000" in GLOBE and "-10000000" in GLOBE
++    assert "auroraRingPoints" in GLOBE
++    assert "chokepointsQ.dataUpdatedAt" in GLOBE
++    assert "wavesQ.dataUpdatedAt" in GLOBE and "kpQ.dataUpdatedAt" in GLOBE
+diff --git a/frontend/src/components/feed/globe-map.tsx b/frontend/src/components/feed/globe-map.tsx
+index 5ad7ab9..937ebe6 100644
+--- a/frontend/src/components/feed/globe-map.tsx
++++ b/frontend/src/components/feed/globe-map.tsx
+@@ -110,6 +110,12 @@ function pointColor(p: MapPoint): string {
+     const a = Number((p as { _aqi?: unknown })._aqi ?? 50);
+     return a <= 50 ? "#4ade80" : a <= 100 ? "#facc15" : a <= 150 ? "#fb923c" : a <= 200 ? "#f87171" : "#c084fc";
+   }
++  if (p.kind === "chokepoint") return "#fb7185";
++  if (p.kind === "aurora") return "#a3e635";
++  if (p.kind === "wave") {
++    const h = Number((p as { _h?: unknown })._h ?? 0);
++    return h >= 4 ? "#a855f7" : h >= 2.5 ? "#6366f1" : h >= 1 ? "#38bdf8" : "#7dd3fc";
++  }
+   if (p.kind === "port") return "#67e8f9";
+   if (p.kind === "terminator") return "#94a3b8";
+   if (p.kind === "satellite") return "#e0f2fe";
+@@ -275,6 +281,25 @@ async function fetchSatellites(): Promise<MapPoint[]> {
+ 
+ // Batch 52: day/night terminator — 72 points on the great circle
+ // perpendicular to the subsolar direction (recomputed per render).
++function auroraRingPoints(kp: number): MapPoint[] {
++  // Batch 55: auroral oval latitude shrinks toward the equator as Kp rises.
++  const band = Math.max(50, Math.min(72, 67 - kp * 1.8));
++  const out: MapPoint[] = [];
++  let n = 0;
++  for (const sign of [1, -1]) {
++    for (let i = 0; i < 48; i++) {
++      out.push(baseGlobePoint({
++        id: -9000000 - n, kind: "aurora", title: "Auroral oval",
++        place_name: "", time: new Date().toISOString(),
++        latitude: sign * band, longitude: -180 + i * 7.5,
++        coordinate_source: "NOAA SWPC Kp", _kp: kp,
++      }));
++      n++;
++    }
++  }
++  return out;
++}
++
+ function sunTerminatorPoints(now: Date): MapPoint[] {
+   const start = Date.UTC(now.getUTCFullYear(), 0, 0);
+   const doy = Math.floor((now.getTime() - start) / 864e5);
+@@ -388,6 +413,25 @@ export function GlobeMap({
+     retry: false,
+     staleTime: 900000,
+   });
++  const chokepointsQ = useQuery({
++    queryKey: ["globe-chokepoints"],
++    queryFn: () => api.getChokepoints(),
++    retry: false,
++    staleTime: 86400000,
++  });
++  const kpQ = useQuery({
++    queryKey: ["globe-kp"],
++    queryFn: () => api.getKp(),
++    retry: false,
++    staleTime: 900000,
++    refetchInterval: 900000,
++  });
++  const wavesQ = useQuery({
++    queryKey: ["globe-waves"],
++    queryFn: () => api.getWaves(),
++    retry: false,
++    staleTime: 1800000,
++  });
+ 
+   const fail = (reason?: string) => {
+     if (failedRef.current) return;
+@@ -580,7 +624,7 @@ export function GlobeMap({
+   }, []);
+ 
+   // Live data -> points, hub arcs, city labels.
+-  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}:${windQ.dataUpdatedAt}:${aqiQ.dataUpdatedAt}`;
++  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}:${windQ.dataUpdatedAt}:${aqiQ.dataUpdatedAt}:${chokepointsQ.dataUpdatedAt}:${kpQ.dataUpdatedAt}:${wavesQ.dataUpdatedAt}`;
+   useEffect(() => {
+     const globe = globeRef.current;
+     if (!globe) return;
+@@ -635,16 +679,31 @@ export function GlobeMap({
+       latitude: w.lat + 1.5, longitude: w.lon + 1.5,
+       coordinate_source: "Open-Meteo air quality", _aqi: w.aqi,
+     }));
++    const chokepointPts = (chokepointsQ.data ?? []).map((c, i) => baseGlobePoint({
++      id: -8000000 - i, kind: "chokepoint", title: c.name, place_name: c.name,
++      latitude: c.lat, longitude: c.lon,
++      coordinate_source: "Strategic chokepoint",
++    }));
++    const wavePts = (wavesQ.data ?? []).map((w, i) => baseGlobePoint({
++      id: -10000000 - i, kind: "wave", title: "Wave height " + w.h.toFixed(1) + "m",
++      place_name: "", time: new Date().toISOString(),
++      latitude: w.lat, longitude: w.lon,
++      coordinate_source: "Open-Meteo marine", _h: w.h,
++    }));
++    const auroraPts = kpQ.data ? auroraRingPoints(kpQ.data.kp) : [];
+ 
+     try {
+       globe
+-        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...aqiPts, ...terminatorPts])
++        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...aqiPts, ...chokepointPts, ...wavePts, ...auroraPts, ...terminatorPts])
+         .pointLat((d) => (d as MapPoint).latitude)
+         .pointLng((d) => (d as MapPoint).longitude)
+         .pointColor((d) => pointColor(d as MapPoint))
+         .pointRadius((d) => {
+           const gp = d as MapPoint;
+           if (gp.kind === "terminator") return 0.3;
++          if (gp.kind === "chokepoint") return 0.85;
++          if (gp.kind === "aurora") return 0.22 + Math.min(9, Number((gp as { _kp?: unknown })._kp ?? 0)) * 0.02;
++          if (gp.kind === "wave") return 0.35 + Math.min(0.4, Number((gp as { _h?: unknown })._h ?? 0) / 6 * 0.4);
+           if (gp.kind === "flight") return (gp as { _mil?: unknown })._mil ? 0.45 : 0.3; // Batch 54
+           if (gp.kind === "weather") return 0.55 + Math.min(0.4, Number((gp as { _wind?: unknown })._wind ?? 0) / 150); // Batch 53 wind swell
+           if (gp.kind === "aqi") return 0.5;
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index b7f8c70..6947dc9 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -1003,6 +1003,9 @@ export const api = {
+   getPorts: () => request<{ name: string; lat: number; lon: number }[]>("/geo/ports", {}, true),  // Batch 53
+   getWind: () => request<{ coords: [number, number][]; spd: number; kind?: string }[]>("/geo/wind", {}, true),  // Batch 54
+   getAqi: () => request<{ name: string; lat: number; lon: number; aqi: number; pm25: number }[]>("/geo/aqi", {}, true),  // Batch 54
++  getChokepoints: () => request<{ name: string; lat: number; lon: number }[]>("/geo/chokepoints", {}, true),  // Batch 55
++  getKp: () => request<{ kp: number; time: string | null }>("/geo/kp", {}, true),  // Batch 55
++  getWaves: () => request<{ lat: number; lon: number; h: number; dir: number; period: number }[]>("/geo/waves", {}, true),  // Batch 55
+   getTicker: () => request<{ quakes: { mag: number; place: string; time: number | null }[]; prices: { symbol: string; price: number; change_24h: number }[] }>("/geo/ticker", {}, true),  // Batch 52
+   createCameraSource: (payload: {
+     name: string; provider: string; base_url?: string | null;
+-- 
+2.47.3
+

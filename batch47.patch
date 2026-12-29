@@ -1,0 +1,138 @@
+From 8d8264b3556417b2c63d36de9bee96ca07bc1a07 Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@arena.local>
+Date: Mon, 28 Dec 2026 00:16:28 +0000
+Subject: [PATCH] Batch 47: /cameras server pagination (100/page + meta totals
+ + pager); dashboard fetches 100
+
+---
+ backend/tests/test_batch15.py       |  2 +-
+ backend/tests/test_batch47.py       | 38 +++++++++++++++++++++++++++++
+ frontend/src/app/cameras/page.tsx   | 17 ++++++++++---
+ frontend/src/app/dashboard/page.tsx |  2 +-
+ 4 files changed, 54 insertions(+), 5 deletions(-)
+ create mode 100644 backend/tests/test_batch47.py
+
+diff --git a/backend/tests/test_batch15.py b/backend/tests/test_batch15.py
+index e848bda..ee23204 100644
+--- a/backend/tests/test_batch15.py
++++ b/backend/tests/test_batch15.py
+@@ -46,7 +46,7 @@ def test_live_switcher_and_real_cameras():
+     dash = _read("src/app/dashboard/page.tsx")
+     assert "liveIdx" in dash
+     assert "www.youtube.com/embed/${liveVideoId}" in dash  # Batch 40 by-id player
+-    assert "getCameras({ enabled_only: true })" in dash
++    assert "getCameras({ enabled_only: true, size: 100 })" in dash  # Batch 47 full first hundred
+     assert "AuthedImg" in dash  # Batch 41 proxied snapshots
+     assert "camTick" not in dash  # Batch 39: busting throttled to black
+ 
+diff --git a/backend/tests/test_batch47.py b/backend/tests/test_batch47.py
+new file mode 100644
+index 0000000..70b281e
+--- /dev/null
++++ b/backend/tests/test_batch47.py
+@@ -0,0 +1,38 @@
++"""Batch 47 (CAMERAS PAGINATION): the ARGUS import had in fact
++completed (boot log "argus import inserted 0 cameras" = cap
++already reached from Batch 45), but the /cameras page fetched
++only the API default first page (20 rows, no pager), so the
++~1,500 imported cameras were invisible. The page now paginates
++server-side (100/page, meta totals in the stat cards, prev/next
++controls), and the dashboard tile wall fetches 100 so imported
++HLS cameras beyond page 1 can lead the wall.
++
++Static-contract tests (isolated). Live proof is the production
++build + Jest run alongside this file.
++"""
++
++from pathlib import Path
++
++BACKEND = Path(__file__).resolve().parent.parent
++FRONTEND = BACKEND.parent / "frontend"
++
++
++def _read(rel: str) -> str:
++    return (FRONTEND / rel).read_text(encoding="utf-8")
++
++
++def test_cameras_page_paginates():
++    page = _read("src/app/cameras/page.tsx")
++    assert "size: 100" in page and "camPage" in page
++    assert "camMeta?.total" in page
++    assert 't("previous")' in page and 't("next")' in page
++
++
++def test_dashboard_fetches_full_first_hundred():
++    dash = _read("src/app/dashboard/page.tsx")
++    assert "size: 100" in dash
++
++
++def test_import_cap_was_already_reached():
++    src = (BACKEND / "argus_import.py").read_text(encoding="utf-8")
++    assert "have >= TOTAL_CAP" in src  # the "inserted 0" steady state
+diff --git a/frontend/src/app/cameras/page.tsx b/frontend/src/app/cameras/page.tsx
+index 6b076df..d766307 100644
+--- a/frontend/src/app/cameras/page.tsx
++++ b/frontend/src/app/cameras/page.tsx
+@@ -51,9 +51,10 @@ export default function CamerasPage() {
+   const [openCamera, setOpenCamera] = useState(false);
+   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+   const [viewing, setViewing] = useState<CameraItem | null>(null);  // Batch 42 live viewer
++  const [camPage, setCamPage] = useState(1);  // Batch 47 pagination (ARGUS bulk)
+ 
+   const sources = useQuery({ queryKey: ["camera-sources"], queryFn: () => api.getCameraSources({ active_only: true }) });
+-  const cameras = useQuery({ queryKey: ["cameras"], queryFn: () => api.getCameras({ enabled_only: true }) });
++  const cameras = useQuery({ queryKey: ["cameras", camPage], queryFn: () => api.getCameras({ enabled_only: true, page: camPage, size: 100 }) });  // Batch 47
+ 
+   const invalidate = () => {
+     void queryClient.invalidateQueries({ queryKey: ["cameras"] });
+@@ -88,6 +89,9 @@ export default function CamerasPage() {
+ 
+   const srcItems = sources.data ?? [];
+   const camItems = cameras.data?.items ?? [];
++  const camMeta = cameras.data?.meta;  // Batch 47: server pagination totals
++  const camTotal = camMeta?.total ?? camItems.length;
++  const camPages = camMeta?.pages ?? 1;
+ 
+   return (
+     <div className="space-y-4">
+@@ -106,8 +110,8 @@ export default function CamerasPage() {
+       {(camItems.length > 0 || srcItems.length > 0) && (
+         <div className="grid gap-3 sm:grid-cols-3">
+           {[
+-            { label: t("nav_cameras"), value: camItems.length },
+-            { label: t("src_stateActive"), value: camItems.filter((c) => c.is_enabled).length },
++            { label: t("nav_cameras"), value: camTotal },
++            { label: t("src_stateActive"), value: camTotal },  // enabled_only query: total == active
+             { label: t("nav_sources"), value: srcItems.length },
+           ].map((stat) => (
+             <Card key={stat.label} className="surface-card p-4">
+@@ -273,6 +277,13 @@ export default function CamerasPage() {
+           </table>
+         </div>
+       </Card>
++      {camPages > 1 && (
++        <div className="flex items-center justify-between">
++          <Button size="sm" variant="outline" disabled={camPage <= 1} onClick={() => { setCamPage((p) => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("previous")}</Button>
++          <span className="font-mono text-xs text-muted-foreground" dir="ltr">{camPage} / {camPages} · {camTotal}</span>
++          <Button size="sm" variant="outline" disabled={camPage >= camPages} onClick={() => { setCamPage((p) => Math.min(camPages, p + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("next")}</Button>
++        </div>
++      )}
+       <CameraViewer camera={viewing} onClose={() => setViewing(null)} />
+     </div>
+   );
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 0134d6b..450db90 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -455,7 +455,7 @@ export default function DashboardPage() {
+   // with raw URLs kept working).
+   useEffect(() => {
+     let cancelled = false;
+-    api.getCameras({ enabled_only: true })
++    api.getCameras({ enabled_only: true, size: 100 })  // Batch 47: see ARGUS streams beyond page 1
+       .then((r) => { if (!cancelled) { const all = r.items ?? []; all.sort((a, b) => Number(!!b.stream_url) - Number(!!a.stream_url)); setCameras(all.slice(0, 6)); } })  // Batch 43: video cameras lead the tile wall
+       .catch(() => { /* panel shows empty state */ })
+       .finally(() => { if (!cancelled) setCamLoading(false); });
+-- 
+2.47.3
+

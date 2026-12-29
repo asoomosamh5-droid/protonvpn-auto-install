@@ -1,5 +1,6 @@
 "use client";
 
+import { TacticalLayout } from "@/components/tactical-layout";
 import dynamic from "next/dynamic";
 
 /* MapLibre is heavy (~200kB+): load the intelligence map as a separate
@@ -17,5 +18,11 @@ const IntelMap = dynamic(
 );
 
 export default function MapPage() {
-  return <IntelMap />;
+  return (
+    <TacticalLayout>
+      <div className="min-h-[60vh]">
+        <IntelMap compact />
+      </div>
+    </TacticalLayout>
+  );
 }

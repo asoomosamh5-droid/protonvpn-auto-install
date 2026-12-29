@@ -1,0 +1,240 @@
+From 4198a4c0039d6a0f0d7476e1aed423046632e79d Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@arena.local>
+Date: Mon, 28 Dec 2026 00:00:01 +0000
+Subject: [PATCH] Batch 46: resumable ARGUS import (per-batch commits, resume
+ counters, lock, sync progress logging)
+
+---
+ backend/argus_import.py       | 154 +++++++++++++++++++++-------------
+ backend/tests/test_batch46.py |  31 +++++++
+ 2 files changed, 129 insertions(+), 56 deletions(-)
+ create mode 100644 backend/tests/test_batch46.py
+
+diff --git a/backend/argus_import.py b/backend/argus_import.py
+index d475310..39d6107 100644
+--- a/backend/argus_import.py
++++ b/backend/argus_import.py
+@@ -19,12 +19,18 @@ https://github.com/GoSlowPoke168/Argus
+ 
+ from __future__ import annotations
+ 
++import asyncio
+ import json
++import logging
+ import mmap
+ import tempfile
++from collections import Counter
+ from collections.abc import Iterator
++from datetime import datetime, timezone
+ from pathlib import Path
+ 
++logger = logging.getLogger("argus_import")
++
+ import httpx
+ from sqlalchemy import func, select
+ 
+@@ -156,72 +162,108 @@ def map_feature(feature: dict) -> dict | None:
+     }
+ 
+ 
+-async def _download(dest: str) -> None:
++async def _download(dest: str) -> int:
++    downloaded = 0
+     async with httpx.AsyncClient(
+-        timeout=httpx.Timeout(180.0, connect=15.0), follow_redirects=True
++        timeout=httpx.Timeout(300.0, connect=15.0), follow_redirects=True
+     ) as client:
+         async with client.stream("GET", DATASET_URL) as resp:
+             resp.raise_for_status()
+             with open(dest, "wb") as fh:
+                 async for chunk in resp.aiter_bytes(1 << 20):
+                     fh.write(chunk)
++                    downloaded += len(chunk)
++                    if downloaded % (16 << 20) < (1 << 20):
++                        logger.info(
++                            "argus download %.0f MB...", downloaded / 1048576)
++    return downloaded
++
++
++_IMPORT_LOCK = asyncio.Lock()
+ 
+ 
+ async def import_argus_cameras(session) -> int:
+-    """Import priority ARGUS cameras once. Returns rows inserted;
+-    0 when the ARGUS source already has cameras (steady state)."""
+-    source = (await session.execute(
+-        select(CameraSource).where(CameraSource.name == SOURCE_NAME)
+-    )).scalar_one_or_none()
+-    if source is not None:
+-        count = (await session.execute(
+-            select(func.count()).select_from(Camera)
+-            .where(Camera.source_id == source.id)
+-        )).scalar_one()
+-        if count:
+-            return 0
+-    else:
+-        source = CameraSource(
+-            name=SOURCE_NAME,
+-            provider="argus-opencctv",
+-            base_url="https://github.com/GoSlowPoke168/Argus",
+-            is_enabled=True,
+-        )
+-        session.add(source)
+-        await session.flush()
+-
+-    tmp = tempfile.NamedTemporaryFile(
+-        suffix=".geojson", delete=False, dir="/tmp")
+-    tmp_path = tmp.name
+-    tmp.close()
+-    inserted = 0
+-    try:
+-        await _download(tmp_path)
+-        per_country: dict[str, int] = {}
+-        batch: list[Camera] = []
+-        for feature in _iter_features(tmp_path):
+-            if inserted >= TOTAL_CAP:
+-                break
+-            row = map_feature(feature)
+-            if row is None:
+-                continue
+-            country = row.pop("_country")
+-            if per_country.get(country, 0) >= COUNTRY_CAPS[country]:
+-                continue
+-            per_country[country] = per_country.get(country, 0) + 1
+-            batch.append(Camera(source_id=source.id, **row))
+-            inserted += 1
+-            if len(batch) >= 200:
+-                session.add_all(batch)
+-                await session.flush()
+-                batch.clear()
+-        if batch:
+-            session.add_all(batch)
++    """Import priority ARGUS cameras, resumably (Batch 46).
++
++    Commits every batch, so a free-tier spin-down or restart mid-
++    import keeps progress; the next boot tops up to TOTAL_CAP from
++    the existing rows instead of restarting. Returns rows inserted
++    by this run (0 once the cap is reached)."""
++    if _IMPORT_LOCK.locked():
++        logger.info("argus import already running; skipping duplicate")
++        return 0
++    async with _IMPORT_LOCK:
++        source = (await session.execute(
++            select(CameraSource).where(CameraSource.name == SOURCE_NAME)
++        )).scalar_one_or_none()
++        if source is None:
++            source = CameraSource(
++                name=SOURCE_NAME,
++                provider="argus-opencctv",
++                base_url="https://github.com/GoSlowPoke168/Argus",
++                is_enabled=True,
++            )
++            session.add(source)
+             await session.flush()
++            await session.commit()
++        source_id = source.id
++
++        existing = (await session.execute(
++            select(Camera.provider_camera_id, Camera.country_code)
++            .where(Camera.source_id == source_id)
++        )).all()
++        have = len(existing)
++        if have >= TOTAL_CAP:
++            return 0
++        have_pids = {r[0] for r in existing}
++        per_country: Counter = Counter(r[1] for r in existing if r[1])
++        source.sync_status = "syncing"
+         await session.commit()
+-        return inserted
+-    finally:
++        logger.info("argus import (re)starting: %s already present", have)
++
++        tmp = tempfile.NamedTemporaryFile(
++            suffix=".geojson", delete=False, dir="/tmp")
++        tmp_path = tmp.name
++        tmp.close()
++        inserted = 0
+         try:
+-            Path(tmp_path).unlink(missing_ok=True)
+-        except OSError:
+-            pass
++            await _download(tmp_path)
++            batch: list[Camera] = []
++            for feature in _iter_features(tmp_path):
++                if have + inserted >= TOTAL_CAP:
++                    break
++                row = map_feature(feature)
++                if row is None:
++                    continue
++                pid = row["provider_camera_id"]
++                if pid in have_pids:
++                    continue
++                country = row.pop("_country")
++                if per_country.get(country, 0) >= COUNTRY_CAPS[country]:
++                    continue
++                per_country[country] += 1
++                have_pids.add(pid)
++                batch.append(Camera(source_id=source_id, **row))
++                inserted += 1
++                if len(batch) >= 200:
++                    session.add_all(batch)
++                    await session.flush()
++                    await session.commit()
++                    batch.clear()
++                    logger.info(
++                        "argus import progress: %s inserted this run", inserted)
++            if batch:
++                session.add_all(batch)
++                await session.flush()
++                await session.commit()
++            source.sync_status = "ready"
++            source.last_success_at = datetime.now(timezone.utc)
++            await session.commit()
++            logger.info("argus import done: inserted %s (total %s)",
++                        inserted, have + inserted)
++            return inserted
++        finally:
++            try:
++                Path(tmp_path).unlink(missing_ok=True)
++            except OSError:
++                pass
+diff --git a/backend/tests/test_batch46.py b/backend/tests/test_batch46.py
+new file mode 100644
+index 0000000..c36ea45
+--- /dev/null
++++ b/backend/tests/test_batch46.py
+@@ -0,0 +1,31 @@
++"""Batch 46 (ARGUS RESUMABLE): after Batch 45 the operator saw
++only the 20 starter cameras — the one-shot background import
++had not completed on the free instance (spin-down can kill the
++100MB download/scan). The import is now resumable: per-batch
++commits persist progress, existing rows seed the pid/country
++counters on the next boot, a lock prevents duplicates, the
++source sync_status shows syncing/ready, and progress lines land
++in the service logs ("argus import ...") for diagnosis.
++
++Static-contract tests (isolated).
++"""
++
++from pathlib import Path
++
++BACKEND = Path(__file__).resolve().parent.parent
++
++
++def test_resumable_import_mechanics():
++    src = (BACKEND / "argus_import.py").read_text(encoding="utf-8")
++    assert "_IMPORT_LOCK" in src
++    assert "already present" in src          # resume log line
++    assert "argus import progress" in src    # per-batch log line
++    assert 'sync_status = "syncing"' in src and '"ready"' in src
++    assert "have_pids" in src                 # existing rows skipped
++    assert src.count("await session.commit()") >= 3  # source, batches, finish
++    assert "httpx.Timeout(300" in src         # patient download on free tier
++
++
++def test_boot_wiring_unchanged():
++    main_py = (BACKEND / "app/main.py").read_text(encoding="utf-8")
++    assert "import_argus_cameras" in main_py and "create_task" in main_py
+-- 
+2.47.3
+
