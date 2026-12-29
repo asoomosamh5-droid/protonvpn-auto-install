@@ -30,7 +30,7 @@ export default function SocialPage() {
         <p className="tac-caption mb-4">
           {t("dash_flash")}
         </p>
-        <div className="flex-1">
+        <div className="tac-map-frame">  {/* Batch 59: definite height, was collapsing */}
           <SocialMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
         </div>
         <div className="tac-panel tac-panel-height-96 mt-4">

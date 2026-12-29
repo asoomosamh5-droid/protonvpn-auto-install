@@ -1,28 +1,8 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { TacticalLayout } from "@/components/tactical-layout";
-import dynamic from "next/dynamic";
-
-/* MapLibre is heavy (~200kB+): load the intelligence map as a separate
-   client chunk so the route shell renders instantly (Part 29 perf). */
-const IntelMap = dynamic(
-  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[60vh] items-center justify-center rounded-xl border bg-card text-sm text-muted-foreground" role="status">
-        …
-      </div>
-    ),
-  },
-);
-
+// Batch 59: the standalone tactical-map page is removed. The single live
+// map now exists only inside the unified ops-center dashboard. Any old
+// link/bookmark to /map lands on the dashboard instead of an empty page.
 export default function MapPage() {
-  return (
-    <TacticalLayout>
-      <div className="min-h-[60vh]">
-        <IntelMap compact />
-      </div>
-    </TacticalLayout>
-  );
+  redirect("/dashboard");
 }

@@ -22,7 +22,6 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LogOut,
-  Map as MapIcon,
   MapPin,
   Moon,
   Network,
@@ -67,7 +66,7 @@ const PRIMARY: NavItem[] = [
   // Batch 33: /breaking removed from the sidebar — breaking lives
   // in the top ticker strip and as a feed filter (breakingOnly).
   { href: "/live", key: "nav_live_tv", icon: Tv },
-  { href: "/map", key: "nav_map", icon: MapIcon },
+  // Batch 59: /map tab removed — the live map exists only in the ops dashboard.
   { href: "/cameras", key: "nav_cameras", icon: Video },
   { href: "/search", key: "nav_search", icon: Search },
 ];

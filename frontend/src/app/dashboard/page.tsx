@@ -6,7 +6,7 @@
 // clock, side dock, and a bottom headline ticker. Replaces the 31-line stub
 // left by the previous redesign attempt (fake placeholder text, no data).
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";  // Batch 59: useRef for fullscreen
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -14,6 +14,8 @@ import {
   Activity,
   CalendarDays,
   Crosshair,
+  Maximize,
+  Minimize,
   Newspaper,
   Radio,
   ShieldAlert,
@@ -83,7 +85,7 @@ function PanelShell({
   children: ReactNode;
 }) {
   return (
-    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] start-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
+    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] end-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
       <div className="hud-panel-head">
         {icon}
         <span>{title}</span>
@@ -105,6 +107,8 @@ export default function DashboardPage() {
   const { lang } = useI18n();
   const [panel, setPanel] = useState<PanelKind>(null);
   const [viewing, setViewing] = useState<CameraItem | null>(null);
+  const opsRef = useRef<HTMLDivElement>(null);  // Batch 59: fullscreen target
+  const [isFs, setIsFs] = useState(false);
   const clock = useClock();
 
   const statsQ = useQuery({
@@ -144,8 +148,26 @@ export default function DashboardPage() {
   });
 
   useEffect(() => {
+    const onFs = () => setIsFs(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+  const toggleFs = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await opsRef.current?.requestFullscreen();
+    } catch { /* fullscreen unsupported/blocked — ignore */ }
+  };
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
       if (e.key === "Escape") setPanel(null);
+      // Batch 59: number keys 1-4 toggle dock panels
+      if (e.key === "1") setPanel((p) => (p === "news" ? null : "news"));
+      if (e.key === "2") setPanel((p) => (p === "cameras" ? null : "cameras"));
+      if (e.key === "3") setPanel((p) => (p === "events" ? null : "events"));
+      if (e.key === "4") setPanel((p) => (p === "alerts" ? null : "alerts"));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -202,7 +224,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="hud-ops">
+    <div className="hud-ops" ref={opsRef}>
       {/* الخريطة الحية — هي لوحة التحكم */}
       <div className="absolute inset-0 z-0">
         <IntelMap compact overlayClassName="hud-map-overlay" />
@@ -250,6 +272,10 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button type="button" className="hud-chip" onClick={toggleFs} title="ملء الشاشة">
+            {isFs ? <Minimize /> : <Maximize />}
+            <span className="hidden xl:inline">{isFs ? "خروج" : "ملء الشاشة"}</span>
+          </button>
           <span className="hud-chip hud-clock" dir="ltr">
             {clock}
           </span>
@@ -262,7 +288,7 @@ export default function DashboardPage() {
       </div>
 
       {/* الرصيف الجانبي */}
-      <div className="absolute top-1/2 start-3 z-30 flex -translate-y-1/2 flex-col gap-2">
+      <div className="absolute top-1/2 end-3 z-30 flex -translate-y-1/2 flex-col gap-2"  >
         {dockBtn("news", "الموجز", <Newspaper />, stats?.latest_24h ?? null)}
         {dockBtn("cameras", "الكاميرات", <Video />, camCountQ.data?.meta.total ?? null)}
         {dockBtn("events", "الأحداث", <CalendarDays />, null)}
