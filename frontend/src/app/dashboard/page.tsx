@@ -1,31 +1,400 @@
 "use client";
-import dynamic from "next/dynamic";
-import { TacticalLayout } from "../../components/tactical-layout";
 
-const IntelMap = dynamic(() => import("../../components/feed/intel-map").then(m => m.IntelMap), {
-  ssr: false,
-  loading: () => <div className="flex h-screen items-center justify-center text-amber-500 font-mono text-xl animate-pulse">جاري تهيئة مركز العمليات...</div>
-});
+// Batch 58: unified operations center — ONE live map IS the control panel.
+// Full-screen IntelMap with floating HUD panels (brief / cameras / events /
+// breaking alerts) fed by real API data, top command bar with live stats +
+// clock, side dock, and a bottom headline ticker. Replaces the 31-line stub
+// left by the previous redesign attempt (fake placeholder text, no data).
+
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Activity,
+  CalendarDays,
+  Crosshair,
+  Newspaper,
+  Radio,
+  ShieldAlert,
+  Video,
+  X,
+} from "lucide-react";
+
+import { api, type CameraItem, type EventBrief, type NewsArticle } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { formatDate, formatNumber, timeAgo } from "@/lib/format";
+import { CameraViewer } from "@/components/feed/camera-viewer";
+import { AuthedImg } from "@/components/feed/authed-img";
+
+const IntelMap = dynamic(
+  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full items-center justify-center font-mono text-xl text-cyan-300 animate-pulse">
+        جاري تهيئة مركز العمليات...
+      </div>
+    ),
+  },
+);
+
+type PanelKind = "news" | "cameras" | "events" | "alerts" | null;
+
+function useClock(): string {
+  const [now, setNow] = useState("");
+  useEffect(() => {
+    const tick = () =>
+      setNow(
+        new Date().toLocaleTimeString("ar-EG", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        }),
+      );
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+function threatColor(a: NewsArticle): string {
+  const s = a.threat_score;
+  if (s == null) return "#64748b";
+  if (s >= 75) return "#f87171";
+  if (s >= 50) return "#f59e0b";
+  if (s >= 25) return "#22d3ee";
+  return "#34d399";
+}
+
+function PanelShell({
+  title,
+  icon,
+  onClose,
+  foot,
+  children,
+}: {
+  title: string;
+  icon: ReactNode;
+  onClose: () => void;
+  foot?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] start-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
+      <div className="hud-panel-head">
+        {icon}
+        <span>{title}</span>
+        <button type="button" className="hud-panel-close" onClick={onClose} aria-label="إغلاق اللوحة">
+          <X />
+        </button>
+      </div>
+      <div className="hud-scroll min-h-0 flex-1">{children}</div>
+      {foot ? <div className="hud-panel-foot">{foot}</div> : null}
+    </section>
+  );
+}
+
+function StateText({ text }: { text: string }) {
+  return <div className="hud-state">{text}</div>;
+}
 
 export default function DashboardPage() {
+  const { lang } = useI18n();
+  const [panel, setPanel] = useState<PanelKind>(null);
+  const [viewing, setViewing] = useState<CameraItem | null>(null);
+  const clock = useClock();
+
+  const statsQ = useQuery({
+    queryKey: ["ops-stats"],
+    queryFn: () => api.getStats(),
+    refetchInterval: 120_000,
+  });
+  const tickerQ = useQuery({
+    queryKey: ["ops-ticker"],
+    queryFn: () => api.getNews({ page: 1, size: 10 }),
+    refetchInterval: 180_000,
+  });
+  const camCountQ = useQuery({
+    queryKey: ["ops-cam-count"],
+    queryFn: () => api.getCameras({ enabled_only: true, page: 1, size: 1 }),
+    staleTime: 300_000,
+  });
+  const newsQ = useQuery({
+    queryKey: ["ops-news"],
+    queryFn: () => api.getNews({ page: 1, size: 14 }),
+    enabled: panel === "news",
+  });
+  const alertsQ = useQuery({
+    queryKey: ["ops-alerts"],
+    queryFn: () => api.getNews({ page: 1, size: 12, is_breaking: true }),
+    enabled: panel === "alerts",
+  });
+  const camQ = useQuery({
+    queryKey: ["ops-cameras"],
+    queryFn: () => api.getCameras({ enabled_only: true, page: 1, size: 12 }),
+    enabled: panel === "cameras",
+  });
+  const evQ = useQuery({
+    queryKey: ["ops-events"],
+    queryFn: () => api.getEvents({ page: 1, size: 12 }),
+    enabled: panel === "events",
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPanel(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const tickerTitles = useMemo(
+    () => (tickerQ.data?.items ?? []).map((a) => a.title_ar || a.title),
+    [tickerQ.data],
+  );
+
+  const stats = statsQ.data;
+  const toggle = (kind: Exclude<PanelKind, null>) =>
+    setPanel((p) => (p === kind ? null : kind));
+
+  const dockBtn = (
+    kind: Exclude<PanelKind, null>,
+    label: string,
+    icon: ReactNode,
+    badge: number | null,
+  ) => (
+    <button
+      type="button"
+      onClick={() => toggle(kind)}
+      className={`hud-dock-btn${panel === kind ? " hud-dock-btn-active" : ""}`}
+      aria-pressed={panel === kind}
+      title={label}
+    >
+      {badge != null && badge > 0 ? (
+        <span className="hud-badge">{formatNumber(badge, lang)}</span>
+      ) : null}
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+
+  const newsRows = (items: NewsArticle[] | undefined, loading: boolean, empty: string) => {
+    if (loading) return <StateText text="جارٍ جلب البيانات المباشرة..." />;
+    if (!items?.length) return <StateText text={empty} />;
+    return items.map((a) => (
+      <Link key={a.id} href={`/news/${a.id}`} className="hud-list-item">
+        <span className="hud-threat" style={{ background: threatColor(a), color: threatColor(a) }} />
+        <span className="min-w-0 flex-1">
+          <span className="hud-list-title line-clamp-2" dir="auto">
+            {a.title_ar || a.title}
+          </span>
+          <span className="hud-meta block">
+            {a.is_breaking ? <span className="font-bold text-red-300">عاجل · </span> : null}
+            {a.source?.name ?? "—"} · {a.country?.name_ar || a.country?.name_en || "—"} ·{" "}
+            {a.published_at ? timeAgo(a.published_at, lang) : "—"}
+          </span>
+        </span>
+      </Link>
+    ));
+  };
+
   return (
-    <TacticalLayout>
-      <div className="tac-global-container">
-        {/* الخريطة التفاعلية الحية */}
-        <div className="tac-map-view">
-          <IntelMap />
+    <div className="hud-ops">
+      {/* الخريطة الحية — هي لوحة التحكم */}
+      <div className="absolute inset-0 z-0">
+        <IntelMap compact overlayClassName="hud-map-overlay" />
+      </div>
+      <div className="hud-scan" aria-hidden="true" />
+      <div className="hud-frame" aria-hidden="true">
+        <span className="hud-corner hud-corner-tl" />
+        <span className="hud-corner hud-corner-tr" />
+        <span className="hud-corner hud-corner-bl" />
+        <span className="hud-corner hud-corner-br" />
+      </div>
+
+      {/* شريط القيادة العلوي */}
+      <div className="hud-topbar">
+        <div className="hud-brand">
+          <span className="hud-logo">
+            <Crosshair />
+          </span>
+          <span>
+            <span className="hud-brand-title block" dir="ltr">
+              ABBAD INTEL
+            </span>
+            <span className="hud-brand-sub block">مركز العمليات الموحد</span>
+          </span>
         </div>
-        
-        {/* لوحة تحكم ذكية تظهر البيانات عند الحاجة */}
-        <div className="tac-ops-panel">
-          <div className="tac-panel-header">قناة البيانات المباشرة</div>
-          <div className="tac-live-data">
-            {/* هنا ستظهر البيانات الحية التفاعلية */}
-            <div className="tac-data-node">نظام التتبع: نشط</div>
-            <div className="tac-data-node">التهديدات: جارٍ المسح</div>
+
+        <div className="hidden items-center gap-2 lg:flex">
+          <span className="hud-chip">
+            <span className="hud-live-dot" /> مباشر
+          </span>
+          {stats ? (
+            <>
+              <span className="hud-chip">
+                <Activity /> {formatNumber(stats.latest_24h, lang)} خبر / 24 ساعة
+              </span>
+              <span className="hud-chip hud-chip-alert">
+                <ShieldAlert /> {formatNumber(stats.breaking_articles, lang)} عاجل
+              </span>
+              <span className="hud-chip">
+                <Radio /> {formatNumber(stats.active_sources, lang)}/
+                {formatNumber(stats.total_sources, lang)} مصدر نشط
+              </span>
+            </>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="hud-chip hud-clock" dir="ltr">
+            {clock}
+          </span>
+          <span className="hidden items-center gap-2 md:inline-flex">
+            <Link href="/news" className="hud-chip">الموجز</Link>
+            <Link href="/cameras" className="hud-chip">الكاميرات</Link>
+            <Link href="/yemen" className="hud-chip">اليمن</Link>
+          </span>
+        </div>
+      </div>
+
+      {/* الرصيف الجانبي */}
+      <div className="absolute top-1/2 start-3 z-30 flex -translate-y-1/2 flex-col gap-2">
+        {dockBtn("news", "الموجز", <Newspaper />, stats?.latest_24h ?? null)}
+        {dockBtn("cameras", "الكاميرات", <Video />, camCountQ.data?.meta.total ?? null)}
+        {dockBtn("events", "الأحداث", <CalendarDays />, null)}
+        {dockBtn("alerts", "عاجل", <ShieldAlert />, stats?.breaking_articles ?? null)}
+      </div>
+
+      {/* لوحات البيانات الحية */}
+      {panel === "news" ? (
+        <PanelShell
+          title="الموجز الاستخباري المباشر"
+          icon={<Newspaper />}
+          onClose={() => setPanel(null)}
+          foot={<Link href="/news">فتح الموجز الكامل ←</Link>}
+        >
+          {newsRows(newsQ.data?.items, newsQ.isLoading, "لا توجد أخبار حالياً.")}
+        </PanelShell>
+      ) : null}
+
+      {panel === "alerts" ? (
+        <PanelShell
+          title="تنبيهات عاجلة"
+          icon={<ShieldAlert />}
+          onClose={() => setPanel(null)}
+          foot={<Link href="/alerts">فتح كل التنبيهات ←</Link>}
+        >
+          {newsRows(alertsQ.data?.items, alertsQ.isLoading, "لا توجد تنبيهات عاجلة الآن.")}
+        </PanelShell>
+      ) : null}
+
+      {panel === "cameras" ? (
+        <PanelShell
+          title="الكاميرات المباشرة"
+          icon={<Video />}
+          onClose={() => setPanel(null)}
+          foot={<Link href="/cameras">فتح كل الكاميرات ←</Link>}
+        >
+          {camQ.isLoading ? (
+            <StateText text="جارٍ جلب الكاميرات..." />
+          ) : !camQ.data?.items.length ? (
+            <StateText text="لا توجد كاميرات مفعّلة حالياً." />
+          ) : (
+            <div className="grid grid-cols-2 gap-2 p-2.5">
+              {camQ.data.items.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setViewing(c)}
+                  className="group text-start"
+                  title={c.name}
+                >
+                  <span className="hud-cam-thumb block">
+                    <span className="hud-cam-thumb-fallback">
+                      <Video />
+                    </span>
+                    <AuthedImg
+                      cameraId={c.id}
+                      alt={c.name}
+                      title={c.name}
+                      className="absolute inset-0 z-[1] h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
+                    />
+                    {c.stream_url ? (
+                      <span className="hud-live-tag">
+                        <span className="hud-live-dot" style={{ width: 6, height: 6 }} /> LIVE
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="mt-1 block line-clamp-2 text-[0.8rem] font-bold leading-snug text-cyan-50 group-hover:text-cyan-300" dir="auto">
+                    {c.name}
+                  </span>
+                  <span className="hud-meta block">
+                    {c.location_name || c.country_code || "—"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </PanelShell>
+      ) : null}
+
+      {panel === "events" ? (
+        <PanelShell
+          title="أحدث الأحداث"
+          icon={<CalendarDays />}
+          onClose={() => setPanel(null)}
+          foot={<Link href="/events">فتح كل الأحداث ←</Link>}
+        >
+          {evQ.isLoading ? (
+            <StateText text="جارٍ جلب الأحداث..." />
+          ) : !evQ.data?.items.length ? (
+            <StateText text="لا توجد أحداث حالياً." />
+          ) : (
+            evQ.data.items.map((ev: EventBrief) => (
+              <Link key={ev.id} href="/events" className="hud-list-item">
+                <span className="min-w-0 flex-1">
+                  <span className="hud-list-title line-clamp-2" dir="auto">
+                    {ev.title}
+                  </span>
+                  <span className="hud-meta block">
+                    {formatDate(ev.start_at, lang)} · {formatNumber(ev.article_count, lang)} خبر ·{" "}
+                    {ev.is_confirmed ? (
+                      <span className="font-bold text-emerald-300">مؤكد</span>
+                    ) : (
+                      <span className="text-amber-300">قيد التحقق</span>
+                    )}
+                  </span>
+                </span>
+              </Link>
+            ))
+          )}
+        </PanelShell>
+      ) : null}
+
+      {/* شريط العناوين المباشر السفلي */}
+      <div className="hud-ticker">
+        <span className="hud-ticker-label">
+          <span className="hud-live-dot" /> بث مباشر
+        </span>
+        <div className="hud-ticker-viewport" dir="ltr">
+          <div className="hud-ticker-track">
+            {(tickerTitles.length ? [...tickerTitles, ...tickerTitles] : ["في انتظار البيانات المباشرة..."]).map(
+              (s, i) => (
+                <span key={i} dir="auto">
+                  {s}
+                  <span className="hud-ticker-sep">◆</span>
+                </span>
+              ),
+            )}
           </div>
         </div>
       </div>
-    </TacticalLayout>
+
+      <CameraViewer camera={viewing} onClose={() => setViewing(null)} />
+    </div>
   );
 }

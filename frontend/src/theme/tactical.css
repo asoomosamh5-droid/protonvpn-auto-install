@@ -1,20 +1,543 @@
+/* Batch 58: unified tactical HUD theme (military ops-center reference look).
+   One stylesheet for every interface: deep-navy ops grid background,
+   cyan/teal glow HUD panels with clipped corners, live ticker, dock.
+   Replaces both the old purple theme (app/theme) and the 20-line stub. */
 :root {
-  --tac-bg: #050508;
-  --tac-panel: rgba(15, 15, 20, 0.85);
-  --tac-accent: #00d4ff;
-  --tac-text: #e0e0e0;
+  --tac-cyan: #22d3ee;
+  --tac-teal: #2dd4bf;
+  --tac-green: #34d399;
+  --tac-amber: #f59e0b;
+  --tac-red: #f87171;
+  --tac-panel: rgba(8, 18, 28, 0.9);
+  --tac-line: rgba(34, 211, 238, 0.35);
+  --tac-text: #dff3f7;
+  --tac-muted: #7fa3b8;
 }
 
-.tactical-layout { background: var(--tac-bg); color: var(--tac-text); min-height: 100vh; }
-.tac-global-container { position: relative; height: 100vh; overflow: hidden; }
-.tac-map-view { position: absolute; inset: 0; z-index: 1; }
-
-.tac-ops-panel {
-  position: absolute; bottom: 30px; left: 30px; z-index: 10;
-  width: 400px; background: var(--tac-panel); border: 1px solid var(--tac-accent);
-  border-radius: 12px; padding: 1.5rem; backdrop-filter: blur(20px);
-  box-shadow: 0 0 20px rgba(0, 212, 255, 0.2);
+body.tactical-layout {
+  min-height: 100vh;
+  color: var(--tac-text);
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(34, 211, 238, 0.12), transparent 60%),
+    radial-gradient(900px 500px at 0% 110%, rgba(45, 212, 191, 0.09), transparent 55%),
+    linear-gradient(rgba(34, 211, 238, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.045) 1px, transparent 1px),
+    #04070c;
+  background-size: auto, auto, 44px 44px, 44px 44px, auto;
 }
 
-.tac-panel-header { font-size: 1.2rem; font-weight: bold; color: var(--tac-accent); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 2px; }
-.tac-data-node { padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.1); font-family: 'Courier New', monospace; }
+.tactical-layout .bg-card {
+  background-color: rgba(10, 22, 34, 0.72);
+}
+.tactical-layout ::selection {
+  background: rgba(34, 211, 238, 0.35);
+  color: #ffffff;
+}
+.tactical-layout *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.tactical-layout *::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.35);
+  border-radius: 8px;
+}
+.tactical-layout *::-webkit-scrollbar-track {
+  background: rgba(8, 18, 28, 0.6);
+}
+
+/* ---------- Ops-center shell (dashboard) ---------- */
+.hud-ops {
+  position: relative;
+  width: 100%;
+  height: calc(100dvh - 124px);
+  min-height: 560px;
+  overflow: hidden;
+  background: #04070c;
+}
+@media (max-width: 1023px) {
+  .hud-ops {
+    height: calc(100dvh - 168px);
+    min-height: 440px;
+  }
+}
+
+.hud-panel {
+  position: relative;
+  background: linear-gradient(160deg, rgba(13, 30, 46, 0.94), rgba(6, 14, 22, 0.92));
+  border: 1px solid var(--tac-line);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), inset 0 0 24px rgba(34, 211, 238, 0.1);
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+  backdrop-filter: blur(14px);
+  color: var(--tac-text);
+  animation: hudIn 0.22s ease-out;
+}
+@keyframes hudIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.hud-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.22);
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), transparent 70%);
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+.hud-panel-head svg {
+  width: 18px;
+  height: 18px;
+  color: var(--tac-cyan);
+}
+.hud-panel-close {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--tac-muted);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  background: rgba(8, 18, 28, 0.7);
+  transition: color 0.15s, border-color 0.15s;
+}
+.hud-panel-close:hover {
+  color: #ffffff;
+  border-color: var(--tac-cyan);
+}
+.hud-panel-close svg {
+  width: 15px;
+  height: 15px;
+  color: inherit;
+}
+
+.hud-panel-foot {
+  padding: 0.55rem 0.9rem;
+  border-top: 1px solid rgba(34, 211, 238, 0.22);
+  background: rgba(34, 211, 238, 0.07);
+  font-size: 0.8rem;
+}
+.hud-panel-foot a {
+  color: var(--tac-cyan);
+  font-weight: 700;
+}
+.hud-panel-foot a:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Top command bar ---------- */
+.hud-topbar {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.6rem 0.9rem;
+  pointer-events: none;
+}
+.hud-topbar > * {
+  pointer-events: auto;
+}
+.hud-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.hud-logo {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #06202b;
+  background: linear-gradient(140deg, #67e8f9, #2dd4bf);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  box-shadow: 0 0 18px rgba(45, 212, 191, 0.5);
+}
+.hud-logo svg {
+  width: 22px;
+  height: 22px;
+}
+.hud-brand-title {
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  font-size: 1.02rem;
+  color: #ffffff;
+  line-height: 1.15;
+}
+.hud-brand-sub {
+  font-size: 0.72rem;
+  color: var(--tac-teal);
+  font-weight: 700;
+}
+
+.hud-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  background: var(--tac-panel);
+  color: var(--tac-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  backdrop-filter: blur(10px);
+  white-space: nowrap;
+}
+a.hud-chip:hover {
+  border-color: var(--tac-cyan);
+  color: var(--tac-cyan);
+}
+.hud-chip svg {
+  width: 14px;
+  height: 14px;
+}
+.hud-chip-alert {
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+.hud-clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--tac-teal);
+}
+
+.hud-live-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--tac-green);
+  box-shadow: 0 0 10px var(--tac-green);
+  animation: hudBlink 1.6s infinite;
+}
+@keyframes hudBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+/* ---------- Side dock ---------- */
+.hud-dock-btn {
+  position: relative;
+  width: 58px;
+  padding: 0.55rem 0.2rem 0.45rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--tac-muted);
+  background: var(--tac-panel);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  backdrop-filter: blur(12px);
+  font-size: 0.66rem;
+  font-weight: 700;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.hud-dock-btn svg {
+  width: 21px;
+  height: 21px;
+}
+.hud-dock-btn:hover {
+  color: var(--tac-cyan);
+  border-color: var(--tac-cyan);
+}
+.hud-dock-btn-active {
+  color: #06202b;
+  background: linear-gradient(140deg, #67e8f9, #2dd4bf);
+  border-color: transparent;
+  box-shadow: 0 0 18px rgba(45, 212, 191, 0.45);
+}
+.hud-dock-btn-active:hover {
+  color: #06202b;
+}
+.hud-badge {
+  position: absolute;
+  top: -6px;
+  inset-inline-end: -6px;
+  z-index: 2;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+/* ---------- Lists inside panels ---------- */
+.hud-list-item {
+  display: flex;
+  gap: 0.55rem;
+  width: 100%;
+  text-align: start;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid rgba(125, 163, 184, 0.14);
+  transition: background 0.15s;
+}
+a.hud-list-item:hover,
+button.hud-list-item:hover {
+  background: rgba(34, 211, 238, 0.09);
+}
+.hud-list-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--tac-text);
+}
+.hud-meta {
+  font-size: 0.72rem;
+  color: var(--tac-muted);
+  margin-top: 2px;
+}
+.hud-threat {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  margin-top: 5px;
+  border-radius: 50%;
+  box-shadow: 0 0 8px currentColor;
+}
+.hud-scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.hud-state {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--tac-muted);
+  font-size: 0.85rem;
+}
+
+.hud-cam-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: radial-gradient(300px 140px at 50% 0%, rgba(34, 211, 238, 0.18), transparent 70%), #0a1622;
+  border: 1px solid rgba(34, 211, 238, 0.22);
+}
+.hud-cam-thumb-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(34, 211, 238, 0.4);
+}
+.hud-cam-thumb-fallback svg {
+  width: 30px;
+  height: 30px;
+}
+.hud-live-tag {
+  position: absolute;
+  top: 6px;
+  inset-inline-start: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fecaca;
+  background: rgba(190, 18, 18, 0.75);
+  border: 1px solid rgba(248, 113, 113, 0.7);
+}
+
+/* ---------- Bottom live ticker ---------- */
+.hud-ticker {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: stretch;
+  height: 34px;
+  background: linear-gradient(90deg, rgba(6, 14, 22, 0.96), rgba(10, 24, 38, 0.92));
+  border-top: 1px solid var(--tac-line);
+  backdrop-filter: blur(12px);
+  overflow: hidden;
+}
+.hud-ticker-label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.8rem;
+  background: rgba(220, 38, 38, 0.18);
+  color: #fecaca;
+  font-weight: 900;
+  font-size: 0.78rem;
+  border-inline-end: 1px solid var(--tac-line);
+  white-space: nowrap;
+}
+.hud-ticker-viewport {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+.hud-ticker-track {
+  display: flex;
+  gap: 3rem;
+  width: max-content;
+  white-space: nowrap;
+  animation: hudMarquee 70s linear infinite;
+  font-size: 0.82rem;
+  color: var(--tac-text);
+}
+.hud-ticker:hover .hud-ticker-track {
+  animation-play-state: paused;
+}
+@keyframes hudMarquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.hud-ticker-sep {
+  color: var(--tac-teal);
+  margin-inline-start: 1.5rem;
+  font-size: 0.65rem;
+}
+
+/* ---------- Frame corners + scan overlay ---------- */
+.hud-frame {
+  position: absolute;
+  inset: 12px;
+  bottom: 44px;
+  z-index: 20;
+  pointer-events: none;
+}
+.hud-corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border-color: rgba(34, 211, 238, 0.6);
+  border-style: solid;
+  border-width: 0;
+}
+.hud-corner-tl { top: 0; inset-inline-start: 0; border-top-width: 2px; border-inline-start-width: 2px; }
+.hud-corner-tr { top: 0; inset-inline-end: 0; border-top-width: 2px; border-inline-end-width: 2px; }
+.hud-corner-bl { bottom: 0; inset-inline-start: 0; border-bottom-width: 2px; border-inline-start-width: 2px; }
+.hud-corner-br { bottom: 0; inset-inline-end: 0; border-bottom-width: 2px; border-inline-end-width: 2px; }
+
+.hud-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 4px);
+}
+.hud-map-overlay {
+  box-shadow: 0 0 22px rgba(34, 211, 238, 0.3);
+}
+
+/* Mobile: side panel becomes a bottom sheet above the ticker */
+@media (max-width: 768px) {
+  .hud-side-panel {
+    inset-inline-start: 12px !important;
+    inset-inline-end: 12px;
+    width: auto !important;
+    top: auto !important;
+    bottom: 44px;
+    max-height: 54%;
+  }
+  .hud-dock-btn {
+    width: 50px;
+    font-size: 0.6rem;
+  }
+}
+
+/* ---------- Legacy tactical classes (alerts/news/events/social pages) ---------- */
+.tactical-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--tac-line);
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.14), rgba(8, 18, 28, 0.9) 55%);
+  backdrop-filter: blur(12px);
+}
+.tactical-logo {
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  font-size: 1.15rem;
+  color: var(--tac-cyan);
+  text-shadow: 0 0 14px rgba(34, 211, 238, 0.55);
+}
+.tactical-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.tactical-nav a {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.32rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--tac-text);
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  background: rgba(8, 18, 28, 0.85);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+.tactical-nav a:hover {
+  color: var(--tac-cyan);
+  border-color: var(--tac-cyan);
+}
+.tactical-main {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 1rem;
+}
+.tactical-footer {
+  padding: 0.7rem 1.25rem;
+  border-top: 1px solid rgba(34, 211, 238, 0.2);
+  color: var(--tac-muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+}
+
+.tac-panel {
+  background: linear-gradient(160deg, rgba(13, 30, 46, 0.94), rgba(6, 14, 22, 0.92));
+  border: 1px solid var(--tac-line);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), inset 0 0 20px rgba(34, 211, 238, 0.07);
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+  color: var(--tac-text);
+}
+.tac-panel-height-96 {
+  height: 24rem;
+}
+.tac-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.22);
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), transparent 70%);
+  font-weight: 800;
+}
+.tac-global-container {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+.tac-map-view {
+  position: absolute;
+  inset: 0;
+}
