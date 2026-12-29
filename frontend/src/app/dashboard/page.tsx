@@ -1,56 +1,21 @@
 "use client";
 
-import { TacticalLayout } from "@/components/tactical-layout";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { useState } from "react";
-import { useI18n } from "@/lib/i18n";
 
-const NewsMap = dynamic(
-  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
-  {
-    ssr: false,
-    loading: () => <div className="flex h-[60vh] items-center justify-center p-8">جاري تحميل البيانات...</div>,
-  },
-);
+// Dynamic imports for heavy components
+const TacticalLayout = dynamic(() => import("../components/tactical-layout"), {
+  ssr: false,
+});
 
+// Dashboard page with i18n support
 export default function DashboardPage() {
-  const { t } = useI18n();
-  const [view, setView] = useState<"map" | "list">("map");
+  const { t } = useI18n(); // Ensure this function is available from your i18n setup
 
   return (
     <TacticalLayout>
-      <div className="min-h-screen flex flex-col">
-        <h1 className="tac-heading-2 text-2xl mb-4">
-          {t("nav_news")}
-        </h1>
-        <p className="tac-caption mb-4">
-          {t("dash_on_demand")}
-        </p>
-        <div className="flex-1">
-          <IntelMap compact />
-        </div>
-        <div className="tac-panel tac-panel-height-96 mt-4">
-          <div className="tac-panel-header">
-            <h2 className="tac-panel-title">{t("dash_on_demand")}</h2>
-          </div>
-          <div className="tac-panel-body">
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#ff6b6b" }}>
-                <span className="tac-badge tac-badge-critical">حرج</span>
-                <span className="truncate w-48 line-clamp-1" dir="auto">
-                  حادث على الحدود - مشاركة فورية
-                </span>
-              </div>
-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#ffa366" }}>
-                <span className="tac-badge tac-badge-high">مرتفع</span>
-                <span className="truncate w-48 line-clamp-1" dir="auto">
-                  مناورة عسكرية Joint Drill
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <h1>{t("nav_news")}</h1>
+      {/* Rest of dashboard content using translated strings */}
     </TacticalLayout>
   );
 }

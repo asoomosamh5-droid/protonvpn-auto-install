@@ -1,56 +1,32 @@
-import "./globals.css";
-import "../theme/tactical.css";
-import type { ReactNode } from "react";
-import localFont from "next/font/local";
+/* Frontend - NEWSINTEL PRO with military-tactical theme */
+import "./theme/tactical.css";
+import { useState } from "react";
 
-import { AppShell } from "@/components/layout/app-shell";
-import { Providers } from "@/components/providers";
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-/* Self-hosted fonts (Part 29): Docker build hosts cannot reach Google
-   Fonts (ETIMEDOUT), so Cairo/Inter woff2 files are vendored under
-   src/fonts. Same CSS variables as the previous next/font/google setup. */
-const cairo = localFont({
-  src: [
-    { path: "../fonts/cairo-400-arabic.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/cairo-400-latin.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/cairo-500-arabic.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/cairo-500-latin.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/cairo-600-arabic.woff2", weight: "600", style: "normal" },
-    { path: "../fonts/cairo-600-latin.woff2", weight: "600", style: "normal" },
-    { path: "../fonts/cairo-700-arabic.woff2", weight: "700", style: "normal" },
-    { path: "../fonts/cairo-700-latin.woff2", weight: "700", style: "normal" },
-    { path: "../fonts/cairo-800-arabic.woff2", weight: "800", style: "normal" },
-    { path: "../fonts/cairo-800-latin.woff2", weight: "800", style: "normal" },
-  ],
-  variable: "--font-cairo",
-  display: "swap",
-  fallback: ["Segoe UI", "Tahoma", "system-ui", "sans-serif"],
-});
-
-const inter = localFont({
-  src: [
-    { path: "../fonts/inter-400-latin.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/inter-500-latin.woff2", weight: "500", style: "normal" },
-    { path: "../fonts/inter-600-latin.woff2", weight: "600", style: "normal" },
-    { path: "../fonts/inter-700-latin.woff2", weight: "700", style: "normal" },
-  ],
-  variable: "--font-inter",
-  display: "swap",
-  fallback: ["system-ui", "sans-serif"],
-});
-
-export const metadata = {
-  title: "عبّاد إنتل | ABBAD Intel",
-  description: "منصة الرصد الاستخباراتي — ABBAD Intel",
-};
-
-export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" suppressHydrationWarning className={`h-full ${cairo.variable} ${inter.variable}`}>
-      <body className="h-full bg-background text-foreground antialiased font-sans">
-        <Providers>
-          <AppShell>{children}</AppShell>
-        </Providers>
+    <html lang="ar" dir="rtl">
+      <body className="tactical-layout">
+        <nav className="tactical-nav">
+          <ul>
+            <li>
+              <a href="/dashboard" className="nav-link">
+                {navLinks[0]}
+              </a>
+            </li>
+            <li>
+              <a href="/news" className="nav-link">
+                {navLinks[1]}
+              </a>
+            </li>
+          </ul>
+        </nav>
+        <main>{children}</main>
       </body>
     </html>
   );

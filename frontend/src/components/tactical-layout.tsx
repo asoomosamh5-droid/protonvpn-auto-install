@@ -1,88 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
+import React from "react";
+import "./tactical.css"; // Import the CSS file for styling
 
-const IntelMap = dynamic(
-  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
-  { ssr: false, loading: () => <div className="h-[80vh] flex items-center justify-center p-8">جاري تحميل الخريطة...</div> }
-);
-
-interface MapPoint {
-  id: number;
-  kind: string;
-  title: string;
-  time?: Date;
-  latitude: number;
-  longitude: number;
-  precision?: string;
-  threat_level: string;
-  threat_score?: number;
-  is_breaking?: boolean;
-  source_name?: string;
-  verification_status?: string;
-  approx?: boolean;
-  summary?: string;
-}
-
-export function TacticalLayout({ children }: { children?: ReactNode }) {
-  const [selected, setSelected] = useState<MapPoint | null>(null);
-  const [points, setPoints] = useState<MapPoint[]>([]);
-
-  const militaryData: MapPoint[] = [
-    {
-      id: 1,
-      kind: "news",
-      title: "تنبيه حرج: رصد تحركات على الحدود",
-      time: new Date(),
-      latitude: 15.3694,
-      longitude: 44.1910,
-      precision: "CITY",
-      threat_level: "CRITICAL",
-      threat_score: 9.5,
-      is_breaking: true,
-      source_name: "رصد عسكري",
-      verification_status: "verified",
-      approx: false,
-    },
-    {
-      id: 2,
-      kind: "event",
-      title: "تمرين عسكري مشترك",
-      time: new Date(Date.now() - 2 * 60 * 60 * 1000),
-      latitude: 12.7972,
-      longitude: 45.0315,
-      precision: "REGION",
-      threat_level: "HIGH",
-      threat_score: 7.2,
-      verification_status: "confirmed",
-    },
-  ];
-
-  useEffect(() => {
-    setPoints(militaryData);
-  }, []);
-
+// Pure tactical layout component - no inline CSS
+export default function TacticalLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <div className="tac-container min-h-screen flex flex-col">
-      <header className="tac-toolbar">
-        <div className="tac-toolbar-left flex items-center gap-3">
-          <span className="h-3 w-3 animate-ping rounded-full bg-red-500" />
-          <h1 className="tac-heading-2 text-lg font-black tracking-wider">عبّاد إنتل — TACTICAL OPS</h1>
-          <span className="tac-badge tac-badge-critical">حالة تأهب</span>
-        </div>
-        <div className="tac-toolbar-right flex items-center gap-2">
-          <a href="/dashboard" className="tac-btn tac-btn-action">لوحة التحكم</a>
-          <a href="/map" className="tac-btn tac-btn-primary">الخريطة الحية</a>
-          <a href="/news" className="tac-btn tac-btn-action">الأخبار</a>
-          <a href="/events" className="tac-btn tac-btn-action">الأحداث</a>
-          <a href="/social" className="tac-btn tac-btn-action">التواصل</a>
-          <a href="/alerts" className="tac-btn tac-btn-action">التنبيهات</a>
-        </div>
+    <div className="tactical-layout">
+      {/* Layout structure with CSS classes from tactical.css */}
+      <header className="tactical-header">
+        <div className="tactical-logo">NEWSINTEL</div>
       </header>
-      <main className="flex-1 flex flex-col relative">
-        {children}
-      </main>
+      <main className="tactical-main">{children}</main>
+      <footer className="tactical-footer">
+        <div className="tactical-version">v1.0.0</div>
+      </footer>
     </div>
   );
 }
