@@ -334,14 +334,21 @@ function sunTerminatorPoints(now: Date): MapPoint[] {
 export function GlobeMap({
   range = "all",
   onFallback,
+  onPointPick,
 }: {
   range?: GlobeRange;
+  onPointPick?: (p: MapPoint) => void;  // Batch 56
   onFallback?: (reason?: string) => void;
 }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const globeRef = useRef<InstanceType<typeof ThreeGlobe> | null>(null);
   const failedRef = useRef(false);
   const fallbackRef = useRef(onFallback);
+  const pickCbRef = useRef(onPointPick);  // Batch 56
+  pickCbRef.current = onPointPick;
+  const pickGroupRef = useRef<THREE.Group | null>(null);
+  const pickMeshRef = useRef<THREE.InstancedMesh | null>(null);
+  const pickPointsRef = useRef<MapPoint[]>([]);
   fallbackRef.current = onFallback;
 
   const rangeHours = range === "all" ? 0 : range === "7d" ? 168 : parseInt(range, 10) || 24;
@@ -432,6 +439,20 @@ export function GlobeMap({
     retry: false,
     staleTime: 1800000,
   });
+  const camerasQ = useQuery({
+    queryKey: ["globe-cameras"],
+    queryFn: async () => {
+      const first = await api.getCameras({ enabled_only: true, size: 100, page: 1 });
+      const pages = Math.min(first.meta?.pages ?? 1, 3);
+      if (pages <= 1) return first.items;
+      const rest = await Promise.all(
+        Array.from({ length: pages - 1 }, (_, i) =>
+          api.getCameras({ enabled_only: true, size: 100, page: i + 2 })));
+      return [...first.items, ...rest.flatMap((r) => r.items)];
+    },
+    retry: false,
+    staleTime: 300000,
+  });
 
   const fail = (reason?: string) => {
     if (failedRef.current) return;
@@ -497,6 +518,9 @@ export function GlobeMap({
         .atmosphereAltitude(0.24);
       scene.add(globe);
       globeRef.current = globe;
+      const pickGroup = new THREE.Group();  // Batch 56 pick targets
+      scene.add(pickGroup);
+      pickGroupRef.current = pickGroup;
 
       controls = new OrbitControls(camera, renderer.domElement);
       controls.enablePan = false;
@@ -517,6 +541,43 @@ export function GlobeMap({
           controls.autoRotate = true;
         }, 4000);
       });
+
+      // Batch 56: click-to-inspect via raycast against the pick mesh
+      // (three-globe 2.42 has no onPointClick). Drags are ignored so
+      // orbit rotation never triggers a pick.
+      const raycaster = new THREE.Raycaster();
+      const ndc = new THREE.Vector2();
+      const pickAt = (ev: PointerEvent): MapPoint | null => {
+        const mesh = pickMeshRef.current;
+        if (!mesh) return null;
+        const rect = renderer.domElement.getBoundingClientRect();
+        ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+        ndc.y = -(((ev.clientY - rect.top) / rect.height) * 2 - 1);
+        raycaster.setFromCamera(ndc, camera);
+        const hits = raycaster.intersectObject(mesh, false);
+        const id = hits[0]?.instanceId;
+        return id == null ? null : (pickPointsRef.current[id] ?? null);
+      };
+      let downX = 0, downY = 0, downT = 0, lastHover = 0;
+      const onPointerDown = (ev: PointerEvent) => {
+        downX = ev.clientX; downY = ev.clientY; downT = performance.now();
+      };
+      const onPointerUp = (ev: PointerEvent) => {
+        if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 6) return;
+        if (performance.now() - downT > 600) return;
+        const hit = pickAt(ev);
+        if (hit) pickCbRef.current?.(hit);
+      };
+      const onPointerMove = (ev: PointerEvent) => {
+        if (ev.buttons !== 0) return;
+        const now = performance.now();
+        if (now - lastHover < 60) return;
+        lastHover = now;
+        renderer.domElement.style.cursor = pickAt(ev) ? "pointer" : "";
+      };
+      renderer.domElement.addEventListener("pointerdown", onPointerDown);
+      renderer.domElement.addEventListener("pointerup", onPointerUp);
+      renderer.domElement.addEventListener("pointermove", onPointerMove);
 
       globe.setPointOfView(camera);
       const tick = () => {
@@ -604,6 +665,9 @@ export function GlobeMap({
         cancelAnimationFrame(raf);
         if (resumeTimer) clearTimeout(resumeTimer);
         ro?.disconnect();
+        renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+        renderer.domElement.removeEventListener("pointerup", onPointerUp);
+        renderer.domElement.removeEventListener("pointermove", onPointerMove);
         controls.dispose();
         renderer.dispose();
         globe.traverse((obj: THREE.Object3D) => {
@@ -624,7 +688,7 @@ export function GlobeMap({
   }, []);
 
   // Live data -> points, hub arcs, city labels.
-  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}:${windQ.dataUpdatedAt}:${aqiQ.dataUpdatedAt}:${chokepointsQ.dataUpdatedAt}:${kpQ.dataUpdatedAt}:${wavesQ.dataUpdatedAt}`;
+  const pointsKey = `${range}:${newsQ.dataUpdatedAt}:${eventsQ.dataUpdatedAt}:${socialQ.dataUpdatedAt}:${earthquakesQ.dataUpdatedAt}:${satellitesQ.dataUpdatedAt}:${flightsQ.dataUpdatedAt}:${weatherQ.dataUpdatedAt}:${cablesQ.dataUpdatedAt}:${portsQ.dataUpdatedAt}:${windQ.dataUpdatedAt}:${aqiQ.dataUpdatedAt}:${chokepointsQ.dataUpdatedAt}:${kpQ.dataUpdatedAt}:${wavesQ.dataUpdatedAt}:${camerasQ.dataUpdatedAt}`;
   useEffect(() => {
     const globe = globeRef.current;
     if (!globe) return;
@@ -691,10 +755,23 @@ export function GlobeMap({
       coordinate_source: "Open-Meteo marine", _h: w.h,
     }));
     const auroraPts = kpQ.data ? auroraRingPoints(kpQ.data.kp) : [];
+    const cameraPts = [...(camerasQ.data ?? [])]
+      .sort((a, b) => Number(Boolean(b.stream_url)) - Number(Boolean(a.stream_url)))
+      .filter((c) => c.latitude != null && c.longitude != null && Number.isFinite(c.latitude) && Number.isFinite(c.longitude))
+      .map((c, i) => baseGlobePoint({
+        id: -11000000 - i, kind: "camera", title: c.name,
+        place_name: c.location_name || c.country_code || "",
+        time: c.last_seen_at ?? c.last_checked_at ?? null,
+        latitude: c.latitude as number, longitude: c.longitude as number,
+        coordinate_source: "Camera", _camera: c,
+      }));
+
+    const allPts = [...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...aqiPts, ...chokepointPts, ...wavePts, ...auroraPts, ...cameraPts, ...terminatorPts];
+    pickPointsRef.current = allPts;
 
     try {
       globe
-        .pointsData([...pts, ...(earthquakesQ.data ?? []), ...(satellitesQ.data ?? []), ...flightPts, ...weatherPts, ...portPts, ...aqiPts, ...chokepointPts, ...wavePts, ...auroraPts, ...terminatorPts])
+        .pointsData(allPts)
         .pointLat((d) => (d as MapPoint).latitude)
         .pointLng((d) => (d as MapPoint).longitude)
         .pointColor((d) => pointColor(d as MapPoint))
@@ -704,6 +781,7 @@ export function GlobeMap({
           if (gp.kind === "chokepoint") return 0.85;
           if (gp.kind === "aurora") return 0.22 + Math.min(9, Number((gp as { _kp?: unknown })._kp ?? 0)) * 0.02;
           if (gp.kind === "wave") return 0.35 + Math.min(0.4, Number((gp as { _h?: unknown })._h ?? 0) / 6 * 0.4);
+          if (gp.kind === "camera") return 0.55;
           if (gp.kind === "flight") return (gp as { _mil?: unknown })._mil ? 0.45 : 0.3; // Batch 54
           if (gp.kind === "weather") return 0.55 + Math.min(0.4, Number((gp as { _wind?: unknown })._wind ?? 0) / 150); // Batch 53 wind swell
           if (gp.kind === "aqi") return 0.5;
@@ -752,6 +830,32 @@ export function GlobeMap({
         .pathColor((d: unknown) => ((d as { kind?: string }).kind === "wind" ? "rgba(147,197,253,0.35)" : "rgba(56,189,248,0.4)"))
         .pathStroke((d: unknown) => ((d as { kind?: string }).kind === "wind" ? 0.3 : 0.55))
         .pathTransitionDuration(0);
+        // Batch 56: invisible pick mesh mirroring pointsData for raycast clicks.
+        const group = pickGroupRef.current;
+        if (group) {
+          while (group.children.length > 0) {
+            const child = group.children[0] as THREE.InstancedMesh;
+            group.remove(child);
+            child.geometry.dispose();
+            (child.material as THREE.Material).dispose();
+            child.dispose();
+          }
+          const geo = new THREE.SphereGeometry(1.15, 8, 6);
+          const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+          const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, allPts.length));
+          const m4 = new THREE.Matrix4();
+          allPts.forEach((pt, idx) => {
+            const alt = pt.kind === "flight"
+              ? 0.02 + Math.min(0.1, Number((pt as { _alt?: unknown })._alt ?? 0) / 400000)
+              : 0.02;
+            m4.setPosition(latLngToVec3(Number(pt.latitude), Number(pt.longitude), 100 * (1 + alt)));
+            mesh.setMatrixAt(idx, m4);
+          });
+          mesh.count = allPts.length;
+          mesh.instanceMatrix.needsUpdate = true;
+          group.add(mesh);
+          pickMeshRef.current = mesh;
+        }
     } catch (err) {
       fail("DATA: " + (err instanceof Error ? err.message : String(err)));
     }

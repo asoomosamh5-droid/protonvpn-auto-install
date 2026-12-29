@@ -965,19 +965,6 @@ export const api = {
   },
   getMapUnlocated: (kind = "all", page = 1, size = 20) =>
     request<{ items: { kind: string; id: number; title: string; url: string | null; time: string | null; reason: string }[]; total: number; page: number; size: number }>(`/map/unlocated?kind=${kind}&page=${page}&size=${size}`),
-  // Batch 50: live map updates via API endpoints
-  getMapLiveNews: (limit?: number) =>
-    request<{ points: MapPoint[]; total_geolocated: number; items_considered: number }>(`/map/live-news${limit !== undefined ? `?limit=${limit}` : ""}`),
-  getMapLiveEvents: (limit?: number) =>
-    request<{ points: MapPoint[]; total_geolocated: number; items_considered: number }>(`/map/live-events${limit !== undefined ? `?limit=${limit}` : ""}`),
-  getMapLiveSocial: (limit?: number) =>
-    request<{ points: MapPoint[]; total_geolocated: number; items_considered: number }>(`/map/live-social${limit !== undefined ? `?limit=${limit}` : ""}`),
-  getMapLiveCameras: (enabledOnly?: boolean, limit?: number) =>
-    request<{ points: MapPoint[]; total_geolocated: number; items_considered: number }>(
-      `/map/live-cameras${enabledOnly !== undefined ? `?enabled_only=${enabledOnly}` : ""}${
-        limit !== undefined ? `&limit=${limit}` : ""
-      }`,
-    ),
   // --- Phase 35 Batch 4/5: cameras ---
   getCameraSources: (query: { active_only?: boolean } = {}) => {
     const qs = query.active_only !== undefined ? `?active_only=${query.active_only ? "true" : "false"}` : "";
