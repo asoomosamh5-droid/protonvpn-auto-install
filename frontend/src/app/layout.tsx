@@ -1,5 +1,5 @@
 "use client";
-import "../theme/tactical.css";
+import "@/theme/tactical.css";
 import React from "react";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
