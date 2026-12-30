@@ -621,3 +621,62 @@ button.hud-list-item:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Batch 64: distinctive side camera viewer (OSIRIS-style right dock).
+   Clicking any camera point opens THIS fixed side window — never a
+   popup floating at a random screen position. */
+.hud-cam-viewer {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  right: 12px;
+  width: min(440px, 94vw);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(165deg, rgba(13, 30, 46, 0.97), rgba(5, 12, 20, 0.96));
+  border: 1px solid var(--tac-line);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.7), 0 0 28px rgba(34, 211, 238, 0.28), inset 0 0 26px rgba(34, 211, 238, 0.08);
+  clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px);
+  animation: hudSlideIn 0.28s ease-out;
+  color: var(--tac-text);
+  overflow: hidden;
+}
+@keyframes hudSlideIn {
+  from { opacity: 0; transform: translateX(26px); }
+  to { opacity: 1; transform: none; }
+}
+.hud-cam-viewer-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem 0.6rem;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.22);
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), transparent 70%);
+}
+.hud-cam-viewer-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 14px;
+  padding: 0.7rem 1rem;
+  border-top: 1px solid rgba(34, 211, 238, 0.18);
+  background: rgba(34, 211, 238, 0.05);
+  font-size: 11px;
+}
+.hud-cam-viewer-meta dt {
+  color: var(--tac-muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.hud-cam-viewer-meta dd {
+  color: var(--tac-text);
+  font-weight: 700;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .hud-cam-viewer { top: auto; max-height: 74dvh; }
+}

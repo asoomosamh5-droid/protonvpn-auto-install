@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, X } from "lucide-react";
+import { Crosshair, ExternalLink, X } from "lucide-react";
 
 import { AuthedImg } from "@/components/feed/authed-img";
 import type { CameraItem } from "@/lib/api";
@@ -63,21 +63,24 @@ function HlsVideo({ src, onFail }: { src: string; onFail: () => void }) {
 }
 
 /**
- * Batch 42/43: clicking any camera (dashboard tile or
- * /cameras row) opens this viewer. Video cameras (HLS
- * stream_url, e.g. Caltrans) play real motion video; snapshot
- * cameras (HK TD publishes JPEG stills only, ~1 per minute)
- * re-pull through the API proxy on an interval. Esc / backdrop
- * click closes.
+ * Batch 42/43: clicking any camera (dashboard tile, /cameras row,
+ * or — Batch 64 — any camera point on the map) opens this viewer.
+ *
+ * Batch 64: redesigned as a distinctive FIXED SIDE dock (OSIRIS-style
+ * right-side HUD window with corner-cut panel, CAM id header, live
+ * badge, coordinates and a telemetry meta grid) instead of a floating
+ * box. Video cameras (HLS stream_url) play real motion video;
+ * snapshot cameras re-pull through the API proxy on an interval.
+ * Esc / backdrop click closes.
  */
 export function CameraViewer({
   camera,
   onClose,
 }: {
-  camera: Pick<CameraItem, "id" | "name" | "source_url" | "location_name" | "stream_url"> | null;
+  camera: Pick<CameraItem, "id" | "name" | "source_url" | "location_name" | "stream_url" | "latitude" | "longitude" | "content_type" | "provider_camera_id" | "camera_type" | "status" | "country_code"> | null;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [videoFailed, setVideoFailed] = useState(false);
   useEffect(() => {
     setVideoFailed(false);
@@ -92,39 +95,67 @@ export function CameraViewer({
   }, [camera, onClose]);
   if (!camera) return null;
   const useStream = !!camera.stream_url && !videoFailed;
+  const coords =
+    camera.latitude != null && camera.longitude != null
+      ? `${camera.latitude.toFixed(4)}°, ${camera.longitude.toFixed(4)}°`
+      : null;
+  const camCode = `CAM-${camera.provider_camera_id || camera.id}`;
+  const typeLabel =
+    camera.content_type === "LIVE_STREAM"
+      ? t("cam_liveStream")
+      : camera.content_type === "SNAPSHOT"
+        ? t("cam_snapshot")
+        : camera.content_type === "METADATA_ONLY"
+          ? t("cam_metadataOnly")
+          : camera.content_type || "—";
   return (
     <div
-      className="fixed inset-0 z-[120] bg-black/50"
+      className="fixed inset-0 z-[120] bg-black/45"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      aria-label={camera.name}
     >
-      <div
-        className="absolute right-3 bottom-3 w-[min(460px,94vw)] border border-cyan-400/40 bg-[#081220]/95 shadow-[0_0_40px_rgba(34,211,238,0.35)]"
-        onClick={(e) => e.stopPropagation()}
-        style={{ clipPath: "polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px)" }}
-      >
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 bg-destructive px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.18em] text-white" dir="ltr">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
-              LIVE
-            </span>
-            <span className="truncate text-sm font-bold" dir="auto">
-              {camera.location_name || camera.name}
-            </span>
+      <div className="hud-cam-viewer" onClick={(e) => e.stopPropagation()}>
+        {/* Header: live badge + title + close */}
+        <div className="hud-cam-viewer-head">
+          <span
+            className={`inline-flex shrink-0 items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.18em] text-white ${
+              camera.stream_url && !videoFailed ? "bg-destructive" : "bg-cyan-500/80"
+            }`}
+            dir="ltr"
+          >
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
+            {camera.stream_url && !videoFailed ? "LIVE" : lang === "ar" ? "بث" : "STREAM"}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-black leading-tight" dir="auto">
+              {camera.name}
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] text-cyan-300/90">
+              <span className="font-mono font-bold tracking-[0.14em]" dir="ltr">
+                {camCode}
+              </span>
+              {coords ? (
+                <span className="font-mono tabular-nums" dir="ltr">
+                  {coords}
+                </span>
+              ) : null}
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 border border-border p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Close"
+            className="hud-panel-close shrink-0"
+            aria-label={lang === "ar" ? "إغلاق" : "Close"}
           >
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Live video / stills */}
         {useStream ? (
-          <div className="aspect-video w-full bg-black">
+          <div className="aspect-video w-full shrink-0 bg-black">
             <HlsVideo
               key={camera.id}
               src={camera.stream_url as string}
@@ -132,7 +163,7 @@ export function CameraViewer({
             />
           </div>
         ) : (
-          <div className="flex aspect-video w-full items-center justify-center bg-black">
+          <div className="flex aspect-video w-full shrink-0 items-center justify-center bg-black">
             <AuthedImg
               cameraId={camera.id}
               alt={camera.name}
@@ -141,14 +172,42 @@ export function CameraViewer({
             />
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[11px] text-muted-foreground">
-          <span>{camera.stream_url && !videoFailed ? t("cam_liveStream") : t("cam_autoRefresh")}</span>
+
+        {/* Telemetry meta grid */}
+        <dl className="hud-cam-viewer-meta">
+          <div>
+            <dt>{t("cam_cameraType")}</dt>
+            <dd dir="auto">{camera.camera_type || camera.location_name || "—"}</dd>
+          </div>
+          <div>
+            <dt>{t("cam_status")}</dt>
+            <dd>
+              <span dir="ltr">{typeLabel}</span>
+              {videoFailed && camera.stream_url ? <span className="text-amber-300"> · {t("cam_autoRefresh")}</span> : null}
+            </dd>
+          </div>
+          <div>
+            <dt>{lang === "ar" ? "الموقع" : "Location"}</dt>
+            <dd dir="auto">{camera.location_name || camera.country_code || "—"}</dd>
+          </div>
+          <div>
+            <dt>{t("cam_providerId")}</dt>
+            <dd dir="ltr">{camera.provider_camera_id || camera.id}</dd>
+          </div>
+        </dl>
+
+        {/* Footer actions */}
+        <div className="mt-auto flex items-center gap-2 px-4 py-3">
+          <Crosshair className="h-3.5 w-3.5 shrink-0 text-cyan-400/70" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+            {camera.stream_url && !videoFailed ? t("cam_liveStream") : t("cam_autoRefresh")}
+          </span>
           {(camera.stream_url || camera.source_url) && (
             <a
               href={(camera.stream_url || camera.source_url) as string}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 font-bold text-primary hover:underline"
+              className="inline-flex shrink-0 items-center gap-1.5 bg-gradient-to-l from-cyan-400 to-teal-300 px-3 py-1.5 text-[11px] font-black text-slate-950 transition-opacity hover:opacity-85"
             >
               {t("cam_openLive")}
               <ExternalLink className="h-3.5 w-3.5" />

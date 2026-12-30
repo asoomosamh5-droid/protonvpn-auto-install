@@ -147,6 +147,12 @@ export default function DashboardPage() {
     queryFn: () => api.getEvents({ page: 1, size: 20, sort: "date_desc" }),  // Batch 62
     enabled: panel === "events",
   });
+  // Batch 64: events table is often empty — fall back to latest breaking news.
+  const evFallbackQ = useQuery({
+    queryKey: ["ops-events-fallback"],
+    queryFn: () => api.getNews({ page: 1, size: 15, is_breaking: true, sort: "date_desc" }),
+    enabled: panel === "events" && !(evQ.data?.items.length),
+  });
 
   useEffect(() => {
     const onFs = () => setIsFs(!!document.fullscreenElement);
@@ -174,14 +180,16 @@ export default function DashboardPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const tickerTitles = useMemo(
-    () => (tickerQ.data?.items ?? []).filter((a) => lang !== "ar" || isShownArabic(a)).map((a) => a.title_ar || a.title),
-    [tickerQ.data, lang],
-  );
+  const tickerTitles = useMemo(() => {  // Batch 64: Arabic-first ticker, never blank while data exists
+    const items = tickerQ.data?.items ?? [];
+    const ar = items.filter((a) => isShownArabic(a));
+    const ordered = lang === "ar" && ar.length >= 5 ? ar : [...ar, ...items.filter((a) => !isShownArabic(a))];
+    return ordered.map((a) => a.title_ar || a.title);
+  }, [tickerQ.data, lang]);
   // Batch 60: auto-translate untranslated items (shown once stored).
-  useEffect(() => { if (tickerQ.data && scheduleAutoTranslate(tickerQ.data.items, 5) > 0) { const id = setTimeout(() => void tickerQ.refetch(), 15000); return () => clearTimeout(id); } }, [tickerQ.data]);
-  useEffect(() => { if (newsQ.data && scheduleAutoTranslate(newsQ.data.items, 5) > 0) { const id = setTimeout(() => void newsQ.refetch(), 15000); return () => clearTimeout(id); } }, [newsQ.data]);
-  useEffect(() => { if (alertsQ.data && scheduleAutoTranslate(alertsQ.data.items, 5) > 0) { const id = setTimeout(() => void alertsQ.refetch(), 15000); return () => clearTimeout(id); } }, [alertsQ.data]);  // Batch 61
+  useEffect(() => { if (tickerQ.data && scheduleAutoTranslate(tickerQ.data.items, 12) > 0) { const id = setTimeout(() => void tickerQ.refetch(), 9000); return () => clearTimeout(id); } }, [tickerQ.data]);
+  useEffect(() => { if (newsQ.data && scheduleAutoTranslate(newsQ.data.items, 12) > 0) { const id = setTimeout(() => void newsQ.refetch(), 9000); return () => clearTimeout(id); } }, [newsQ.data]);
+  useEffect(() => { if (alertsQ.data && scheduleAutoTranslate(alertsQ.data.items, 12) > 0) { const id = setTimeout(() => void alertsQ.refetch(), 9000); return () => clearTimeout(id); } }, [alertsQ.data]);  // Batch 61
 
   const stats = statsQ.data;
   const toggle = (kind: Exclude<PanelKind, null>) =>
@@ -209,7 +217,8 @@ export default function DashboardPage() {
   );
 
   const newsRows = (items: NewsArticle[] | undefined, loading: boolean, empty: string) => {
-    const visible = lang === "ar" ? (items ?? []).filter((a) => isShownArabic(a)) : items;
+    const allNews = items ?? [];  // Batch 64: Arabic first, never blank when data exists
+    const visible = lang === "ar" ? [...allNews.filter((a) => isShownArabic(a)), ...allNews.filter((a) => !isShownArabic(a))] : allNews;
     if (loading) return <StateText text="جارٍ جلب البيانات المباشرة..." />;
     if (!visible?.length) return <StateText text={empty} />;
     return visible.map((a) => (
@@ -379,7 +388,10 @@ export default function DashboardPage() {
           {evQ.isLoading ? (
             <StateText text="جارٍ جلب الأحداث..." />
           ) : !evQ.data?.items.length ? (
-            <StateText text="لا توجد أحداث حالياً." />
+            <>
+              <div className="hud-state">أحدث الأحداث العاجلة من الموجز</div>
+              {newsRows(evFallbackQ.data?.items, evFallbackQ.isLoading, "لا توجد أحداث حالياً.")}
+            </>
           ) : (
             evQ.data.items.map((ev: EventBrief) => (
               <Link key={ev.id} href="/events" className="hud-list-item">

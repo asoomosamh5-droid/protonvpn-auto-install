@@ -98,6 +98,15 @@ async def resolve_live(
             else:
                 vid = extract_live_video_id(resp.text)
             if vid is None:
+                # Batch 64: mobile host often serves canonical/redirect
+                # when the desktop host walls datacenter IPs.
+                try:
+                    mresp = await client.get(f"https://m.youtube.com/channel/{channel_id}/live")
+                    mm = _WATCH_URL_RE.search(str(mresp.url))
+                    vid = mm.group(1) if mm and "/watch" in str(mresp.url) else extract_live_video_id(mresp.text)
+                except Exception:
+                    vid = None
+            if vid is None:
                 # Fallback: the /streams page lists the live broadcast.
                 try:
                     streams = await client.get(
@@ -108,5 +117,5 @@ async def resolve_live(
                     vid = None
     except Exception:
         vid = None
-    _CACHE[channel_id] = (vid, now + _CACHE_TTL)
+    _CACHE[channel_id] = (vid, now + (_CACHE_TTL if vid else 10.0))  # Batch 64: failures expire fast
     return {"channel_id": channel_id, "video_id": vid, "live": vid is not None}

@@ -79,7 +79,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [selected, setSelected] = useState<MapPoint | null>(null);
-  const [verifiedOnly, setVerifiedOnly] = useState(true);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);  // Batch 64: approx (country) points shown by default — true hid most news
   const [threatLevel, setThreatLevel] = useState("");
   const [clusterPoints, setClusterPoints] = useState<MapPoint[] | null>(null);
   const [connectorD, setConnectorD] = useState<string | null>(null);
@@ -590,6 +590,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         style: styleKindRef.current === "ofm" ? OFM_DARK_STYLE : rasterStyle,
         center: compact ? [42, 27] : [35, 32],  // Batch 63: Arabia/Africa framing
         zoom: compact ? 4 : 3,
+        minZoom: 2,  // Batch 64: no triple-world wrap at zoom 0-1
+        renderWorldCopies: false,  // Batch 64
       });
     map.addControl(new maplibregl.NavigationControl(), "bottom-right");
     map.on("style.load", () => {
@@ -607,6 +609,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     // delegated listeners survive layer/source recreation under the same
     // layer ids, and refs keep them reading current data.
     map.on("click", "clusters", (e) => {
+      if (!map.getLayer("clusters")) return;  // Batch 64: source is unclustered now
       const features = map.queryRenderedFeatures(e.point, { layers: ["clusters"] });
       const clusterId = features[0]?.properties?.cluster_id;
       const source = map.getSource("points") as maplibregl.GeoJSONSource | undefined;
@@ -629,6 +632,12 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       const props = f.properties as { id: number; kind: string };
       const found = pointsRef.current.find((p) => p.id === Number(props.id) && p.kind === props.kind);
       if (!found) return;
+      if (props.kind === "camera") {  // Batch 64: side viewer, never a random-position popup
+        const full = camListRef.current.find((c) => c.id === Number(props.id));
+        setViewingCam(full ?? ({ id: found.id, name: found.title, source_url: found.url, stream_url: (found as { stream_url?: string | null }).stream_url ?? null, location_name: found.city ?? null } as CameraItem));
+        setSelected(null);
+        return;
+      }
       setSelected(found);
       setSatSelected(null);
     });
@@ -717,6 +726,12 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    if (selected && selected.kind === "camera") {  // Batch 64: cameras always open the side viewer
+      const full = camListRef.current.find((c) => c.id === selected.id);
+      setViewingCam(full ?? ({ id: selected.id, name: selected.title, source_url: selected.url, stream_url: (selected as { stream_url?: string | null }).stream_url ?? null, location_name: selected.city ?? null } as CameraItem));
+      setSelected(null);
+      return;
+    }
     if (!selected || view !== "map") {
       popupRef.current?.remove();
       popupRef.current = null;
@@ -740,77 +755,72 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, view]);
 
-  // Sync GeoJSON points with clustering
+  // Batch 64: ONE unclustered source per style + setData updates.
+  // Recreating a clustered source on every data change made points
+  // flicker/vanish, and giant cluster bubbles at world zoom hid every
+  // individual point (map looked empty). Unclustered dots + setData =
+  // persistent dense points, OSIRIS-style.
+  const pointsToGeoJSON = (): GeoJSON.FeatureCollection => ({
+    type: "FeatureCollection",
+    features: points.map((p) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
+      properties: {
+        id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
+        threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
+        threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
+        is_breaking: p.is_breaking ? "1" : "0",
+        verification_status: p.verification_status ?? "",
+      },
+    })),
+  });
+
+  // Create source+layers once per style epoch (only when missing).
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-    const geojson: GeoJSON.FeatureCollection = {
-      type: "FeatureCollection",
-      features: points.map((p) => ({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
-        properties: {
-          id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
-          threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
-          threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
-          is_breaking: p.is_breaking ? "1" : "0",
-          verification_status: p.verification_status ?? "",
+    if (!map) return;
+    const ensure = () => {
+      if (map.getSource("points")) return;
+      map.addSource("points", { type: "geojson", data: pointsToGeoJSON() });
+      map.addLayer({
+        id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
+        paint: {
+          "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
+          "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 3, 7, 5, 12, 7.5]],
+          "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
         },
-      })),
+      });
+      map.addLayer({
+        id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
+        paint: { "circle-color": KIND_COLORS.event, "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.5, 12, 7], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
+      });
+      map.addLayer({
+        id: "points-social", type: "circle", source: "points", filter: ["==", ["get", "kind"], "social_post"],
+        paint: { "circle-color": KIND_COLORS.social_post, "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.5, 12, 5], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
+      });
+      map.addLayer({
+        id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.8, 8, 4, 14, 6.5],
+          "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#34d399", "#fbbf24"],
+          "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
+        },
+      });
     };
-    const apply = () => {
-      // Recreate source + layers on every data change instead of setData:
-      // a clustered source first created with empty data, then fed via
-      // setData, can stay permanently tile-less in its worker (verified
-      // in-browser: a fresh clustered source with identical data renders).
-      for (const id of ["points-camera", "points-social", "points-event", "points-news", "cluster-count", "clusters"]) {
-        if (map.getLayer(id)) map.removeLayer(id);
-      }
-      if (map.getSource("points")) map.removeSource("points");
-      {
-        map.addSource("points", { type: "geojson", data: geojson, cluster: true, clusterMaxZoom: 10, clusterRadius: 45 });
-        map.addLayer({
-          id: "clusters", type: "circle", source: "points", filter: ["has", "point_count"],
-          paint: { "circle-color": ["step", ["get", "point_count"], "rgba(34,211,238,0.30)", 20, "rgba(34,211,238,0.42)", 50, "rgba(34,211,238,0.55)"], "circle-radius": ["step", ["get", "point_count"], 13, 15, 19, 40, 25], "circle-stroke-color": "#22d3ee", "circle-stroke-opacity": 0.9, "circle-stroke-width": 1.3 },
-        });
-        // NOTE: no symbol/text layer for cluster counts — in this MapLibre
-        // build a text layer stalls the whole source's tile loading
-        // (verified in-browser). Counts are shown in the cluster panel.
-        map.addLayer({
-          id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
-          paint: {
-            "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#d64545", "HIGH", "#e07b39", "MEDIUM", "#d9a441", "LOW", "#9aa578", "#67e8f9"],
-            "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 10, 7.5],
-            "circle-stroke-color": "#0c0e0c", "circle-stroke-width": 1.6,
-          },
-        });
-        map.addLayer({
-          id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
-          paint: { "circle-color": KIND_COLORS.event, "circle-radius": 7, "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2 },
-        });
-        map.addLayer({
-          id: "points-social", type: "circle", source: "points", filter: ["==", ["get", "kind"], "social_post"],
-          paint: { "circle-color": KIND_COLORS.social_post, "circle-radius": 6, "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2 },
-        });
-        // Camera layer: color encodes verification status (Emerald verified / Amber unverified)
-        map.addLayer({
-          id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
-          paint: {
-            "circle-radius": 7,
-            "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#10b981", "#f59e0b"],
-            "circle-stroke-color": "#0b1220",
-            "circle-stroke-width": 1.2,
-          },
-        });
-        // Click handlers are registered once at map init (see above) —
-        // registering them here on every recreation accumulated stale
-        // delegated listeners whose old closures won async races.
-      }
-    };
-    if (map.isStyleLoaded()) apply();
-    else map.once("load", apply);
+    if (map.isStyleLoaded()) ensure();
+    else map.once("load", ensure);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [points.map((p) => `${p.kind}:${p.id}`).join(","), view, styleEpoch]);
+  }, [styleEpoch]);
+
+  // Push latest points via setData — source/layers are never recreated
+  // for data changes, so points accumulate and stay put (no flicker).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const src = map.getSource("points") as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(pointsToGeoJSON());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [points.map((p) => `${p.kind}:${p.id}`).join(","), styleEpoch]);
 
   // Batch 20: fetch country polygons once; tag ISO3 into properties.
   useEffect(() => {
@@ -845,11 +855,11 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       map.addLayer({
         id: "country-theater-fill", type: "fill", source: "countries", filter,
         paint: { "fill-color": ["match", ["get", "iso"], "YEM", "rgba(245,158,11,0.20)", "IRN", "rgba(239,68,68,0.18)", "rgba(0,0,0,0)"] },
-      }, "clusters");
+      }, map.getLayer("points-news") ? "points-news" : undefined);  // Batch 64
       map.addLayer({
         id: "country-theater-line", type: "line", source: "countries", filter,
         paint: { "line-color": ["match", ["get", "iso"], "YEM", "rgba(245,158,11,0.9)", "IRN", "rgba(239,68,68,0.8)", "rgba(0,0,0,0)"], "line-width": 1.5 },
-      }, "clusters");
+      }, map.getLayer("points-news") ? "points-news" : undefined);  // Batch 64
     };
     if (map.isStyleLoaded()) addCountries();
     else map.once("load", addCountries);

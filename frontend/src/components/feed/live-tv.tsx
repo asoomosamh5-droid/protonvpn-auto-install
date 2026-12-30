@@ -41,22 +41,26 @@ export function LiveTv() {
   const { t, lang } = useI18n();
   // Batch 40: live_stream embeds are dead — resolve the channel's
   // current live videoId via the backend, then embed by id.
-  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string };
+  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string; liveStream?: boolean };  // Batch 64
   const [status, setStatus] = useState<Record<string, LiveState>>({});
   const play = async (id: string) => {
     setStatus((p) => ({ ...p, [id]: { state: "loading" } }));
-    // Batch 62: one retry — the first click often lands while the
-    // free-tier backend is still waking, stranding channels offline.
+    // Batch 64: backend resolver first (exact current videoId). If the
+    // server IP is walled by YouTube (Render datacenter), fall back to
+    // YouTube's browser-side live_stream embed — the browser resolves
+    // the channel's current broadcast itself, so 24/7 news channels
+    // play regardless of the backend IP.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const r = await api.resolveLiveStream(id);
-        setStatus((p) => ({ ...p, [id]: r.video_id ? { state: "ready", videoId: r.video_id } : { state: "offline" } }));
-        return;
-      } catch {
-        if (attempt === 0) await new Promise((r) => setTimeout(r, 2000));
-      }
+        if (r.video_id) {
+          setStatus((p) => ({ ...p, [id]: { state: "ready", videoId: r.video_id as string } }));  // Batch 64
+          return;
+        }
+      } catch { /* retry once, then live_stream fallback */ }
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 1500));
     }
-    setStatus((p) => ({ ...p, [id]: { state: "offline" } }));
+    setStatus((p) => ({ ...p, [id]: { state: "ready", liveStream: true } }));
   };
 
   return (
@@ -83,7 +87,7 @@ export function LiveTv() {
             {st?.state === "ready" ? (
               <iframe
                 className="aspect-video w-full border-0 bg-black"
-                src={`https://www.youtube.com/embed/${st.videoId}?autoplay=0`}
+                src={st.liveStream ? `https://www.youtube.com/embed/live_stream?channel=${ch.channelId}` : `https://www.youtube.com/embed/${st.videoId}?autoplay=0`}  // Batch 64
                 title={ch.name}
                 loading="lazy"
                 allow="accelerometer; autoplay; encrypted-media; picture-in-picture; web-share"

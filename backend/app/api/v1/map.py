@@ -199,7 +199,7 @@ async def map_news(
             conds.append(func.coalesce(NewsArticle.manual_threat_score,
                                        NewsArticle.threat_score) >= min_threat_score)
         for c in conds: stmt = stmt.where(c)
-        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(limit))).scalars().all()
+        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(10000))).scalars().all()  # Batch 64: scan enough rows to fill points quota
         countries, locations = await _geo_maps(
             session, {a.country_id for a in articles if a.country_id},
             {a.location_id for a in articles if a.location_id})
@@ -234,7 +234,7 @@ async def map_news(
             "time_type": "publication_time",
             "article_metadata_geo": meta_geo,
         }))
-    return {"points": points, "total_geolocated": len(points), "items_considered": len(articles)}
+    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": len(articles)}  # Batch 64
 
 
 @router.get("/events")
@@ -254,7 +254,7 @@ async def map_events(
         if event_status: conds.append(Event.event_status == event_status)
         if q: conds.append(or_(Event.title.ilike(f"%{q}%"), Event.description.ilike(f"%{q}%")))
         for c in conds: stmt = stmt.where(c)
-        events = (await session.execute(stmt.order_by(Event.start_at.desc()).limit(limit))).scalars().all()
+        events = (await session.execute(stmt.order_by(Event.start_at.desc()).limit(10000))).scalars().all()  # Batch 64
         countries, locations = await _geo_maps(
             session, {e.country_id for e in events if e.country_id},
             {e.location_id for e in events if e.location_id})
@@ -278,7 +278,7 @@ async def map_events(
             "article_id": None,  # articles linked to this event (for review queue) — populated later
             "event_metadata_geolocation": meta_geo,
         }))
-    return {"points": points, "total_geolocated": len(points), "items_considered": len(events)}
+    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": len(events)}  # Batch 64
 
 
 @router.get("/social")
