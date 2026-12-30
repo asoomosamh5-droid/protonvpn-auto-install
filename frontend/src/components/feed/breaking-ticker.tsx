@@ -19,7 +19,7 @@ export function BreakingTicker() {
     queryKey: ["news", "ticker"],
     queryFn: async () => {
       try {
-        return await api.getNews({ is_breaking: true, size: 25, sort: "date_desc" })  // Batch 61: wider pool;
+        return await api.getNews({ is_breaking: true, size: 60, sort: "date_desc" })  // Batch 69: wider pool for Arabic-titled breaking items;
       } catch (err) {
         // التicker واجهة اختيارية: 401 (توكن منتهي/غير صالح) أو أي خطأ Netzwerk
         // لا يجب أن يُسقط الصفحة. إعادة نتيجة فارغة تخفي الشريط بصمت.
@@ -51,9 +51,10 @@ export function BreakingTicker() {
   const [translations, setTranslations] = useState<Map<number, string>>(new Map());
   // Batch 60: Arabic UI shows only translated / Arabic-script breaking news;
   // the rest trigger one automatic translation attempt and appear later.
-  const items = lang === "ar" ? rawItems.filter((a) => translations.has(a.id) || isShownArabic(a)) : rawItems;
+  const arItems = rawItems.filter((a) => translations.has(a.id) || isShownArabic(a));
+  const items = arItems.length >= 3 ? arItems : [...arItems, ...rawItems.filter((a) => !translations.has(a.id) && !isShownArabic(a))];  // Batch 69: Arabic-first on this Arabic-first platform
   useEffect(() => {
-    if (lang === "ar" && scheduleAutoTranslate(rawItems, 5) > 0) {
+    if (scheduleAutoTranslate(rawItems, 5) > 0) {  // Batch 69: always attempt (dashboard is Arabic-first)
       const id = setTimeout(() => void breaking.refetch(), 15000);  // Batch 61: show once stored
       return () => clearTimeout(id);
     }

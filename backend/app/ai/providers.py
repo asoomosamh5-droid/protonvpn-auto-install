@@ -8,6 +8,7 @@ of any fabricated response.
 
 import asyncio
 import json
+import re
 from abc import ABC, abstractmethod
 from typing import Optional
 
@@ -213,6 +214,155 @@ class OllamaProvider(AIProvider):
         data = await _request_json("POST", f"{self.base_url}/api/chat", self.name, json_body=body)
         content = (data.get("message") or {}).get("content") or ""
         return parse_json_object(content)
+
+
+def _chunk_for_mt(text: str, limit: int = 450) -> list[str]:
+    """Split text into <=limit-char chunks at word boundaries."""
+    chunks: list[str] = []
+    cur = ""
+    for word in (text or "").split():
+        if cur and len(cur) + 1 + len(word) > limit:
+            chunks.append(cur)
+            cur = word
+        else:
+            cur = f"{cur} {word}" if cur else word
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def _detect_mt_source(text: str) -> str:
+    """Best-effort source-language guess for keyless MT when the
+    article language is missing (script first, then word scoring)."""
+    sample = (text or "")[:600]
+    for code, pattern in (
+        ("ru", r"[\u0400-\u04FF]"),
+        ("zh", r"[\u4E00-\u9FFF]"),
+        ("ja", r"[\u3040-\u30FF]"),
+        ("ko", r"[\uAC00-\uD7AF]"),
+        ("he", r"[\u0590-\u05FF]"),
+        ("el", r"[\u0370-\u03FF]"),
+        ("ar", r"[\u0600-\u06FF]"),
+    ):
+        if re.search(pattern, sample):
+            return code
+    lexicons = {
+        "en": {"the", "and", "of", "to", "after", "over", "amid", "says"},
+        "fr": {"le", "la", "les", "des", "une", "dans", "pour", "avec", "sur"},
+        "es": {"el", "la", "los", "las", "una", "para", "con", "del"},
+        "de": {"der", "die", "das", "und", "ist", "für", "eine", "mit"},
+        "pt": {"o", "a", "os", "as", "uma", "para", "com", "não"},
+        "it": {"il", "lo", "gli", "che", "una", "per", "con"},
+        "tr": {"bir", "ve", "bu", "için", "ile", "sonra"},
+        "id": {"yang", "dan", "di", "untuk", "dengan", "adalah"},
+    }
+    scores = {code: 0 for code in lexicons}
+    for word in re.findall(r"[^\W\d_]+", sample.lower()):
+        for code, words in lexicons.items():
+            if word in words:
+                scores[code] += 1
+    best = max(scores, key=scores.get)
+    return best if scores[best] > 0 else "en"
+
+
+class KeylessMTProvider(AIProvider):
+    """Batch 69: keyless machine translation via public MT endpoints
+    (MyMemory primary, Google translate_a/gtx fallback). Wired ONLY
+    into translation jobs as a fallback when no LLM provider is
+    configured, so Arabic titles fill on the free tier with no API
+    key. analysis.translate_article routes to translate_fields()."""
+
+    name = "keyless-mt"
+    model = "mymemory+google-gtx"
+
+    @property
+    def configured(self) -> bool:
+        return bool(settings.auto_translate_keyless)
+
+    async def health_check(self) -> bool:
+        if not self.configured:
+            return False
+        try:
+            await self._mymemory("test", "en", "ar")
+            return True
+        except Exception:
+            return False
+
+    async def chat(self, messages: list[dict], temperature: float = 0.2) -> str:
+        raise ProviderError("keyless-mt serves translation jobs via translate_fields()")
+
+    async def translate_fields(self, title, summary, content,
+                               source_language, target_language) -> dict:
+        src = (source_language or "").strip().lower()[:2]
+        sample = " ".join(t for t in (title, summary) if t)
+        if len(src) != 2 or src == "und":
+            src = _detect_mt_source(sample)
+        tgt = (target_language or "ar").strip().lower()[:2] or "ar"
+        out = {"title": "", "summary": "", "content": ""}
+        if title:
+            out["title"] = await self._translate(str(title), src, tgt)
+        if summary:
+            out["summary"] = await self._translate(str(summary)[:1500], src, tgt)
+        if content:
+            out["content"] = await self._translate(str(content)[:1500], src, tgt)
+        return out
+
+    async def _translate(self, text: str, src: str, tgt: str) -> str:
+        text = (text or "").strip()
+        if not text:
+            return ""
+        try:
+            return await self._mymemory(text, src if src != tgt else "en", tgt)
+        except Exception as mym_exc:
+            try:
+                return await self._gtx(text, src, tgt)
+            except Exception as gtx_exc:
+                raise ProviderError(
+                    f"keyless-mt failed (mymemory: {mym_exc}; gtx: {gtx_exc})") from gtx_exc
+
+    async def _mymemory(self, text: str, src: str, tgt: str) -> str:
+        src = (src or "en").lower()[:2]
+        if len(src) != 2 or src == tgt:
+            src = "en"
+        timeout = httpx.Timeout(max(settings.ai_timeout_seconds, 1.0))
+        parts: list[str] = []
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            for chunk in _chunk_for_mt(text, 450):
+                resp = await client.get(
+                    "https://api.mymemory.translated.net/get",
+                    params={"q": chunk, "langpair": f"{src}|{tgt}"},
+                    headers={"User-Agent": "ABBAD-Intel/1.0"})
+                if resp.status_code != 200:
+                    raise ProviderError(f"mymemory HTTP {resp.status_code}")
+                try:
+                    data = resp.json()
+                except ValueError as exc:
+                    raise ProviderError("mymemory returned non-JSON body") from exc
+                if data.get("quotaFinished"):
+                    raise ProviderError("mymemory quota finished")
+                translated = ((data.get("responseData") or {}).get("translatedText") or "").strip()
+                if not translated or translated.upper().startswith(
+                        ("INVALID", "MYMEMORY WARNING", "QUERY LENGTH")):
+                    raise ProviderError("mymemory returned no translation")
+                parts.append(translated)
+                await asyncio.sleep(0.1)
+        return " ".join(parts)
+
+    async def _gtx(self, text: str, src: str, tgt: str) -> str:
+        timeout = httpx.Timeout(max(settings.ai_timeout_seconds, 1.0))
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(
+                "https://translate.googleapis.com/translate_a/single",
+                params={"client": "gtx", "sl": src or "auto", "tl": tgt,
+                        "dt": "t", "q": text},
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"})
+        if resp.status_code != 200:
+            raise ProviderError(f"gtx HTTP {resp.status_code}")
+        try:
+            data = resp.json()
+            return "".join(seg[0] for seg in data[0] if seg and seg[0])
+        except Exception as exc:
+            raise ProviderError("gtx returned unexpected shape") from exc
 
 
 def get_providers() -> list[AIProvider]:

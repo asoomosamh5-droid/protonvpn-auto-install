@@ -42,9 +42,17 @@ def test_auto_translation_enqueue_hard_gated_when_disabled():
     from app.core.config import settings
 
     assert settings.auto_translate_enabled is False
-    # Session is never touched when disabled — None proves the gate order.
-    article = SimpleNamespace(id=1, language="en", title="News", summary="")
-    assert asyncio.run(enqueue_auto_translation(None, article)) is False
+    # Batch 69: the hard gate now requires BOTH the LLM auto-translate
+    # path and the keyless MT path to be off (keyless defaults on so
+    # Arabic titles fill without an API key).
+    previous = settings.auto_translate_keyless
+    settings.auto_translate_keyless = False
+    try:
+        # Session is never touched when disabled — None proves the gate order.
+        article = SimpleNamespace(id=1, language="en", title="News", summary="")
+        assert asyncio.run(enqueue_auto_translation(None, article)) is False
+    finally:
+        settings.auto_translate_keyless = previous
 
 
 def test_database_url_override_retargets_schemes():

@@ -102,8 +102,10 @@ async def _loop() -> None:
                 from app.ai.jobs import process_pending_ai_jobs
 
                 _batch = settings.ai_job_batch_size
-                if settings.auto_translate_enabled:
+                if settings.auto_translate_enabled or settings.auto_translate_keyless:
                     _batch = max(_batch, settings.auto_translate_batch_size)
+                    if settings.auto_translate_keyless:
+                        _batch = max(_batch, 80)  # Batch 69: drain translation backlog
                 ai_results = await process_pending_ai_jobs(max_jobs=_batch)
                 if ai_results:
                     logger.info("scheduled AI jobs: %s processed", len(ai_results))

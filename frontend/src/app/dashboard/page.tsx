@@ -119,7 +119,7 @@ export default function DashboardPage() {
   });
   const tickerQ = useQuery({
     queryKey: ["ops-ticker"],
-    queryFn: () => api.getNews({ page: 1, size: 60, sort: "date_desc" }),  // Batch 63  // Batch 61: wider pool for Arabic filter
+    queryFn: () => api.getNews({ page: 1, size: 120, sort: "date_desc" }),  // Batch 69: wider pool so Arabic-titled items fill the strip
     refetchInterval: 180_000,
   });
   const camCountQ = useQuery({
@@ -129,12 +129,12 @@ export default function DashboardPage() {
   });
   const newsQ = useQuery({
     queryKey: ["ops-news"],
-    queryFn: () => api.getNews({ page: 1, size: 60, sort: "date_desc" }),  // Batch 63  // Batch 61
+    queryFn: () => api.getNews({ page: 1, size: 120, sort: "date_desc" }),  // Batch 69: wider pool for Arabic-first brief panel
     enabled: panel === "news",
   });
   const alertsQ = useQuery({
     queryKey: ["ops-alerts"],
-    queryFn: () => api.getNews({ page: 1, size: 30, is_breaking: true, sort: "date_desc" }),  // Batch 61
+    queryFn: () => api.getNews({ page: 1, size: 80, is_breaking: true, sort: "date_desc" }),  // Batch 69: wider breaking pool for Arabic filter
     enabled: panel === "alerts",
   });
   const camQ = useQuery({
@@ -150,7 +150,7 @@ export default function DashboardPage() {
   // Batch 64: events table is often empty — fall back to latest breaking news.
   const evFallbackQ = useQuery({
     queryKey: ["ops-events-fallback"],
-    queryFn: () => api.getNews({ page: 1, size: 15, is_breaking: true, sort: "date_desc" }),
+    queryFn: () => api.getNews({ page: 1, size: 40, is_breaking: true, sort: "date_desc" }),  // Batch 69: wider events-fallback pool
     enabled: panel === "events" && !(evQ.data?.items.length),
   });
 
@@ -183,7 +183,7 @@ export default function DashboardPage() {
   const tickerTitles = useMemo(() => {  // Batch 64: Arabic-first ticker, never blank while data exists
     const items = tickerQ.data?.items ?? [];
     const ar = items.filter((a) => isShownArabic(a));
-    const ordered = lang === "ar" && ar.length >= 5 ? ar : [...ar, ...items.filter((a) => !isShownArabic(a))];
+    const ordered = ar.length >= 3 ? ar : [...ar, ...items.filter((a) => !isShownArabic(a))];  // Batch 69: Arabic-first regardless of i18n toggle
     return ordered.map((a) => a.title_ar || a.title);
   }, [tickerQ.data, lang]);
   // Batch 60: auto-translate untranslated items (shown once stored).
@@ -218,7 +218,8 @@ export default function DashboardPage() {
 
   const newsRows = (items: NewsArticle[] | undefined, loading: boolean, empty: string) => {
     const allNews = items ?? [];  // Batch 64: Arabic first, never blank when data exists
-    const visible = lang === "ar" ? [...allNews.filter((a) => isShownArabic(a)), ...allNews.filter((a) => !isShownArabic(a))] : allNews;
+    const arOnly = allNews.filter((a) => isShownArabic(a));
+    const visible = arOnly.length >= 3 ? arOnly : [...arOnly, ...allNews.filter((a) => !isShownArabic(a))];  // Batch 69: Arabic-only once >=3 translated items
     if (loading) return <StateText text="جارٍ جلب البيانات المباشرة..." />;
     if (!visible?.length) return <StateText text={empty} />;
     return visible.map((a) => (

@@ -12,7 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.clustering import tokenize
-from app.ai.providers import AIProvider
+from app.ai.providers import AIProvider, KeylessMTProvider
 from app.core.logging import get_logger
 from app.db.models import (ArticleSummary, ArticleTranslation, Claim,
                            NewsArticle, NewsSource)
@@ -117,7 +117,12 @@ async def translate_article(session: AsyncSession, article: NewsArticle,
     user = (
         f"TITLE:\n{article.title}\n\nSUMMARY:\n{article.summary or ''}\n\nCONTENT:\n{article.content or ''}"
     )[:8000]
-    data = await provider.chat_json(system, user)
+    if isinstance(provider, KeylessMTProvider):
+        data = await provider.translate_fields(
+            article.title, article.summary, article.content,
+            source_language, target_language)
+    else:
+        data = await provider.chat_json(system, user)
 
     existing = (await session.execute(select(ArticleTranslation).where(
         ArticleTranslation.news_article_id == article.id,

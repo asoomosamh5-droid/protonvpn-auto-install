@@ -86,6 +86,11 @@ class Settings(BaseSettings):
     auto_translate_target_language: str = "ar"
     auto_translate_sweep_limit: int = 15
     auto_translate_batch_size: int = 25
+    # Batch 69: keyless machine translation (MyMemory primary, Google
+    # gtx fallback) as the translation-job provider when no LLM
+    # provider is configured — no API key needed, so Arabic titles
+    # fill on the free tier instead of the pipeline silently no-oping.
+    auto_translate_keyless: bool = True
 
     # Collection scheduler
     enable_scheduler: bool = False

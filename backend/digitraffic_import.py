@@ -19,6 +19,7 @@ Agency, CC BY 4.0 — https://www.digitraffic.fi
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 try:
@@ -58,14 +59,27 @@ async def import_digitraffic_cameras(session) -> int:
             return 0
 
     headers = {
-        "User-Agent": "ABBAD-Intel/1.0 (open-data consumer)",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
         "Accept-Encoding": "gzip",  # Digitraffic requires gzip (HTTP 406 otherwise)
+        "Accept": "application/json",
     }
-    async with httpx.AsyncClient(timeout=60.0, follow_redirects=True,
-                                  headers=headers) as client:
-        resp = await client.get(STATIONS_URL)
-        resp.raise_for_status()
-        data = resp.json()
+    data = None
+    last_exc: Exception | None = None
+    for attempt in range(1, 5):  # Batch 69: bounded retries (cold-start/DNS transients)
+        try:
+            async with httpx.AsyncClient(timeout=60.0, follow_redirects=True,
+                                          headers=headers) as client:
+                resp = await client.get(STATIONS_URL)
+                resp.raise_for_status()
+                data = resp.json()
+            break
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("digitraffic fetch attempt %s failed: %s", attempt, exc)
+            if attempt < 4:
+                await asyncio.sleep(20 * attempt)
+    if data is None:
+        raise RuntimeError(f"digitraffic stations fetch failed after retries: {last_exc}")
 
     if src is None:
         src = CameraSource(

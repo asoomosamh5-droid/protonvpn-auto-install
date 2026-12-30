@@ -21,8 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai import clustering, extraction, resolution
 from app.ai.analysis import (extract_claims, looks_arabic, summarize_article,
                              translate_article)
-from app.ai.providers import (ProviderError, ProviderNotConfiguredError,
-                              get_provider)
+from app.ai.providers import (KeylessMTProvider, ProviderError,
+                              ProviderNotConfiguredError, get_provider)
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.logging import get_logger
@@ -147,6 +147,8 @@ async def execute_job(session: AsyncSession, job: AIJob) -> dict:
     """Execute one job inside the caller's session. Raises on failure after
     persisting job state transitions via the caller's commit in the worker."""
     provider = get_provider()  # None when nothing configured (lexicon path still runs)
+    if job.job_type == "translation" and provider is None:
+        provider = _resolve_translation_provider()  # Batch 69: keyless MT fallback
     job.provider = provider.name if provider else None
     job.model = provider.model if provider else extraction.LEXICON_MODEL
     job.started_at = _now()
@@ -290,16 +292,27 @@ def auto_translate_target(language: Optional[str], title: Optional[str] = None,
     return settings.auto_translate_target_language
 
 
+def _resolve_translation_provider():
+    """Batch 69: the configured LLM provider when present, else the
+    keyless MT provider (free public endpoints) when enabled."""
+    provider = get_provider()
+    if provider is not None:
+        return provider
+    if settings.auto_translate_keyless:
+        return KeylessMTProvider()
+    return None
+
+
 async def enqueue_auto_translation(session: AsyncSession, article: NewsArticle) -> bool:
     """Enqueue an automatic translation job when one is needed and a
     provider is configured. Idempotent: existing translations and
     pending/running jobs are respected. Returns True when created."""
-    if not settings.auto_translate_enabled:
+    if not settings.auto_translate_enabled and not settings.auto_translate_keyless:
         return False
     target = auto_translate_target(article.language, article.title, article.summary)
     if not target:
         return False
-    if get_provider() is None:
+    if _resolve_translation_provider() is None:
         return False
     existing = (await session.execute(select(ArticleTranslation.id).where(
         ArticleTranslation.news_article_id == article.id,
@@ -317,12 +330,14 @@ async def enqueue_pending_translations(limit: Optional[int] = None) -> dict:
     Breaking stories first; bounded by auto_translate_sweep_limit.
     No-ops cleanly when no AI provider is configured."""
     stats = {"considered": 0, "enqueued": 0}
-    if not settings.auto_translate_enabled:
+    if not settings.auto_translate_enabled and not settings.auto_translate_keyless:
         return stats
-    if get_provider() is None:
-        logger.debug("auto-translation sweep skipped: no AI provider configured")
+    if _resolve_translation_provider() is None:
+        logger.debug("auto-translation sweep skipped: no translation backend configured")
         return stats
     cap = max(1, limit or settings.auto_translate_sweep_limit)
+    if settings.auto_translate_keyless:
+        cap = max(cap, 150)  # Batch 69: free-MT throughput for the backlog
     target = settings.auto_translate_target_language
     translated_ids = select(ArticleTranslation.news_article_id).where(
         ArticleTranslation.target_language == target)
