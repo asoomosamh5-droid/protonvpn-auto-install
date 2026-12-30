@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueries } from "@tanstack/react-query";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun, Tv } from "lucide-react";  // Batch 67: Tv
@@ -53,6 +53,28 @@ const CHANNEL_POINTS: { cid: string; name: string; city: string; lat: number; ln
   { cid: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", city: "دبي — الإمارات", lat: 25.0800, lng: 55.1300 },
   { cid: "UC30ditU5JI16o5NbFsHde_Q", name: "DW عربية", city: "بون — ألمانيا", lat: 50.7000, lng: 7.0600 },
   { cid: "UCMzjDiWXZgo3iwSxEn6by4A", name: "سي إن بي سي عربية", city: "دبي — الإمارات", lat: 25.1600, lng: 55.2200 },
+  { cid: "UCupvZG-5ko_eiXAupbDfxWw", name: "CNN", city: "أتلانتا — أمريكا", lat: 33.7490, lng: -84.3880 },
+  { cid: "UC16niRr50-MSBwiO3YDb3RA", name: "BBC News", city: "لندن — بريطانيا", lat: 51.5000, lng: -0.1200 },
+  { cid: "UCQXHTFnQYFTqN0MqmNh9EIA", name: "BBC World Service", city: "لندن — بريطانيا", lat: 51.5300, lng: -0.1600 },
+  { cid: "UCkFclpi8U9VJjfxLYoms7Aw", name: "Sky News", city: "لندن — بريطانيا", lat: 51.5100, lng: -0.1300 },
+  { cid: "UCTrQ7HXWRRxr7OsOtodr2_w", name: "Channel 4 News", city: "لندن — بريطانيا", lat: 51.5050, lng: -0.1000 },
+  { cid: "UCFQgi22Ht00CpaOQLtvZx2A", name: "ITV News", city: "لندن — بريطانيا", lat: 51.5250, lng: -0.0900 },
+  { cid: "UCR0fZh5SBxxMNYdg0VzRFkg", name: "Middle East Eye", city: "لندن — بريطانيا", lat: 51.4950, lng: -0.1500 },
+  { cid: "UCSrZ3UV4jOidv8ppoVuvW9Q", name: "euronews", city: "ليون — فرنسا", lat: 45.7643, lng: 4.8357 },
+  { cid: "UC-SJ6nODDmufqBzPBwCvYvQ", name: "CBS News", city: "نيويورك — أمريكا", lat: 40.7580, lng: -73.9855 },
+  { cid: "UChDKyKQ59fYz3JO2fl0Z6sg", name: "NBC News", city: "نيويورك — أمريكا", lat: 40.7600, lng: -73.9800 },
+  { cid: "UCBi2mrWuNuyYy4gbM6fU18Q", name: "ABC News", city: "نيويورك — أمريكا", lat: 40.7550, lng: -73.9900 },
+  { cid: "UCqlYzSgsh5jdtWYfVIBoTDw", name: "Fox News", city: "نيويورك — أمريكا", lat: 40.7620, lng: -73.9750 },
+  { cid: "UCH5_L3ytGbBziX0CLuYdQ1Q", name: "CNBC", city: "نيويورك — أمريكا", lat: 40.7500, lng: -73.9950 },
+  { cid: "UCCGAgYBFjY4GnsyAFJ8JSxw", name: "PBS NewsHour", city: "واشنطن — أمريكا", lat: 38.8951, lng: -77.0364 },
+  { cid: "UCnyCrv8b7bu0oWFXGyHaPzg", name: "TRT World", city: "إسطنبول — تركيا", lat: 41.0082, lng: 28.9784 },
+  { cid: "UCWEIPvoxRwn6llPOIn555rQ", name: "WION", city: "نيودلهي — الهند", lat: 28.6139, lng: 77.2090 },
+  { cid: "UC6RJ7-PaXg6TIH2BzZfTV7w", name: "Times Now", city: "مومباي — الهند", lat: 19.0760, lng: 72.8777 },
+  { cid: "UCZFMm1mMw0F81Z37aaEzTUA", name: "NDTV", city: "نيودلهي — الهند", lat: 28.6000, lng: 77.2200 },
+  { cid: "UCYPvAwZP8pZhSMW8qs7cVCw", name: "Aaj Tak", city: "نيودلهي — الهند", lat: 28.6250, lng: 77.2000 },
+  { cid: "UCd94YCD7yp6d-YZSRYWyeFA", name: "CGTN", city: "بكين — الصين", lat: 39.9042, lng: 116.4074 },
+  { cid: "UCSPEjw8F2nQDtmUKPFNF7_A", name: "NHK WORLD-JAPAN", city: "طوكيو — اليابان", lat: 35.6762, lng: 139.6503 },
+  { cid: "UC83jt4dlz1Gjl58fzQrrKZg", name: "CNA", city: "سنغافورة", lat: 1.3521, lng: 103.8198 },
 ];
 const CHANNEL_GEOJSON: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
@@ -161,6 +183,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // accumulated across generations: stale closures then won async races
   // (wrong cluster leaves, bogus expansion-zoom easeTo) — verified in-browser.
   const pointsRef = useRef<MapPoint[]>([]);
+  const newsPointsRef = useRef<MapPoint[]>([]);
   const popupBuilderRef = useRef<((p: MapPoint) => HTMLDivElement) | null>(null);
   const deepLinkTriedRef = useRef<number>(0);
 
@@ -196,7 +219,13 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // (backend /map/news kept returning nothing on the free tier).
   const clientNewsQ = useQuery({
     queryKey: ["map-news-client"],
-    queryFn: () => api.getNews({ page: 1, size: 100, sort: "date_desc" }),
+    queryFn: async () => {
+      const [p1, p2] = await Promise.all([
+        api.getNews({ page: 1, size: 100, sort: "date_desc" }),
+        api.getNews({ page: 2, size: 100, sort: "date_desc" }),
+      ]);
+      return { items: [...(p1.items ?? []), ...(p2.items ?? [])], total: p1.total, page: 1, size: 200 };
+    },
     enabled: showNews, retry: 1, staleTime: 120_000,
   });
   const unlocated = useQuery({
@@ -210,24 +239,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     queryFn: () => api.getCameras({ page: 1, size: 100, enabled_only: true }),
     retry: false,
   });
-  // Batch 61: pages 2-3 so the map carries ~300 camera points, not 100.
-  const camerasQ2 = useQuery({ queryKey: ["cameras", "map-p2"], queryFn: () => api.getCameras({ page: 2, size: 100, enabled_only: true }), retry: false });
-  const camerasQ3 = useQuery({ queryKey: ["cameras", "map-p3"], queryFn: () => api.getCameras({ page: 3, size: 100, enabled_only: true }), retry: false });
-  // Batch 62: pages 4-8 — up to 800 camera points on the map.
-  const camerasQ4 = useQuery({ queryKey: ["cameras", "map-p4"], queryFn: () => api.getCameras({ page: 4, size: 100, enabled_only: true }), retry: false });
-  const camerasQ5 = useQuery({ queryKey: ["cameras", "map-p5"], queryFn: () => api.getCameras({ page: 5, size: 100, enabled_only: true }), retry: false });
-  const camerasQ6 = useQuery({ queryKey: ["cameras", "map-p6"], queryFn: () => api.getCameras({ page: 6, size: 100, enabled_only: true }), retry: false });
-  const camerasQ7 = useQuery({ queryKey: ["cameras", "map-p7"], queryFn: () => api.getCameras({ page: 7, size: 100, enabled_only: true }), retry: false });
-  const camerasQ8 = useQuery({ queryKey: ["cameras", "map-p8"], queryFn: () => api.getCameras({ page: 8, size: 100, enabled_only: true }), retry: false });
-  // Batch 63: pages 9-16 — every enabled camera in the DB gets a point.
-  const camerasQ9 = useQuery({ queryKey: ["cameras", "map-p9"], queryFn: () => api.getCameras({ page: 9, size: 100, enabled_only: true }), retry: false });
-  const camerasQ10 = useQuery({ queryKey: ["cameras", "map-p10"], queryFn: () => api.getCameras({ page: 10, size: 100, enabled_only: true }), retry: false });
-  const camerasQ11 = useQuery({ queryKey: ["cameras", "map-p11"], queryFn: () => api.getCameras({ page: 11, size: 100, enabled_only: true }), retry: false });
-  const camerasQ12 = useQuery({ queryKey: ["cameras", "map-p12"], queryFn: () => api.getCameras({ page: 12, size: 100, enabled_only: true }), retry: false });
-  const camerasQ13 = useQuery({ queryKey: ["cameras", "map-p13"], queryFn: () => api.getCameras({ page: 13, size: 100, enabled_only: true }), retry: false });
-  const camerasQ14 = useQuery({ queryKey: ["cameras", "map-p14"], queryFn: () => api.getCameras({ page: 14, size: 100, enabled_only: true }), retry: false });
-  const camerasQ15 = useQuery({ queryKey: ["cameras", "map-p15"], queryFn: () => api.getCameras({ page: 15, size: 100, enabled_only: true }), retry: false });
-  const camerasQ16 = useQuery({ queryKey: ["cameras", "map-p16"], queryFn: () => api.getCameras({ page: 16, size: 100, enabled_only: true }), retry: false });
+  // Batch 68: dynamic extra camera pages (2..N, cap 24 = 2400 points),
+  // driven by the page-1 total so later imports (ARGUS, Digitraffic)
+  // always reach the map instead of sitting beyond a fixed window.
+  const camPages = Math.min(camerasQ.data?.meta?.pages ?? 1, 24);
+  const extraCamQs = useQueries({
+    queries: Array.from({ length: Math.max(0, camPages - 1) }, (_, i) => ({
+      queryKey: ["cameras", `map-p${i + 2}`],
+      queryFn: () => api.getCameras({ page: i + 2, size: 100, enabled_only: true }),
+      retry: false,
+    })),
+  });
   const cameraSourcesQ = useQuery({
     queryKey: ["cameras-sources"],
     queryFn: () => api.getCameraSources({ active_only: true }),
@@ -292,7 +314,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     if (camContentType !== "all" && c.content_type !== camContentType) return false;
     return true;
   }
-  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? []), ...(camerasQ4.data?.items ?? []), ...(camerasQ5.data?.items ?? []), ...(camerasQ6.data?.items ?? []), ...(camerasQ7.data?.items ?? []), ...(camerasQ8.data?.items ?? []), ...(camerasQ9.data?.items ?? []), ...(camerasQ10.data?.items ?? []), ...(camerasQ11.data?.items ?? []), ...(camerasQ12.data?.items ?? []), ...(camerasQ13.data?.items ?? []), ...(camerasQ14.data?.items ?? []), ...(camerasQ15.data?.items ?? []), ...(camerasQ16.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 63  // Batch 61+62: up to 800 points
+  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...extraCamQs.flatMap((q) => q.data?.items ?? [])].map((c) => [c.id, c])).values());
   const camSources: CameraSourceItem[] = cameraSourcesQ.data ?? [];
   const sourceNameById = new Map(camSources.map((s) => [s.id, s.name]));
   const camPoints: MapPoint[] = camList.filter(camValid).map((c) => ({
@@ -369,7 +391,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // title/summary) from the working /news list — merged with backend points.
   const clientNewsPoints: MapPoint[] = (clientNewsQ.data?.items ?? []).flatMap((a) => {
     const city = matchCityInText(`${a.title_ar || ""} ${a.title} ${a.summary ?? ""}`);
-    if (!city) return [];
+    if (!city || !Number.isFinite(city.lat) || !Number.isFinite(city.lng)) return [];
     return [{
       id: a.id, kind: "news", title: a.title, title_ar: a.title_ar, url: a.url,
       time: a.published_at, latitude: city.lat, longitude: city.lng,
@@ -393,6 +415,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const _mergedPoints: MapPoint[] = [..._livePoints, ..._apiPoints.filter(
     (apiPt) => !_livePoints.some((livePt) => livePt.id === apiPt.id)
   )];
+  const newsPoints: MapPoint[] = showNews ? _apiPoints.filter((p) => p.kind === "news") : [];
   const points = _mergedPoints; // Batch 57: single derived points list
 
   // Anchored popup window shown at the clicked point itself (DOM built with
@@ -496,6 +519,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     return wrap;
   };
   pointsRef.current = points;
+  newsPointsRef.current = newsPoints;
   popupBuilderRef.current = buildPointPopup;
 
   // Satellite points for list view (bbox center only)
@@ -707,7 +731,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         if (typeof zoom === "number" && Number.isFinite(zoom)) map.easeTo({ center, zoom: Math.min(zoom, 16) });
       }).catch(() => undefined);
     });
-    map.on("click", ["points-news", "points-event", "points-social", "points-camera"], (e) => {
+    map.on("click", ["points-news-direct", "points-event", "points-social", "points-camera"], (e) => {
       const f = e.features?.[0];
       if (!f) return;
       const props = f.properties as { id: number; kind: string };
@@ -857,7 +881,25 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // persistent dense points, OSIRIS-style.
   const pointsToGeoJSON = (): GeoJSON.FeatureCollection => ({
     type: "FeatureCollection",
-    features: points.map((p) => ({
+    features: points.filter((p) => p.kind !== "news").map((p) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
+      properties: {
+        id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
+        threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
+        threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
+        is_breaking: p.is_breaking ? "1" : "0",
+        verification_status: p.verification_status ?? "",
+      },
+    })),
+  });
+
+  // Batch 68: dedicated news GeoJSON (own source + layer, exactly like
+  // the channel layer that demonstrably renders) so news points no
+  // longer depend on the main points-source lifecycle.
+  const newsToGeoJSON = (list: MapPoint[]): GeoJSON.FeatureCollection => ({
+    type: "FeatureCollection",
+    features: list.map((p) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
       properties: {
@@ -912,6 +954,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
           },
         });
       }
+      if (!map.getSource("news-points")) {
+        map.addSource("news-points", { type: "geojson", data: newsToGeoJSON(newsPointsRef.current) });
+        map.addLayer({
+          id: "points-news-direct", type: "circle", source: "news-points",
+          paint: {
+            "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
+            "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 4.5, 7, 6, 12, 8.5]],
+            "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
+          },
+        });
+      }
     };
     if (map.isStyleLoaded()) ensure();
     else map.once("load", ensure);
@@ -927,6 +980,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     if (src) src.setData(pointsToGeoJSON());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points.map((p) => `${p.kind}:${p.id}`).join(","), styleEpoch]);
+
+  // Batch 68: push news points into the dedicated source; toggle with showNews
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const src = map.getSource("news-points") as maplibregl.GeoJSONSource | undefined;
+    if (src) src.setData(newsToGeoJSON(newsPoints));
+    if (map.getLayer("points-news-direct")) {
+      map.setLayoutProperty("points-news-direct", "visibility", showNews ? "visible" : "none");
+    }
+  }, [newsPoints.map((p) => p.id).join(","), styleEpoch, showNews]);
 
   // Batch 65: channel layer visibility toggle
   useEffect(() => {
@@ -1086,7 +1150,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         </div>
       )}
 
-      {loading && view === "map" ? (<p className="text-[11px] text-cyan-300/80">{lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points..."}</p>) : null}
+      {view === "map" ? (<p className="text-[11px] text-cyan-300/80">{loading ? (lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points...") : (lang === "ar" ? `الكاميرات: ${camPoints.length} · نقاط الأخبار: ${newsPoints.length} · قنوات البث: ${CHANNEL_POINTS.length}` : `Cameras: ${camPoints.length} · News points: ${newsPoints.length} · TV channels: ${CHANNEL_POINTS.length}`)}</p>) : null}
 
       {view === "map" ? (
         <div ref={wrapRef} className="relative flex-1 min-h-0">

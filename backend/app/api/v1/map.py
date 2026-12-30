@@ -7,6 +7,7 @@ Every point carries provenance: precision, source, verification status,
 and whether the marker is approximate.
 """
 
+import time
 from datetime import datetime
 from typing import Optional
 
@@ -20,6 +21,11 @@ from app.services.geo import match_city_in_text, match_country_in_text, resolve_
 
 router = APIRouter(prefix="/map", tags=["map"],
                    dependencies=[Depends(require_permission("map:read"))])
+
+# Batch 68: 60s in-process cache for /map/news — the scan + geo fill is
+# heavy on the free tier; repeat map loads reuse the last result.
+_NEWS_POINTS_CACHE: dict = {}
+_NEWS_CACHE_TTL_SECONDS = 60.0
 
 
 def _point(kind: str, rid: int, title: str, url: Optional[str], at: Optional[datetime],
@@ -224,6 +230,12 @@ async def map_news(
     verified_only: bool = False, threat_level: Optional[str] = None,
     min_threat_score: Optional[int] = Query(None, ge=0, le=100),
 ):
+    _ckey = (date_from.isoformat() if date_from else "", date_to.isoformat() if date_to else "",
+             country_id, category_id, source_id, language, q, limit, verified_only,
+             threat_level, min_threat_score)
+    _hit = _NEWS_POINTS_CACHE.get(_ckey)
+    if _hit is not None and (time.time() - _hit[0]) < _NEWS_CACHE_TTL_SECONDS:
+        return _hit[1]
     async with AsyncSessionLocal() as session:
         stmt = select(NewsArticle)
         conds = []
@@ -244,7 +256,7 @@ async def map_news(
             conds.append(func.coalesce(NewsArticle.manual_threat_score,
                                        NewsArticle.threat_score) >= min_threat_score)
         for c in conds: stmt = stmt.where(c)
-        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(4000))).scalars().all()  # Batch 66: newest 4000 rows + two-pass geo fill
+        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(1500))).scalars().all()  # Batch 68: newest 1500 rows (was 4000) + two-pass geo fill; client headline-geo covers the rest
         countries, locations = await _geo_maps(
             session, {a.country_id for a in articles if a.country_id},
             {a.location_id for a in articles if a.location_id})
@@ -306,7 +318,9 @@ async def map_news(
             _append(a, _spread_approx(coords, a.id), text_city)  # Batch 66
             if len(points) >= limit:
                 break
-    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 66
+    _result = {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}
+    _NEWS_POINTS_CACHE[_ckey] = (time.time(), _result)
+    return _result
 
 
 @router.get("/events")

@@ -238,6 +238,55 @@ DEFAULT_SOURCES = [
     _youtube_rss("CNBC Arabia on YouTube", "UCMzjDiWXZgo3iwSxEn6by4A", "CNBCArabia"),
     _youtube_rss("DW Arabic on YouTube", "UC30ditU5JI16o5NbFsHde_Q", "DWArabic"),
     _youtube_rss("Al Jazeera Mubasher on YouTube", "UCCv1Pd24oPErw5S7zJWltnQ", "AlJazeeraMubasher"),
+    # ---------------- Batch 68: verified world RSS (2026-12-30) ----------------
+    _rss("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "en"),
+    _rss("BBC Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml", "en"),
+    _rss("BBC Health", "https://feeds.bbci.co.uk/news/health/rss.xml", "en"),
+    _rss("NYT Politics", "https://rss.nytimes.com/services/xml/rss/nyt/Politics.xml", "en"),
+    _rss("Washington Post Politics", "https://feeds.washingtonpost.com/rss/politics", "en"),
+    _rss("Politico", "https://rss.politico.com/politics-news.xml", "en"),
+    _rss("CBC Top Stories", "https://www.cbc.ca/cmlink/rss-topstories", "en"),
+    _rss("ABC Australia News", "https://www.abc.net.au/news/feed/51120/rss.xml", "en"),
+    _rss("South China Morning Post", "https://www.scmp.com/rss/91/feed", "en"),
+    _rss("The Straits Times", "https://www.straitstimes.com/news/world/rss.xml", "en"),
+    _rss("Times of India Latest", "https://timesofindia.indiatimes.com/rssfeeds/29658938.cms", "en"),
+    _rss("NDTV Top Stories", "https://feeds.feedburner.com/ndtvnews-top-stories", "en"),
+    _rss("The Hindu National", "https://www.thehindu.com/news/national/feeder/default.rss", "en"),
+    _rss("Dawn", "https://www.dawn.com/feed", "en"),
+    _rss("Hurriyet Daily News", "https://www.hurriyetdailynews.com/rss/0", "en"),
+    _rss("Jerusalem Post", "https://www.jpost.com/rss/rssfeedsheadlines.aspx", "en"),
+    _rss("Africanews", "https://www.africanews.com/feed/rss", "en"),
+    _rss("Euronews", "https://www.euronews.com/rss?level=theme&name=news", "en"),
+    _rss("CBS News Latest", "https://www.cbsnews.com/latest/rss/main", "en"),
+    _rss("NBC News Top Stories", "https://feeds.nbcnews.com/feeds/topstories", "en"),
+    _rss("ABC News (US)", "https://abcnews.go.com/abcnews/topstories?id=rss", "en"),
+    _rss("CNBC Top News", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wp_standard&category=cnbc%20top%20news", "en"),
+    _rss("RT English", "https://www.rt.com/rss/", "en"),
+    _rss("Yonhap News", "https://en.yna.co.kr/RSS/news.xml", "en"),
+    _rss("Stuff (NZ)", "https://www.stuff.co.nz/rss", "en"),
+    # ---------------- Batch 68: verified world YouTube channels ----------------
+    _youtube_rss("CNN on YouTube", "UCupvZG-5ko_eiXAupbDfxWw", "CNN", language="en"),
+    _youtube_rss("BBC News on YouTube", "UC16niRr50-MSBwiO3YDb3RA", "BBCNews", language="en"),
+    _youtube_rss("BBC World Service on YouTube", "UCQXHTFnQYFTqN0MqmNh9EIA", "BBCWorldService", language="en"),
+    _youtube_rss("Sky News on YouTube", "UCkFclpi8U9VJjfxLYoms7Aw", "SkyNews", language="en"),
+    _youtube_rss("euronews on YouTube", "UCSrZ3UV4jOidv8ppoVuvW9Q", "euronews", language="en"),
+    _youtube_rss("CBS News on YouTube", "UC-SJ6nODDmufqBzPBwCvYvQ", "CBSNews", language="en"),
+    _youtube_rss("NBC News on YouTube", "UChDKyKQ59fYz3JO2fl0Z6sg", "NBCNews", language="en"),
+    _youtube_rss("ABC News on YouTube", "UCBi2mrWuNuyYy4gbM6fU18Q", "ABCNews", language="en"),
+    _youtube_rss("Fox News on YouTube", "UCqlYzSgsh5jdtWYfVIBoTDw", "FoxNews", language="en"),
+    _youtube_rss("CNBC on YouTube", "UCH5_L3ytGbBziX0CLuYdQ1Q", "CNBC", language="en"),
+    _youtube_rss("PBS NewsHour on YouTube", "UCCGAgYBFjY4GnsyAFJ8JSxw", "NewsHour", language="en"),
+    _youtube_rss("WION on YouTube", "UCWEIPvoxRwn6llPOIn555rQ", "WIONews", language="en"),
+    _youtube_rss("Times Now on YouTube", "UC6RJ7-PaXg6TIH2BzZfTV7w", "TimesNow", language="en"),
+    _youtube_rss("NDTV on YouTube", "UCZFMm1mMw0F81Z37aaEzTUA", "ndtv", language="en"),
+    _youtube_rss("Aaj Tak on YouTube", "UCYPvAwZP8pZhSMW8qs7cVCw", "aajtak", language="hi"),
+    _youtube_rss("TRT World on YouTube", "UCnyCrv8b7bu0oWFXGyHaPzg", "TRTWorld", language="en"),
+    _youtube_rss("CGTN on YouTube", "UCd94YCD7yp6d-YZSRYWyeFA", "CGTN", language="en"),
+    _youtube_rss("NHK WORLD-JAPAN on YouTube", "UCSPEjw8F2nQDtmUKPFNF7_A", "NHKWORLDJAPAN", language="en"),
+    _youtube_rss("Channel 4 News on YouTube", "UCTrQ7HXWRRxr7OsOtodr2_w", "Channel4News", language="en"),
+    _youtube_rss("ITV News on YouTube", "UCFQgi22Ht00CpaOQLtvZx2A", "itvnews", language="en"),
+    _youtube_rss("CNA on YouTube", "UC83jt4dlz1Gjl58fzQrrKZg", "channelnewsasia", language="en"),
+    _youtube_rss("Middle East Eye on YouTube", "UCR0fZh5SBxxMNYdg0VzRFkg", "MiddleEastEye", language="en"),
 ]
 
 SOCIAL_SOURCES = [
@@ -476,6 +525,25 @@ async def _seed_cameras(session) -> tuple[int, int]:
             updated += 1
             print(f"seed_cameras: retired dead starter camera id={row.id} provider_camera_id={dead_id}")
     return created, updated
+
+
+
+async def _seed_managed_sources(session) -> int:
+    """Batch 68: idempotently insert managed news/social rows that do
+    not exist yet (matched by name). Never updates or disables an
+    existing row, so operator edits survive; a plain deploy adds the
+    new sources without anyone running seed_sources.py by hand."""
+    created = 0
+    for src in list(DEFAULT_SOURCES) + list(SOCIAL_SOURCES):
+        existing = (await session.execute(
+            select(NewsSource).where(NewsSource.name == src["name"])
+        )).scalar_one_or_none()
+        if existing is None:
+            session.add(NewsSource(**src))
+            created += 1
+            print(f"seed_sources: created managed name={src['name']}")
+    print(f"seed_sources: managed reconcile created={created}")
+    return created
 
 
 async def main() -> int:

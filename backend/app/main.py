@@ -46,6 +46,37 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
                     logger.warning("argus import failed; continuing", exc_info=True)
 
             _app.state.argus_import_task = asyncio.create_task(_argus_bg())
+
+            # Batch 68: managed news/social sources reconcile on boot
+            # (insert-if-absent only), so new outlets/channels appear
+            # on deploy without a manual seed step.
+            async def _managed_bg() -> None:
+                try:
+                    from seed_sources import _seed_managed_sources
+
+                    async with AsyncSessionLocal() as session:
+                        await _seed_managed_sources(session)
+                        await session.commit()
+                    logger.info("managed news/social sources reconciled")
+                except Exception:
+                    logger.warning("managed source seed failed; continuing", exc_info=True)
+
+            _app.state.managed_seed_task = asyncio.create_task(_managed_bg())
+
+            # Batch 68: one-time Digitraffic (Finland) weather-camera
+            # import in the background; a no-op once the source has
+            # cameras (see digitraffic_import.py).
+            async def _digitraffic_bg() -> None:
+                try:
+                    from digitraffic_import import import_digitraffic_cameras
+
+                    async with AsyncSessionLocal() as session:
+                        inserted_dt = await import_digitraffic_cameras(session)
+                    logger.info("digitraffic import inserted %s cameras", inserted_dt)
+                except Exception:
+                    logger.warning("digitraffic import failed; continuing", exc_info=True)
+
+            _app.state.digitraffic_task = asyncio.create_task(_digitraffic_bg())
     except Exception:
         logger.warning("starter camera seed on boot failed; continuing", exc_info=True)
     scheduler_started = False
