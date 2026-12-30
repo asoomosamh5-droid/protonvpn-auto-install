@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";  // Batch 59: useRef for fullscreen
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";  // Batch 70: keepPreviousData
 import {
   Activity,
   CalendarDays,
@@ -120,22 +120,22 @@ export default function DashboardPage() {
   const tickerQ = useQuery({
     queryKey: ["ops-ticker"],
     queryFn: () => api.getNews({ page: 1, size: 120, sort: "date_desc" }),  // Batch 69: wider pool so Arabic-titled items fill the strip
-    refetchInterval: 180_000,
+    retry: 2, placeholderData: keepPreviousData, refetchInterval: 180_000,
   });
   const camCountQ = useQuery({
     queryKey: ["ops-cam-count"],
     queryFn: () => api.getCameras({ enabled_only: true, page: 1, size: 1 }),
-    staleTime: 300_000,
+    staleTime: 60_000, refetchInterval: 120_000,
   });
   const newsQ = useQuery({
     queryKey: ["ops-news"],
     queryFn: () => api.getNews({ page: 1, size: 120, sort: "date_desc" }),  // Batch 69: wider pool for Arabic-first brief panel
-    enabled: panel === "news",
+    enabled: panel === "news", retry: 2, placeholderData: keepPreviousData, refetchInterval: 60_000,
   });
   const alertsQ = useQuery({
     queryKey: ["ops-alerts"],
     queryFn: () => api.getNews({ page: 1, size: 80, is_breaking: true, sort: "date_desc" }),  // Batch 69: wider breaking pool for Arabic filter
-    enabled: panel === "alerts",
+    enabled: panel === "alerts", retry: 2, placeholderData: keepPreviousData, refetchInterval: 60_000,
   });
   const camQ = useQuery({
     queryKey: ["ops-cameras"],
@@ -145,13 +145,13 @@ export default function DashboardPage() {
   const evQ = useQuery({
     queryKey: ["ops-events"],
     queryFn: () => api.getEvents({ page: 1, size: 20, sort: "date_desc" }),  // Batch 62
-    enabled: panel === "events",
+    enabled: panel === "events", retry: 2, placeholderData: keepPreviousData, refetchInterval: 60_000,
   });
   // Batch 64: events table is often empty — fall back to latest breaking news.
   const evFallbackQ = useQuery({
     queryKey: ["ops-events-fallback"],
     queryFn: () => api.getNews({ page: 1, size: 40, is_breaking: true, sort: "date_desc" }),  // Batch 69: wider events-fallback pool
-    enabled: panel === "events" && !(evQ.data?.items.length),
+    enabled: panel === "events" && !(evQ.data?.items.length), retry: 2, placeholderData: keepPreviousData, refetchInterval: 60_000,
   });
 
   useEffect(() => {
@@ -319,7 +319,7 @@ export default function DashboardPage() {
           onClose={() => setPanel(null)}
           foot={<Link href="/news">فتح الموجز الكامل ←</Link>}
         >
-          {newsRows(newsQ.data?.items, newsQ.isLoading, "لا توجد أخبار حالياً.")}
+          {newsRows(newsQ.data?.items?.length ? newsQ.data.items : tickerQ.data?.items, newsQ.isLoading && !tickerQ.data, "لا توجد أخبار حالياً.")}
         </PanelShell>
       ) : null}
 

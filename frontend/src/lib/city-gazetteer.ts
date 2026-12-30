@@ -259,3 +259,151 @@ export function matchCityInText(text: string): CityEntry | null {
   }
   return best;
 }
+
+// Batch 70: country -> capital matching for headline-geo news points.
+// Country-only headlines pin to the capital city (tiny deterministic spread applied by caller).
+export interface CountryCapital { ar: string; en: string; capAr: string; capEn: string; lat: number; lng: number }
+
+export const COUNTRY_CAPITALS: CountryCapital[] = [
+  { ar: "اليمن", en: "Yemen", capAr: "صنعاء", capEn: "Sanaa", lat: 15.3694, lng: 44.191 },
+  { ar: "السعودية", en: "Saudi Arabia", capAr: "الرياض", capEn: "Riyadh", lat: 24.7136, lng: 46.6753 },
+  { ar: "الإمارات", en: "United Arab Emirates", capAr: "أبوظبي", capEn: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
+  { ar: "قطر", en: "Qatar", capAr: "الدوحة", capEn: "Doha", lat: 25.2854, lng: 51.531 },
+  { ar: "الكويت", en: "Kuwait", capAr: "مدينة الكويت", capEn: "Kuwait City", lat: 29.3754, lng: 47.9774 },
+  { ar: "عمان", en: "Oman", capAr: "مسقط", capEn: "Muscat", lat: 23.588, lng: 58.3829 },
+  { ar: "البحرين", en: "Bahrain", capAr: "المنامة", capEn: "Manama", lat: 26.2285, lng: 50.586 },
+  { ar: "العراق", en: "Iraq", capAr: "بغداد", capEn: "Baghdad", lat: 33.3152, lng: 44.3661 },
+  { ar: "إيران", en: "Iran", capAr: "طهران", capEn: "Tehran", lat: 35.6892, lng: 51.389 },
+  { ar: "الأردن", en: "Jordan", capAr: "عمان", capEn: "Amman", lat: 31.9454, lng: 35.9284 },
+  { ar: "سوريا", en: "Syria", capAr: "دمشق", capEn: "Damascus", lat: 33.5138, lng: 36.2765 },
+  { ar: "لبنان", en: "Lebanon", capAr: "بيروت", capEn: "Beirut", lat: 33.8938, lng: 35.5016 },
+  { ar: "فلسطين", en: "Palestine", capAr: "رام الله", capEn: "Ramallah", lat: 31.9023, lng: 35.2042 },
+  { ar: "مصر", en: "Egypt", capAr: "القاهرة", capEn: "Cairo", lat: 30.0444, lng: 31.2357 },
+  { ar: "ليبيا", en: "Libya", capAr: "طرابلس", capEn: "Tripoli", lat: 32.8872, lng: 13.1913 },
+  { ar: "تونس", en: "Tunisia", capAr: "تونس", capEn: "Tunis", lat: 36.8065, lng: 10.1815 },
+  { ar: "الجزائر", en: "Algeria", capAr: "الجزائر", capEn: "Algiers", lat: 36.7538, lng: 3.0588 },
+  { ar: "المغرب", en: "Morocco", capAr: "الرباط", capEn: "Rabat", lat: 34.0209, lng: -6.8416 },
+  { ar: "السودان", en: "Sudan", capAr: "الخرطوم", capEn: "Khartoum", lat: 15.5007, lng: 32.5599 },
+  { ar: "جنوب السودان", en: "South Sudan", capAr: "جوبا", capEn: "Juba", lat: 4.8594, lng: 31.5713 },
+  { ar: "إثيوبيا", en: "Ethiopia", capAr: "أديس أبابا", capEn: "Addis Ababa", lat: 8.9806, lng: 38.7578 },
+  { ar: "الصومال", en: "Somalia", capAr: "مقديشو", capEn: "Mogadishu", lat: 2.0469, lng: 45.3182 },
+  { ar: "كينيا", en: "Kenya", capAr: "نيروبي", capEn: "Nairobi", lat: -1.2921, lng: 36.8219 },
+  { ar: "نيجيريا", en: "Nigeria", capAr: "أبوجا", capEn: "Abuja", lat: 9.0765, lng: 7.3986 },
+  { ar: "جنوب أفريقيا", en: "South Africa", capAr: "بريتوريا", capEn: "Pretoria", lat: -25.7479, lng: 28.2293 },
+  { ar: "غانا", en: "Ghana", capAr: "أكرا", capEn: "Accra", lat: 5.6037, lng: -0.187 },
+  { ar: "كوت ديفوار", en: "Ivory Coast", capAr: "أبيدجان", capEn: "Abidjan", lat: 5.3599, lng: -4.0083 },
+  { ar: "الكاميرون", en: "Cameroon", capAr: "ياوندي", capEn: "Yaounde", lat: 3.848, lng: 11.5021 },
+  { ar: "السنغال", en: "Senegal", capAr: "داكار", capEn: "Dakar", lat: 14.7167, lng: -17.4677 },
+  { ar: "مالي", en: "Mali", capAr: "باماكو", capEn: "Bamako", lat: 12.6392, lng: -8.0029 },
+  { ar: "النيجر", en: "Niger", capAr: "نيامي", capEn: "Niamey", lat: 13.5127, lng: 2.1308 },
+  { ar: "تشاد", en: "Chad", capAr: "انجامينا", capEn: "NDjamena", lat: 12.1348, lng: 15.0557 },
+  { ar: "بوركينا فاسو", en: "Burkina Faso", capAr: "واغادوغو", capEn: "Ouagadougou", lat: 12.3714, lng: -1.5197 },
+  { ar: "موريتانيا", en: "Mauritania", capAr: "نواكشوط", capEn: "Nouakchott", lat: 18.0858, lng: -15.9785 },
+  { ar: "جيبوتي", en: "Djibouti", capAr: "جيبوتي", capEn: "Djibouti City", lat: 11.5888, lng: 43.1456 },
+  { ar: "إريتريا", en: "Eritrea", capAr: "أسمرة", capEn: "Asmara", lat: 15.3229, lng: 38.9251 },
+  { ar: "أوغندا", en: "Uganda", capAr: "كمبالا", capEn: "Kampala", lat: 0.3476, lng: 32.5825 },
+  { ar: "تنزانيا", en: "Tanzania", capAr: "دودوما", capEn: "Dodoma", lat: -6.163, lng: 35.7516 },
+  { ar: "رواندا", en: "Rwanda", capAr: "كيغالي", capEn: "Kigali", lat: -1.9403, lng: 29.8739 },
+  { ar: "زيمبابوي", en: "Zimbabwe", capAr: "هراري", capEn: "Harare", lat: -17.8252, lng: 31.0335 },
+  { ar: "أنغولا", en: "Angola", capAr: "لواندا", capEn: "Luanda", lat: -8.8383, lng: 13.2344 },
+  { ar: "موزمبيق", en: "Mozambique", capAr: "مابوتو", capEn: "Maputo", lat: -25.9155, lng: 32.5729 },
+  { ar: "مدغشقر", en: "Madagascar", capAr: "أنتاناناريفو", capEn: "Antananarivo", lat: -18.8792, lng: 47.5079 },
+  { ar: "تركيا", en: "Turkey", capAr: "أنقرة", capEn: "Ankara", lat: 39.9334, lng: 32.8597 },
+  { ar: "روسيا", en: "Russia", capAr: "موسكو", capEn: "Moscow", lat: 55.7558, lng: 37.6173 },
+  { ar: "أوكرانيا", en: "Ukraine", capAr: "كييف", capEn: "Kyiv", lat: 50.4501, lng: 30.5234 },
+  { ar: "بيلاروس", en: "Belarus", capAr: "مينسك", capEn: "Minsk", lat: 53.9006, lng: 27.559 },
+  { ar: "بولندا", en: "Poland", capAr: "وارسو", capEn: "Warsaw", lat: 52.2297, lng: 21.0122 },
+  { ar: "ألمانيا", en: "Germany", capAr: "برلين", capEn: "Berlin", lat: 52.52, lng: 13.405 },
+  { ar: "فرنسا", en: "France", capAr: "باريس", capEn: "Paris", lat: 48.8566, lng: 2.3522 },
+  { ar: "بريطانيا", en: "United Kingdom", capAr: "لندن", capEn: "London", lat: 51.5074, lng: -0.1278 },
+  { ar: "إيرلندا", en: "Ireland", capAr: "دبلن", capEn: "Dublin", lat: 53.3498, lng: -6.2603 },
+  { ar: "إسبانيا", en: "Spain", capAr: "مدريد", capEn: "Madrid", lat: 40.4168, lng: -3.7038 },
+  { ar: "البرتغال", en: "Portugal", capAr: "لشبونة", capEn: "Lisbon", lat: 38.7223, lng: -9.1393 },
+  { ar: "إيطاليا", en: "Italy", capAr: "روما", capEn: "Rome", lat: 41.9028, lng: 12.4964 },
+  { ar: "اليونان", en: "Greece", capAr: "أثينا", capEn: "Athens", lat: 37.9838, lng: 23.7275 },
+  { ar: "هولندا", en: "Netherlands", capAr: "أمستردام", capEn: "Amsterdam", lat: 52.3676, lng: 4.9041 },
+  { ar: "بلجيكا", en: "Belgium", capAr: "بروكسل", capEn: "Brussels", lat: 50.8503, lng: 4.3517 },
+  { ar: "سويسرا", en: "Switzerland", capAr: "برن", capEn: "Bern", lat: 46.948, lng: 7.4474 },
+  { ar: "النمسا", en: "Austria", capAr: "فيينا", capEn: "Vienna", lat: 48.2082, lng: 16.3738 },
+  { ar: "السويد", en: "Sweden", capAr: "ستوكهولم", capEn: "Stockholm", lat: 59.3293, lng: 18.0686 },
+  { ar: "النرويج", en: "Norway", capAr: "أوسلو", capEn: "Oslo", lat: 59.9139, lng: 10.7522 },
+  { ar: "الدنمارك", en: "Denmark", capAr: "كوبنهاغن", capEn: "Copenhagen", lat: 55.6761, lng: 12.5683 },
+  { ar: "فنلندا", en: "Finland", capAr: "هلسنكي", capEn: "Helsinki", lat: 60.1699, lng: 24.9384 },
+  { ar: "إستونيا", en: "Estonia", capAr: "تالين", capEn: "Tallinn", lat: 59.437, lng: 24.7536 },
+  { ar: "لاتفيا", en: "Latvia", capAr: "ريغا", capEn: "Riga", lat: 56.9496, lng: 24.1052 },
+  { ar: "ليتوانيا", en: "Lithuania", capAr: "فيلنيوس", capEn: "Vilnius", lat: 54.6872, lng: 25.2797 },
+  { ar: "رومانيا", en: "Romania", capAr: "بوخارست", capEn: "Bucharest", lat: 44.4268, lng: 26.1025 },
+  { ar: "بلغاريا", en: "Bulgaria", capAr: "صوفيا", capEn: "Sofia", lat: 42.6977, lng: 23.3219 },
+  { ar: "صربيا", en: "Serbia", capAr: "بلغراد", capEn: "Belgrade", lat: 44.7866, lng: 20.4489 },
+  { ar: "كرواتيا", en: "Croatia", capAr: "زغرب", capEn: "Zagreb", lat: 45.815, lng: 15.9819 },
+  { ar: "البوسنة والهرسك", en: "Bosnia and Herzegovina", capAr: "سراييفو", capEn: "Sarajevo", lat: 43.8563, lng: 18.4131 },
+  { ar: "ألبانيا", en: "Albania", capAr: "تيرانا", capEn: "Tirana", lat: 41.3275, lng: 19.8187 },
+  { ar: "المجر", en: "Hungary", capAr: "بودابست", capEn: "Budapest", lat: 47.4979, lng: 19.0402 },
+  { ar: "التشيك", en: "Czechia", capAr: "براغ", capEn: "Prague", lat: 50.0755, lng: 14.4378 },
+  { ar: "سلوفاكيا", en: "Slovakia", capAr: "براتيسلافا", capEn: "Bratislava", lat: 48.1486, lng: 17.1077 },
+  { ar: "أمريكا", en: "United States", capAr: "واشنطن", capEn: "Washington", lat: 38.8951, lng: -77.0364 },
+  { ar: "كندا", en: "Canada", capAr: "أوتاوا", capEn: "Ottawa", lat: 45.4215, lng: -75.6972 },
+  { ar: "المكسيك", en: "Mexico", capAr: "مكسيكو سيتي", capEn: "Mexico City", lat: 19.4326, lng: -99.1332 },
+  { ar: "كوبا", en: "Cuba", capAr: "هافانا", capEn: "Havana", lat: 23.1136, lng: -82.3666 },
+  { ar: "البرازيل", en: "Brazil", capAr: "برازيليا", capEn: "Brasilia", lat: -15.8267, lng: -47.9218 },
+  { ar: "الأرجنتين", en: "Argentina", capAr: "بوينس آيرس", capEn: "Buenos Aires", lat: -34.6037, lng: -58.3816 },
+  { ar: "تشيلي", en: "Chile", capAr: "سانتياغو", capEn: "Santiago", lat: -33.4489, lng: -70.6693 },
+  { ar: "بيرو", en: "Peru", capAr: "ليما", capEn: "Lima", lat: -12.0464, lng: -77.0428 },
+  { ar: "كولومبيا", en: "Colombia", capAr: "بوغوتا", capEn: "Bogota", lat: 4.711, lng: -74.0721 },
+  { ar: "فنزويلا", en: "Venezuela", capAr: "كاراكاس", capEn: "Caracas", lat: 10.4806, lng: -66.9036 },
+  { ar: "الصين", en: "China", capAr: "بكين", capEn: "Beijing", lat: 39.9042, lng: 116.4074 },
+  { ar: "اليابان", en: "Japan", capAr: "طوكيو", capEn: "Tokyo", lat: 35.6762, lng: 139.6503 },
+  { ar: "كوريا الجنوبية", en: "South Korea", capAr: "سيول", capEn: "Seoul", lat: 37.5665, lng: 126.978 },
+  { ar: "كوريا الشمالية", en: "North Korea", capAr: "بيونغ يانغ", capEn: "Pyongyang", lat: 39.0392, lng: 125.7547 },
+  { ar: "كوريا", en: "Korea", capAr: "سيول", capEn: "Seoul", lat: 37.5665, lng: 126.978 },
+  { ar: "تايوان", en: "Taiwan", capAr: "تايبيه", capEn: "Taipei", lat: 25.033, lng: 121.5654 },
+  { ar: "الهند", en: "India", capAr: "نيودلهي", capEn: "New Delhi", lat: 28.6139, lng: 77.209 },
+  { ar: "باكستان", en: "Pakistan", capAr: "إسلام آباد", capEn: "Islamabad", lat: 33.7294, lng: 73.0931 },
+  { ar: "بنغلاديش", en: "Bangladesh", capAr: "دكا", capEn: "Dhaka", lat: 23.8103, lng: 90.4125 },
+  { ar: "سريلانكا", en: "Sri Lanka", capAr: "كولومبو", capEn: "Colombo", lat: 6.9271, lng: 79.8612 },
+  { ar: "نيبال", en: "Nepal", capAr: "كاتماندو", capEn: "Kathmandu", lat: 27.7172, lng: 85.324 },
+  { ar: "أفغانستان", en: "Afghanistan", capAr: "كابول", capEn: "Kabul", lat: 34.5553, lng: 69.2075 },
+  { ar: "كازاخستان", en: "Kazakhstan", capAr: "أستانا", capEn: "Astana", lat: 51.1694, lng: 71.4491 },
+  { ar: "أوزبكستان", en: "Uzbekistan", capAr: "طشقند", capEn: "Tashkent", lat: 41.2995, lng: 69.2401 },
+  { ar: "تركمانستان", en: "Turkmenistan", capAr: "عشق آباد", capEn: "Ashgabat", lat: 37.9601, lng: 58.3261 },
+  { ar: "قرغيزستان", en: "Kyrgyzstan", capAr: "بيشكيك", capEn: "Bishkek", lat: 42.8746, lng: 74.5698 },
+  { ar: "طاجيكستان", en: "Tajikistan", capAr: "دوشنبه", capEn: "Dushanbe", lat: 38.5618, lng: 68.773 },
+  { ar: "أذربيجان", en: "Azerbaijan", capAr: "باكو", capEn: "Baku", lat: 40.4093, lng: 49.8671 },
+  { ar: "جورجيا", en: "Georgia", capAr: "تبليسي", capEn: "Tbilisi", lat: 41.7151, lng: 44.8271 },
+  { ar: "أرمينيا", en: "Armenia", capAr: "يريفان", capEn: "Yerevan", lat: 40.1872, lng: 44.5152 },
+  { ar: "منغوليا", en: "Mongolia", capAr: "أولان باتور", capEn: "Ulaanbaatar", lat: 47.8864, lng: 106.9057 },
+  { ar: "فيتنام", en: "Vietnam", capAr: "هانوي", capEn: "Hanoi", lat: 21.0278, lng: 105.8342 },
+  { ar: "تايلاند", en: "Thailand", capAr: "بانكوك", capEn: "Bangkok", lat: 13.7563, lng: 100.5018 },
+  { ar: "ماليزيا", en: "Malaysia", capAr: "كوالالمبور", capEn: "Kuala Lumpur", lat: 3.139, lng: 101.6869 },
+  { ar: "إندونيسيا", en: "Indonesia", capAr: "جاكرتا", capEn: "Jakarta", lat: -6.2088, lng: 106.8456 },
+  { ar: "الفلبين", en: "Philippines", capAr: "مانيلا", capEn: "Manila", lat: 14.5995, lng: 120.9842 },
+  { ar: "سنغافورة", en: "Singapore", capAr: "سنغافورة", capEn: "Singapore", lat: 1.3521, lng: 103.8198 },
+  { ar: "ميانمار", en: "Myanmar", capAr: "نايبيداو", capEn: "Naypyidaw", lat: 19.7633, lng: 96.1713 },
+  { ar: "كمبوديا", en: "Cambodia", capAr: "بنوم بنه", capEn: "Phnom Penh", lat: 11.5564, lng: 104.9282 },
+  { ar: "لاوس", en: "Laos", capAr: "فينتيان", capEn: "Vientiane", lat: 17.9757, lng: 102.6331 },
+  { ar: "أستراليا", en: "Australia", capAr: "كانبرا", capEn: "Canberra", lat: -35.2809, lng: 149.13 },
+  { ar: "نيوزيلندا", en: "New Zealand", capAr: "ويلينغتون", capEn: "Wellington", lat: -41.2865, lng: 174.7762 },
+]
+
+const COUNTRY_INDEX: { norm: string; entry: CountryCapital }[] = [];
+for (const ctry of COUNTRY_CAPITALS) {
+  COUNTRY_INDEX.push({ norm: norm(ctry.ar), entry: ctry });
+  COUNTRY_INDEX.push({ norm: norm(ctry.en), entry: ctry });
+}
+
+/** Longest gazetteer country name mentioned in the text, or null. */
+export function matchCountryInText(text: string): CountryCapital | null {
+  if (!text) return null;
+  const hay = ` ${norm(text)} `;
+  let best: CountryCapital | null = null;
+  let bestLen = 0;
+  for (const { norm: n, entry } of COUNTRY_INDEX) {
+    if (n.length < 3 || n.length <= bestLen) continue;
+    const isArabic = /[\u0600-\u06FF]/.test(n);
+    if (isArabic ? hay.includes(n) : hay.includes(` ${n} `)) {
+      best = entry;
+      bestLen = n.length;
+    }
+  }
+  return best;
+}

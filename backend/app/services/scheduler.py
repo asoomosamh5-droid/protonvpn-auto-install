@@ -116,7 +116,7 @@ async def _loop() -> None:
             try:
                 from app.services.geo import normalize_unlocated_articles
 
-                geo_stats = await normalize_unlocated_articles(limit=60)
+                geo_stats = await normalize_unlocated_articles(limit=250)  # Batch 70: was 60 — precise locations accumulate faster
                 if geo_stats["country_set"] or geo_stats["location_set"]:
                     logger.info("scheduled geo normalization: %s", geo_stats)
             except asyncio.CancelledError:

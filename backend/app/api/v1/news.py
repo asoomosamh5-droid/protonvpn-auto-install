@@ -246,7 +246,7 @@ async def list_bookmarks(request: Request,
 async def list_news(
     request: Request,
     page: int = Query(1, ge=1),
-    size: int = Query(20, ge=1, le=100),
+    size: int = Query(20, ge=1, le=200),  # Batch 70: was 100 (B69 panels at 120 got 422)
     country_id: Optional[int] = None,
     country_code: Optional[str] = None,
     category_id: Optional[int] = None,

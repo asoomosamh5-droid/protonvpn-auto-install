@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueries } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueries } from "@tanstack/react-query";  // Batch 70: keepPreviousData
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun, Tv } from "lucide-react";  // Batch 67: Tv
 import { useTheme } from "next-themes";
 import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62 (HLS poster fallback)
-import { matchCityInText } from "@/lib/city-gazetteer";  // Batch 67: headline-geo news points
+import { matchCityInText, matchCountryInText } from "@/lib/city-gazetteer";  // Batch 67: headline-geo news points; Batch 70: country capitals
 import { CameraViewer } from "@/components/feed/camera-viewer";  // Batch 60
 import Link from "next/link";
 
@@ -203,17 +203,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const newsQ = useQuery({
     queryKey: ["map-news", query, showNews],
     queryFn: () => api.getMapPoints("news", query),
-    enabled: showNews, retry: 1,  // Batch 66
+    enabled: showNews, retry: 2, placeholderData: keepPreviousData,
   });
   const eventsQ = useQuery({
     queryKey: ["map-events", query, showEvents],
     queryFn: () => api.getMapPoints("events", query),
-    enabled: showEvents, retry: 1,  // Batch 66
+    enabled: showEvents, retry: 2, placeholderData: keepPreviousData,
   });
   const socialQ = useQuery({
     queryKey: ["map-social", query, showSocial],
     queryFn: () => api.getMapPoints("social", query),
-    enabled: showSocial, retry: 1,  // Batch 66
+    enabled: showSocial, retry: 2, placeholderData: keepPreviousData,
   });
   // Batch 67: news points derived client-side from the working /news list
   // (backend /map/news kept returning nothing on the free tier).
@@ -226,7 +226,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       ]);
       return { items: [...(p1.items ?? []), ...(p2.items ?? [])], total: p1.total, page: 1, size: 200 };
     },
-    enabled: showNews, retry: 1, staleTime: 120_000,
+    enabled: showNews, retry: 2, staleTime: 120_000, placeholderData: keepPreviousData,
   });
   const unlocated = useQuery({
     queryKey: ["map-unlocated", unlocatedPage],
@@ -390,17 +390,22 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // Batch 67: headline-geo news points (city named in the article's own
   // title/summary) from the working /news list — merged with backend points.
   const clientNewsPoints: MapPoint[] = (clientNewsQ.data?.items ?? []).flatMap((a) => {
-    const city = matchCityInText(`${a.title_ar || ""} ${a.title} ${a.summary ?? ""}`);
-    if (!city || !Number.isFinite(city.lat) || !Number.isFinite(city.lng)) return [];
-    return [{
+    const text = `${a.title_ar || ""} ${a.title} ${a.summary_ar || ""} ${a.summary ?? ""}`;
+    const base = {
       id: a.id, kind: "news", title: a.title, title_ar: a.title_ar, url: a.url,
-      time: a.published_at, latitude: city.lat, longitude: city.lng,
-      precision: "city", coordinate_source: "headline-gazetteer",
-      verification_status: a.verification_status ?? "unknown", approx: false,
-      city: city.ar, place_name: `${city.ar} (${city.en})`,
+      time: a.published_at, verification_status: a.verification_status ?? "unknown",
       source_name: a.source?.name ?? null, is_breaking: a.is_breaking,
       threat_level: a.threat_level ?? "", threat_score: a.threat_score,
-    } as unknown as MapPoint];
+    };
+    const city = matchCityInText(text);
+    if (city && Number.isFinite(city.lat) && Number.isFinite(city.lng)) {
+      return [{ ...base, latitude: city.lat, longitude: city.lng, precision: "city", coordinate_source: "headline-gazetteer", approx: false, city: city.ar, place_name: `${city.ar} (${city.en})` } as unknown as MapPoint];
+    }
+    const country = matchCountryInText(text);
+    if (!country || !Number.isFinite(country.lat) || !Number.isFinite(country.lng)) return [];
+    const h1 = ((a.id * 2654435761) % 1000) / 1000 - 0.5;
+    const h2 = ((a.id * 40503 + 7) % 1000) / 1000 - 0.5;
+    return [{ ...base, latitude: country.lat + h1 * 0.7, longitude: country.lng + h2 * 0.7, precision: "country-capital", coordinate_source: "headline-country-capital", approx: true, city: country.capAr, place_name: `${country.ar} — ${country.capAr}` } as unknown as MapPoint];
   });
   const _apiPointsRaw: MapPoint[] = [
     ...(showNews ? [...(newsQ.data?.points ?? []), ...clientNewsPoints] : []),
@@ -960,8 +965,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
           id: "points-news-direct", type: "circle", source: "news-points",
           paint: {
             "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
-            "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 4.5, 7, 6, 12, 8.5]],
-            "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
+            "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 11, ["interpolate", ["linear"], ["zoom"], 2, 5.5, 7, 7, 12, 9.5]],
+            "circle-stroke-color": "#f8fafc", "circle-stroke-width": 1.8, "circle-opacity": 0.97,
           },
         });
       }
@@ -1150,7 +1155,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         </div>
       )}
 
-      {view === "map" ? (<p className="text-[11px] text-cyan-300/80">{loading ? (lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points...") : (lang === "ar" ? `الكاميرات: ${camPoints.length} · نقاط الأخبار: ${newsPoints.length} · قنوات البث: ${CHANNEL_POINTS.length}` : `Cameras: ${camPoints.length} · News points: ${newsPoints.length} · TV channels: ${CHANNEL_POINTS.length}`)}</p>) : null}
+      {view === "map" ? (<p className="inline-block rounded-md bg-[#0b1220]/70 px-2 py-1 text-[11px] text-cyan-300/90 backdrop-blur-sm">{loading ? (lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points...") : (lang === "ar" ? `الكاميرات: ${camPoints.length} · نقاط الأخبار: ${newsPoints.length} · قنوات البث: ${CHANNEL_POINTS.length}` : `Cameras: ${camPoints.length} · News points: ${newsPoints.length} · TV channels: ${CHANNEL_POINTS.length}`)}</p>) : null}
 
       {view === "map" ? (
         <div ref={wrapRef} className="relative flex-1 min-h-0">

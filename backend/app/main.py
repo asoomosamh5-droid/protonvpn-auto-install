@@ -67,14 +67,25 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             # import in the background; a no-op once the source has
             # cameras (see digitraffic_import.py).
             async def _digitraffic_bg() -> None:
-                try:
-                    from digitraffic_import import import_digitraffic_cameras
+                # Batch 70: up to 3 rounds 5 minutes apart — a cold-start
+                # or network-transient failure must not lose the import
+                # for the whole deployment lifetime. The importer itself
+                # no-ops once the source has cameras, so retrying is safe.
+                for _round in range(3):
+                    try:
+                        from digitraffic_import import import_digitraffic_cameras
 
-                    async with AsyncSessionLocal() as session:
-                        inserted_dt = await import_digitraffic_cameras(session)
-                    logger.info("digitraffic import inserted %s cameras", inserted_dt)
-                except Exception:
-                    logger.warning("digitraffic import failed; continuing", exc_info=True)
+                        async with AsyncSessionLocal() as session:
+                            inserted_dt = await import_digitraffic_cameras(session)
+                        logger.info("digitraffic import inserted %s cameras (round %s)",
+                                    inserted_dt, _round + 1)
+                        if inserted_dt:
+                            break
+                    except Exception:
+                        logger.warning("digitraffic import round %s failed; continuing",
+                                       _round + 1, exc_info=True)
+                    if _round < 2:
+                        await asyncio.sleep(300)
 
             _app.state.digitraffic_task = asyncio.create_task(_digitraffic_bg())
     except Exception:
