@@ -119,7 +119,7 @@ export default function DashboardPage() {
   });
   const tickerQ = useQuery({
     queryKey: ["ops-ticker"],
-    queryFn: () => api.getNews({ page: 1, size: 30, sort: "date_desc" }),  // Batch 61: wider pool for Arabic filter
+    queryFn: () => api.getNews({ page: 1, size: 60, sort: "date_desc" }),  // Batch 63  // Batch 61: wider pool for Arabic filter
     refetchInterval: 180_000,
   });
   const camCountQ = useQuery({
@@ -129,7 +129,7 @@ export default function DashboardPage() {
   });
   const newsQ = useQuery({
     queryKey: ["ops-news"],
-    queryFn: () => api.getNews({ page: 1, size: 30, sort: "date_desc" }),  // Batch 61
+    queryFn: () => api.getNews({ page: 1, size: 60, sort: "date_desc" }),  // Batch 63  // Batch 61
     enabled: panel === "news",
   });
   const alertsQ = useQuery({

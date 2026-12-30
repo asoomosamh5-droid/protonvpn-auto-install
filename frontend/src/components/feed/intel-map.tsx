@@ -171,6 +171,15 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const camerasQ6 = useQuery({ queryKey: ["cameras", "map-p6"], queryFn: () => api.getCameras({ page: 6, size: 100, enabled_only: true }), retry: false });
   const camerasQ7 = useQuery({ queryKey: ["cameras", "map-p7"], queryFn: () => api.getCameras({ page: 7, size: 100, enabled_only: true }), retry: false });
   const camerasQ8 = useQuery({ queryKey: ["cameras", "map-p8"], queryFn: () => api.getCameras({ page: 8, size: 100, enabled_only: true }), retry: false });
+  // Batch 63: pages 9-16 — every enabled camera in the DB gets a point.
+  const camerasQ9 = useQuery({ queryKey: ["cameras", "map-p9"], queryFn: () => api.getCameras({ page: 9, size: 100, enabled_only: true }), retry: false });
+  const camerasQ10 = useQuery({ queryKey: ["cameras", "map-p10"], queryFn: () => api.getCameras({ page: 10, size: 100, enabled_only: true }), retry: false });
+  const camerasQ11 = useQuery({ queryKey: ["cameras", "map-p11"], queryFn: () => api.getCameras({ page: 11, size: 100, enabled_only: true }), retry: false });
+  const camerasQ12 = useQuery({ queryKey: ["cameras", "map-p12"], queryFn: () => api.getCameras({ page: 12, size: 100, enabled_only: true }), retry: false });
+  const camerasQ13 = useQuery({ queryKey: ["cameras", "map-p13"], queryFn: () => api.getCameras({ page: 13, size: 100, enabled_only: true }), retry: false });
+  const camerasQ14 = useQuery({ queryKey: ["cameras", "map-p14"], queryFn: () => api.getCameras({ page: 14, size: 100, enabled_only: true }), retry: false });
+  const camerasQ15 = useQuery({ queryKey: ["cameras", "map-p15"], queryFn: () => api.getCameras({ page: 15, size: 100, enabled_only: true }), retry: false });
+  const camerasQ16 = useQuery({ queryKey: ["cameras", "map-p16"], queryFn: () => api.getCameras({ page: 16, size: 100, enabled_only: true }), retry: false });
   const cameraSourcesQ = useQuery({
     queryKey: ["cameras-sources"],
     queryFn: () => api.getCameraSources({ active_only: true }),
@@ -235,7 +244,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     if (camContentType !== "all" && c.content_type !== camContentType) return false;
     return true;
   }
-  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? []), ...(camerasQ4.data?.items ?? []), ...(camerasQ5.data?.items ?? []), ...(camerasQ6.data?.items ?? []), ...(camerasQ7.data?.items ?? []), ...(camerasQ8.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 61+62: up to 800 points
+  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? []), ...(camerasQ4.data?.items ?? []), ...(camerasQ5.data?.items ?? []), ...(camerasQ6.data?.items ?? []), ...(camerasQ7.data?.items ?? []), ...(camerasQ8.data?.items ?? []), ...(camerasQ9.data?.items ?? []), ...(camerasQ10.data?.items ?? []), ...(camerasQ11.data?.items ?? []), ...(camerasQ12.data?.items ?? []), ...(camerasQ13.data?.items ?? []), ...(camerasQ14.data?.items ?? []), ...(camerasQ15.data?.items ?? []), ...(camerasQ16.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 63  // Batch 61+62: up to 800 points
   const camSources: CameraSourceItem[] = cameraSourcesQ.data ?? [];
   const sourceNameById = new Map(camSources.map((s) => [s.id, s.name]));
   const camPoints: MapPoint[] = camList.filter(camValid).map((c) => ({
@@ -371,6 +380,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         img.alt = p.title;
         img.src = u;
       }).catch(() => { box.style.display = "none"; });
+      setTimeout(() => { if (!img.complete || img.naturalWidth === 0) box.style.display = "none"; }, 6000);  // Batch 63
       wrap.appendChild(box);
       const liveBtn = document.createElement("button");
       liveBtn.type = "button";
@@ -578,8 +588,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       const map = new maplibregl.Map({
         container: mapContainerRef.current,
         style: styleKindRef.current === "ofm" ? OFM_DARK_STYLE : rasterStyle,
-        center: compact ? [40, 29] : [35, 32],
-        zoom: 3,
+        center: compact ? [42, 27] : [35, 32],  // Batch 63: Arabia/Africa framing
+        zoom: compact ? 4 : 3,
       });
     map.addControl(new maplibregl.NavigationControl(), "bottom-right");
     map.on("style.load", () => {

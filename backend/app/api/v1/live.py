@@ -75,6 +75,20 @@ async def resolve_live(
             follow_redirects=True,
             headers={"User-Agent": _USER_AGENT, "Accept-Language": "en-US,en;q=0.9"},
         ) as client:
+            # Batch 63: datacenter IPs often get a consent/robot wall with
+            # no cookies, which silently breaks resolution (24/7 channels
+            # showed "offline"). Warm the cookie jar + accept consent first.
+            try:
+                await client.get("https://www.youtube.com/")
+            except Exception:
+                pass
+            try:
+                await client.get(
+                    "https://consent.youtube.com/complete"
+                    "?continue=https%3A%2F%2Fwww.youtube.com%2F&gl=US&m=1&pc=tc&hl=en&cm=2&optin=1"
+                )
+            except Exception:
+                pass
             resp = await client.get(
                 f"https://www.youtube.com/channel/{channel_id}/live"
             )
@@ -83,6 +97,15 @@ async def resolve_live(
                 vid = m.group(1)
             else:
                 vid = extract_live_video_id(resp.text)
+            if vid is None:
+                # Fallback: the /streams page lists the live broadcast.
+                try:
+                    streams = await client.get(
+                        f"https://www.youtube.com/channel/{channel_id}/streams"
+                    )
+                    vid = extract_live_video_id(streams.text)
+                except Exception:
+                    vid = None
     except Exception:
         vid = None
     _CACHE[channel_id] = (vid, now + _CACHE_TTL)
