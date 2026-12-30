@@ -558,10 +558,10 @@ button.hud-list-item:hover {
 
 /* Batch 61: dark HUD styling for MapLibre point popups (default is white) */
 .maplibregl-popup-content {
-  background: #081220;
-  color: var(--tac-text);
-  border: 1px solid var(--tac-line);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), 0 0 22px rgba(34, 211, 238, 0.18);
+  background: #081220 !important;
+  color: var(--tac-text) !important;
+  border: 1px solid var(--tac-line) !important;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), 0 0 22px rgba(34, 211, 238, 0.18) !important;
   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
   padding: 0;
 }

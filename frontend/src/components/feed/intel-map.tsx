@@ -6,7 +6,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { AuthedImg } from "@/components/feed/authed-img";  // Batch 60
+import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62 (HLS poster fallback)
 import { CameraViewer } from "@/components/feed/camera-viewer";  // Batch 60
 import Link from "next/link";
 
@@ -165,6 +165,12 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // Batch 61: pages 2-3 so the map carries ~300 camera points, not 100.
   const camerasQ2 = useQuery({ queryKey: ["cameras", "map-p2"], queryFn: () => api.getCameras({ page: 2, size: 100, enabled_only: true }), retry: false });
   const camerasQ3 = useQuery({ queryKey: ["cameras", "map-p3"], queryFn: () => api.getCameras({ page: 3, size: 100, enabled_only: true }), retry: false });
+  // Batch 62: pages 4-8 — up to 800 camera points on the map.
+  const camerasQ4 = useQuery({ queryKey: ["cameras", "map-p4"], queryFn: () => api.getCameras({ page: 4, size: 100, enabled_only: true }), retry: false });
+  const camerasQ5 = useQuery({ queryKey: ["cameras", "map-p5"], queryFn: () => api.getCameras({ page: 5, size: 100, enabled_only: true }), retry: false });
+  const camerasQ6 = useQuery({ queryKey: ["cameras", "map-p6"], queryFn: () => api.getCameras({ page: 6, size: 100, enabled_only: true }), retry: false });
+  const camerasQ7 = useQuery({ queryKey: ["cameras", "map-p7"], queryFn: () => api.getCameras({ page: 7, size: 100, enabled_only: true }), retry: false });
+  const camerasQ8 = useQuery({ queryKey: ["cameras", "map-p8"], queryFn: () => api.getCameras({ page: 8, size: 100, enabled_only: true }), retry: false });
   const cameraSourcesQ = useQuery({
     queryKey: ["cameras-sources"],
     queryFn: () => api.getCameraSources({ active_only: true }),
@@ -229,7 +235,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     if (camContentType !== "all" && c.content_type !== camContentType) return false;
     return true;
   }
-  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 61
+  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? []), ...(camerasQ4.data?.items ?? []), ...(camerasQ5.data?.items ?? []), ...(camerasQ6.data?.items ?? []), ...(camerasQ7.data?.items ?? []), ...(camerasQ8.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 61+62: up to 800 points
   const camSources: CameraSourceItem[] = cameraSourcesQ.data ?? [];
   const sourceNameById = new Map(camSources.map((s) => [s.id, s.name]));
   const camPoints: MapPoint[] = camList.filter(camValid).map((c) => ({
@@ -330,7 +336,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     wrap.appendChild(head);
     const h = document.createElement("h4");
     h.style.cssText = "font-size:13px;font-weight:700;line-height:1.4";
-    h.textContent = p.title;
+    h.textContent = (p as { title_ar?: string | null }).title_ar || p.title;  // Batch 62: Arabic title first
     wrap.appendChild(h);
     const meta = document.createElement("p");
     meta.className = "text-[11px]";
@@ -974,7 +980,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
           <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={camThumbs.length === 0}>
             {camThumbs.map(({ cam, x, y }) => (
               <button key={cam.id} type="button" onClick={() => setViewingCam(cam)} className="hud-cam-float" style={{ left: x, top: y }} title={cam.name}>
-                <AuthedImg cameraId={cam.id} alt={cam.name} className="hud-cam-float-img" />
+                <CamThumb cameraId={cam.id} streamUrl={cam.stream_url} alt={cam.name} className="hud-cam-float-img" />
                 {cam.stream_url ? <span className="hud-live-tag">LIVE</span> : null}
                 <span className="hud-cam-float-name" dir="auto">{cam.name}</span>
               </button>

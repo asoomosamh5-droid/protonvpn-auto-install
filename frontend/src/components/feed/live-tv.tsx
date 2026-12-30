@@ -45,12 +45,18 @@ export function LiveTv() {
   const [status, setStatus] = useState<Record<string, LiveState>>({});
   const play = async (id: string) => {
     setStatus((p) => ({ ...p, [id]: { state: "loading" } }));
-    try {
-      const r = await api.resolveLiveStream(id);
-      setStatus((p) => ({ ...p, [id]: r.video_id ? { state: "ready", videoId: r.video_id } : { state: "offline" } }));
-    } catch {
-      setStatus((p) => ({ ...p, [id]: { state: "offline" } }));
+    // Batch 62: one retry — the first click often lands while the
+    // free-tier backend is still waking, stranding channels offline.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await api.resolveLiveStream(id);
+        setStatus((p) => ({ ...p, [id]: r.video_id ? { state: "ready", videoId: r.video_id } : { state: "offline" } }));
+        return;
+      } catch {
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 2000));
+      }
     }
+    setStatus((p) => ({ ...p, [id]: { state: "offline" } }));
   };
 
   return (
@@ -95,6 +101,13 @@ export function LiveTv() {
                   {t("live_openOnYouTube")}
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
+                <button
+                  type="button"
+                  onClick={() => void play(ch.channelId)}
+                  className="inline-flex items-center gap-1.5 border border-cyan-400/50 bg-cyan-400/10 px-3 py-1.5 text-xs font-bold text-cyan-200 transition-colors hover:bg-cyan-400/25"
+                >
+                  {lang === "ar" ? "إعادة المحاولة" : "Retry"}
+                </button>
               </div>
             ) : (
               <button

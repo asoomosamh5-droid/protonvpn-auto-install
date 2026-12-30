@@ -28,7 +28,7 @@ import { useI18n } from "@/lib/i18n";
 import { formatDate, formatNumber, timeAgo } from "@/lib/format";
 import { isShownArabic, scheduleAutoTranslate } from "@/lib/news-ar";  // Batch 60
 import { CameraViewer } from "@/components/feed/camera-viewer";
-import { AuthedImg } from "@/components/feed/authed-img";
+import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62
 
 const IntelMap = dynamic(
   () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
@@ -144,7 +144,7 @@ export default function DashboardPage() {
   });
   const evQ = useQuery({
     queryKey: ["ops-events"],
-    queryFn: () => api.getEvents({ page: 1, size: 12 }),
+    queryFn: () => api.getEvents({ page: 1, size: 20, sort: "date_desc" }),  // Batch 62
     enabled: panel === "events",
   });
 
@@ -349,12 +349,7 @@ export default function DashboardPage() {
                     <span className="hud-cam-thumb-fallback">
                       <Video />
                     </span>
-                    <AuthedImg
-                      cameraId={c.id}
-                      alt={c.name}
-                      title={c.name}
-                      className="absolute inset-0 z-[1] h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
-                    />
+                    <CamThumb cameraId={c.id} streamUrl={c.stream_url} alt={c.name} className="absolute inset-0 z-[1]" />
                     {c.stream_url ? (
                       <span className="hud-live-tag">
                         <span className="hud-live-dot" style={{ width: 6, height: 6 }} /> LIVE

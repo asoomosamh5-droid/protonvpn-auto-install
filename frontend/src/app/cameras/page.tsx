@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { AuthedImg } from "@/components/feed/authed-img";
+import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62
 import { CameraViewer } from "@/components/feed/camera-viewer";
 import {
   api,
@@ -229,8 +229,8 @@ export default function CamerasPage() {
           {camItems.map((c) => (
             <div key={c.id} className="surface-card group overflow-hidden transition-colors hover:border-primary/50">
               <button type="button" onClick={() => setViewing(c)} title={t("cam_watchLive")} className="relative block aspect-video w-full bg-black">
-                {c.source_url ? (
-                  <AuthedImg cameraId={c.id} alt="" title={c.name} className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
+                {c.source_url || c.stream_url ? (
+                  <CamThumb cameraId={c.id} streamUrl={c.stream_url} alt={c.name} className="absolute inset-0" />  // Batch 62
                 ) : (
                   <span className="flex h-full w-full items-center justify-center gap-1.5 text-[10px] text-muted-foreground"><Video className="h-4 w-4 opacity-40" />{t("noPreview")}</span>
                 )}

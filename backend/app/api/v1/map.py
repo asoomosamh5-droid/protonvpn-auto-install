@@ -227,7 +227,7 @@ async def map_news(
             "event_id": None,
             "country_id": a.country_id, "category_id": a.category_id,
             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
-            "language": a.language, "is_breaking": a.is_breaking,
+            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
             "threat_score": eff_score, "threat_level": eff_level,
             "verification_status_record": a.verification_status,
             "city": loc.city if loc else None, "place_name": loc.place_name if loc else None,
@@ -331,7 +331,7 @@ async def map_unlocated(
                 {a.location_id for a in arts if a.location_id})
             for a in arts:
                 if not resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id)):
-                    items.append({"kind": "news", "id": a.id, "title": a.title, "url": a.url,
+                    items.append({"kind": "news", "id": a.id, "title": a.title, "title_ar": a.title_ar, "url": a.url,  # Batch 62
                                   "time": a.published_at,
                                   "reason": "no verified city coordinate and no matched country centroid"})
         if kind in ("all", "events"):
@@ -391,7 +391,7 @@ async def map_live_news(
             "event_id": None,
             "country_id": a.country_id, "category_id": a.category_id,
             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
-            "language": a.language, "is_breaking": a.is_breaking,
+            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
             "threat_score": eff_score, "threat_level": eff_level,
             "verification_status_record": a.verification_status,
             "city": loc.city if loc else None, "place_name": loc.place_name if loc else None,
