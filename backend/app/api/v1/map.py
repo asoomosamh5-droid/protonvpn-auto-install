@@ -16,7 +16,7 @@ from sqlalchemy import func, or_, select
 from app.api.deps import require_permission
 from app.core.database import AsyncSessionLocal
 from app.db.models import Country, Event, Location, NewsArticle, NewsSource, SocialPost
-from app.services.geo import resolve_display_coordinates
+from app.services.geo import match_city_in_text, match_country_in_text, resolve_display_coordinates  # Batch 65
 
 router = APIRouter(prefix="/map", tags=["map"],
                    dependencies=[Depends(require_permission("map:read"))])
@@ -170,6 +170,51 @@ async def map_overview(
     }
 
 
+def _text_city_coords(*texts):  # Batch 65
+    """Gazetteer city match in the record's own text (title/summary)."""
+    joined = " ".join(t for t in texts if t)[:600]
+    if not joined.strip():
+        return None, None
+    city = match_city_in_text(joined)
+    if not city:
+        return None, None
+    coords = {"latitude": city["latitude"], "longitude": city["longitude"],
+              "precision": "city",
+              "coordinate_source": "builtin-gazetteer-v1:city-centre-text",
+              "verification_status": "gazetteer", "approx": False}
+    return coords, city
+
+
+def _text_country_coords(text, countries):  # Batch 65
+    """Country-name match in the record's own text -> centroid (approx)."""
+    if not countries:
+        return None
+    m = match_country_in_text(text or "", countries)
+    if not m:
+        return None
+    c = m[0]
+    if c.latitude is None or c.longitude is None:
+        return None
+    return {"latitude": c.latitude, "longitude": c.longitude,
+            "precision": "country_centroid",
+            "coordinate_source": "builtin-gazetteer-v1:country-text",
+            "verification_status": c.verification_status or "unknown", "approx": True}
+
+
+def _spread_approx(coords, rid):  # Batch 65
+    """Deterministically spread country-centroid (approx) points around
+    the centroid so stacked articles become individually visible dots.
+    Stays flagged approx / country precision — placement is country-level."""
+    if not coords or not coords.get("approx"):
+        return coords
+    h1 = ((rid * 2654435761) % 10000) / 10000.0
+    h2 = (((rid * 40503) ^ 0x9E3779B9) % 10000) / 10000.0
+    out = dict(coords)
+    out["latitude"] = max(-85.0, min(85.0, coords["latitude"] + (h1 - 0.5) * 1.4))
+    out["longitude"] = max(-180.0, min(180.0, coords["longitude"] + (h2 - 0.5) * 1.4))
+    return out
+
+
 @router.get("/news")
 async def map_news(
     date_from: Optional[datetime] = None, date_to: Optional[datetime] = None,
@@ -209,12 +254,22 @@ async def map_news(
             source_names = {i: n for i, n in (await session.execute(
                 select(NewsSource.id, NewsSource.name).where(NewsSource.id.in_(sids)))).all()}
         points = []
+    scanned = 0  # Batch 65
     for a in articles:
+        scanned += 1
         coords = resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id))
+        text_city = None
+        if not coords or coords.get("approx"):
+            tc, text_city = _text_city_coords(a.title, a.title_ar, a.summary)  # Batch 65: real city named in the headline
+            if tc:
+                coords = tc
+        if not coords:
+            coords = _text_country_coords(" ".join(t for t in (a.title, a.title_ar, a.summary) if t)[:600], list(countries.values()))  # Batch 65
         if not coords:
             continue
         if verified_only and coords.get("approx"):
             continue
+        coords = _spread_approx(coords, a.id)  # Batch 65
         eff_score = a.manual_threat_score if a.manual_threat_score is not None else a.threat_score
         eff_level = a.manual_threat_level if a.manual_threat_score is not None else a.threat_level
         loc = locations.get(a.location_id)
@@ -230,11 +285,13 @@ async def map_news(
             "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
             "threat_score": eff_score, "threat_level": eff_level,
             "verification_status_record": a.verification_status,
-            "city": loc.city if loc else None, "place_name": loc.place_name if loc else None,
+            "city": loc.city if loc else (text_city["name_ar"] if text_city else None), "place_name": loc.place_name if loc else (f"{text_city['name_ar']} ({text_city['name_en']})" if text_city else None),  # Batch 65
             "time_type": "publication_time",
             "article_metadata_geo": meta_geo,
         }))
-    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": len(articles)}  # Batch 64
+        if len(points) >= limit:
+            break  # Batch 65: stop scanning once the quota is full
+    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 65
 
 
 @router.get("/events")
@@ -259,12 +316,22 @@ async def map_events(
             session, {e.country_id for e in events if e.country_id},
             {e.location_id for e in events if e.location_id})
         points = []
+    scanned = 0  # Batch 65
     for e in events:
+        scanned += 1
         coords = resolve_display_coordinates(locations.get(e.location_id), countries.get(e.country_id))
+        text_city = None
+        if not coords or coords.get("approx"):
+            tc, text_city = _text_city_coords(e.title, e.description)  # Batch 65
+            if tc:
+                coords = tc
+        if not coords:
+            coords = _text_country_coords(" ".join(t for t in (e.title, e.description) if t)[:600], list(countries.values()))  # Batch 65
         if not coords:
             continue
         if verified_only and coords.get("approx"):
             continue
+        coords = _spread_approx(coords, e.id)  # Batch 65
         loc = locations.get(e.location_id)
         meta_geo = {}
         points.append(_point("event", e.id, e.title, None, e.start_at, coords, {
@@ -278,7 +345,9 @@ async def map_events(
             "article_id": None,  # articles linked to this event (for review queue) — populated later
             "event_metadata_geolocation": meta_geo,
         }))
-    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": len(events)}  # Batch 64
+        if len(points) >= limit:
+            break  # Batch 65
+    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 65
 
 
 @router.get("/social")

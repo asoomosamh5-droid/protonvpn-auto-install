@@ -13,7 +13,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, LoadingState, Pagination } from "@/components/feed/states";  // Batch 65: overview errors no longer block the map
 import { api, type MapPoint, type CameraItem, type CameraSourceItem, type SatelliteSceneItem, type SatelliteSearchQuery, type SatelliteProviderItem } from "@/lib/api";
 import { bbToCenter, bbToPolygon, acqColor } from "@/lib/satellite-geo";
 import { useI18n } from "@/lib/i18n";
@@ -36,6 +36,31 @@ const OFM_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark";
 const COUNTRIES_URL = "https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json";
 type BasemapKind = "satellite" | "dark" | "light";
 const KIND_COLORS: Record<string, string> = { news: "#2dd4bf", event: "#f59e0b", social_post: "#a78bfa" };
+// Batch 65: live-TV channel points at their real HQ cities (click opens
+// the channel popup / official HLS side viewer for Al Jazeera family).
+const CHANNEL_POINTS: { cid: string; name: string; city: string; lat: number; lng: number; hls?: string }[] = [
+  { cid: "UCfiwzLy-8yKzIbsmZTzxDgw", name: "الجزيرة", city: "الدوحة — قطر", lat: 25.2854, lng: 51.5310, hls: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },
+  { cid: "UCNye-wNBqNL5ZzHSJj3l8Bg", name: "Al Jazeera English", city: "الدوحة — قطر", lat: 25.3200, lng: 51.4700, hls: "https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8" },
+  { cid: "UCIJXOvggjKtCagMfxvcCzAA", name: "سكاي نيوز عربية", city: "أبوظبي — الإمارات", lat: 24.4539, lng: 54.3773 },
+  { cid: "UCelk6aHijZq-GJBBB9YpReA", name: "بي بي سي نيوز عربي", city: "لندن — بريطانيا", lat: 51.5180, lng: -0.1430 },
+  { cid: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", city: "الدوحة — قطر", lat: 25.2500, lng: 51.5600, hls: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },
+  { cid: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", city: "دبي — الإمارات", lat: 25.1000, lng: 55.1600 },
+  { cid: "UCknLrEdhRCp1aegoMqRaCZg", name: "DW News", city: "بون — ألمانيا", lat: 50.7374, lng: 7.0982 },
+  { cid: "UCCCPCZNChQdGa9EkATeye4g", name: "France 24", city: "باريس — فرنسا", lat: 48.8260, lng: 2.2790 },
+  { cid: "UCCv1Pd24oPErw5S7zJWltnQ", name: "الجزيرة مباشر", city: "الدوحة — قطر", lat: 25.3000, lng: 51.6000, hls: "https://live-hls-apps-ajm-fa.getaj.net/AJM/index.m3u8" },
+  { cid: "UCrj5BGAhtWxDfqbza9T9hqA", name: "الحدث", city: "دبي — الإمارات", lat: 25.1300, lng: 55.1900 },
+  { cid: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", city: "دبي — الإمارات", lat: 25.0800, lng: 55.1300 },
+  { cid: "UC30ditU5JI16o5NbFsHde_Q", name: "DW عربية", city: "بون — ألمانيا", lat: 50.7000, lng: 7.0600 },
+  { cid: "UCMzjDiWXZgo3iwSxEn6by4A", name: "سي إن بي سي عربية", city: "دبي — الإمارات", lat: 25.1600, lng: 55.2200 },
+];
+const CHANNEL_GEOJSON: GeoJSON.FeatureCollection = {
+  type: "FeatureCollection",
+  features: CHANNEL_POINTS.map((c) => ({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [c.lng, c.lat] },
+    properties: { cid: c.cid, name: c.name, city: c.city, hls: c.hls ?? "" },
+  })),
+};
 
 function kindBadge(kind: string, t: ReturnType<typeof useI18n>["t"]) {
   if (kind === "event") return <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40" variant="outline">{t("ai_events")}</Badge>;
@@ -84,6 +109,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const [clusterPoints, setClusterPoints] = useState<MapPoint[] | null>(null);
   const [connectorD, setConnectorD] = useState<string | null>(null);
   const [showCameras, setShowCameras] = useState(true);
+  const [showChannels, setShowChannels] = useState(true);  // Batch 65: TV channel HQ points
   const [camVerif, setCamVerif] = useState<"all" | "verified" | "unverified">("all");
   const [camContentType, setCamContentType] = useState<"all" | "LIVE_STREAM" | "SNAPSHOT" | "METADATA_ONLY">("all");
   const [showSatellites, setShowSatellites] = useState(false);
@@ -134,7 +160,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     threat_level: threatLevel || undefined,
   };
 
-  const overview = useQuery({ queryKey: ["map-overview", query], queryFn: () => api.getMapOverview(query), retry: false });
+  const overview = useQuery({ queryKey: ["map-overview", query], queryFn: () => api.getMapOverview(query), retry: 1 });  // Batch 65
   const meta = useQuery({ queryKey: ["meta"], queryFn: api.getMeta, retry: false });
   const newsQ = useQuery({
     queryKey: ["map-news", query, showNews],
@@ -641,6 +667,71 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       setSelected(found);
       setSatSelected(null);
     });
+    // Batch 65: channel point click -> mini popup (official HLS side viewer / Live TV page)
+    map.on("click", "points-channel", (e) => {
+      const f = e.features?.[0];
+      if (!f) return;
+      const pr = f.properties as { cid: string; name: string; city: string; hls?: string };
+      const ch = CHANNEL_POINTS.find((c) => c.cid === pr.cid);
+      if (!ch) return;
+      popupRef.current?.remove();
+      const wrap = document.createElement("div");
+      wrap.className = "space-y-1.5 p-3 text-start";
+      wrap.dir = "auto";
+      const head = document.createElement("div");
+      head.className = "flex flex-wrap items-center gap-1.5 pe-6";
+      const badge = document.createElement("span");
+      badge.style.cssText = "font-size:10px;font-weight:800;padding:1px 7px;border-radius:3px;border:1px solid #e879f9;color:#f0abfc";
+      badge.textContent = "بث مباشر";
+      head.appendChild(badge);
+      wrap.appendChild(head);
+      const h = document.createElement("h4");
+      h.style.cssText = "font-size:13px;font-weight:700;line-height:1.4";
+      h.textContent = ch.name;
+      wrap.appendChild(h);
+      const meta = document.createElement("p");
+      meta.className = "text-[11px]";
+      meta.style.color = "hsl(var(--muted-foreground))";
+      meta.textContent = ch.city;
+      wrap.appendChild(meta);
+      if (ch.hls) {
+        const playBtn = document.createElement("button");
+        playBtn.type = "button";
+        playBtn.textContent = "▶ مشاهدة الآن";
+        playBtn.style.cssText = "width:100%;margin-top:6px;padding:6px 10px;font-size:12px;font-weight:800;color:#06202b;background:linear-gradient(90deg,#e879f9,#22d3ee);border:none;border-radius:4px;cursor:pointer";
+        playBtn.addEventListener("click", () => {
+          setViewingCam({ id: 900000 + CHANNEL_POINTS.indexOf(ch), name: ch.name, source_url: null, stream_url: ch.hls ?? null, location_name: ch.city, latitude: ch.lat, longitude: ch.lng, content_type: "LIVE_STREAM", provider_camera_id: ch.cid, camera_type: "TV", status: "live", country_code: "" } as unknown as CameraItem);
+          popupRef.current?.remove();
+          popupRef.current = null;
+        });
+        wrap.appendChild(playBtn);
+      }
+      const links = document.createElement("div");
+      links.className = "flex flex-wrap gap-3 pt-1";
+      const a1 = document.createElement("a");
+      a1.href = "/live-tv";
+      a1.className = "text-[12px] font-bold hover:underline";
+      a1.style.color = "hsl(var(--primary))";
+      a1.textContent = "صفحة البث المباشر";
+      links.appendChild(a1);
+      const a2 = document.createElement("a");
+      a2.href = `https://www.youtube.com/channel/${ch.cid}/live`;
+      a2.target = "_blank";
+      a2.rel = "noopener noreferrer";
+      a2.className = "text-[12px] hover:underline";
+      a2.style.color = "hsl(var(--primary))";
+      a2.textContent = "يوتيوب مباشر";
+      links.appendChild(a2);
+      wrap.appendChild(links);
+      const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: false, maxWidth: "300px", offset: 14 })
+        .setLngLat([ch.lng, ch.lat])
+        .setDOMContent(wrap)
+        .addTo(map);
+      popupRef.current = popup;
+      popup.on("close", () => { if (popupRef.current === popup) popupRef.current = null; });
+    });
+    map.on("mouseenter", "points-channel", () => { map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", "points-channel", () => { map.getCanvas().style.cursor = ""; });
     mapRef.current = map;
     map.on("moveend", updateCamThumbs);  // Batch 60: refresh floating previews
     (window as unknown as { __intelMap?: maplibregl.Map }).__intelMap = map;
@@ -806,6 +897,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
           "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
         },
       });
+      // Batch 65: live-TV channel HQ points layer
+      if (!map.getSource("channels")) {
+        map.addSource("channels", { type: "geojson", data: CHANNEL_GEOJSON });
+        map.addLayer({
+          id: "points-channel", type: "circle", source: "channels",
+          paint: {
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4, 10, 6, 14, 8],
+            "circle-color": "#e879f9", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
+          },
+        });
+      }
     };
     if (map.isStyleLoaded()) ensure();
     else map.once("load", ensure);
@@ -821,6 +923,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     if (src) src.setData(pointsToGeoJSON());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points.map((p) => `${p.kind}:${p.id}`).join(","), styleEpoch]);
+
+  // Batch 65: channel layer visibility toggle
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      if (map.getLayer("points-channel")) map.setLayoutProperty("points-channel", "visibility", showChannels ? "visible" : "none");
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("load", apply);
+  }, [showChannels, styleEpoch]);
 
   // Batch 20: fetch country polygons once; tag ISO3 into properties.
   useEffect(() => {
@@ -969,7 +1082,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         </div>
       )}
 
-      {loading && view === "map" ? <LoadingState rows={3} /> : overview.isError ? <ErrorState onRetry={() => overview.refetch()} /> : null}
+      {loading && view === "map" ? (<p className="text-[11px] text-cyan-300/80">{lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points..."}</p>) : null}  // Batch 65: slim status line, never a blocking block
 
       {view === "map" ? (
         <div ref={wrapRef} className="relative flex-1 min-h-0">
@@ -1053,6 +1166,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
                   { label: t("ai_events"), color: "#f59e0b", checked: showEvents, set: setShowEvents, aria: t("ai_events") },
                   { label: t("nav_social"), color: "#a78bfa", checked: showSocial, set: setShowSocial, aria: t("nav_social") },
                   { label: t("cam_layer"), color: "#10b981", checked: showCameras, set: setShowCameras, aria: t("cam_layer") },
+                  { label: lang === "ar" ? "قنوات مباشرة" : "Live channels", color: "#e879f9", checked: showChannels, set: setShowChannels, aria: lang === "ar" ? "قنوات مباشرة" : "Live channels" },  // Batch 65
                   { label: t("sat_layer"), color: "#38bdf8", checked: showSatellites, set: setShowSatellites, aria: t("toggle_sat_layer") },
                 ]).map((row) => (
                   <label key={row.label} className="flex cursor-pointer items-center gap-1.5">
@@ -1070,6 +1184,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
               <input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("ai_events")} />
               <span className="text-muted-foreground">{t("cam_layer")}:</span>
               <input type="checkbox" checked={showCameras} onChange={(e) => setShowCameras(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("cam_layer")} />
+              <span className="text-muted-foreground">{lang === "ar" ? "قنوات:" : "Channels:"}</span>
+              <input type="checkbox" checked={showChannels} onChange={(e) => setShowChannels(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={lang === "ar" ? "قنوات مباشرة" : "Live channels"} />
               <span className="text-muted-foreground">{t("sat_layer")}:</span>
               <input type="checkbox" checked={showSatellites} onChange={(e) => setShowSatellites(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("toggle_sat_layer")} />
             </div>

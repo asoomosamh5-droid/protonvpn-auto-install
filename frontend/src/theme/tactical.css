@@ -627,10 +627,11 @@ button.hud-list-item:hover {
    popup floating at a random screen position. */
 .hud-cam-viewer {
   position: absolute;
-  top: 12px;
-  bottom: 12px;
+  top: 84px;  /* Batch 65: below the command topbar */
+  bottom: auto;
   right: 12px;
   width: min(440px, 94vw);
+  max-height: calc(100dvh - 150px);
   display: flex;
   flex-direction: column;
   background: linear-gradient(165deg, rgba(13, 30, 46, 0.97), rgba(5, 12, 20, 0.96));
@@ -639,7 +640,8 @@ button.hud-list-item:hover {
   clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px);
   animation: hudSlideIn 0.28s ease-out;
   color: var(--tac-text);
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 @keyframes hudSlideIn {
   from { opacity: 0; transform: translateX(26px); }
@@ -653,6 +655,7 @@ button.hud-list-item:hover {
   border-bottom: 1px solid rgba(34, 211, 238, 0.22);
   background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), transparent 70%);
 }
+.hud-cam-viewer-meta > div { min-width: 0; }  /* Batch 65: long provider ids truncate, never spill */
 .hud-cam-viewer-meta {
   display: grid;
   grid-template-columns: 1fr 1fr;

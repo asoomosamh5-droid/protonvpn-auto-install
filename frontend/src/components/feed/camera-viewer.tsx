@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Crosshair, ExternalLink, X } from "lucide-react";
+import { Crosshair, ExternalLink, Video, X } from "lucide-react";  // Batch 65: Video placeholder
 
 import { AuthedImg } from "@/components/feed/authed-img";
 import type { CameraItem } from "@/lib/api";
@@ -99,7 +99,7 @@ export function CameraViewer({
     camera.latitude != null && camera.longitude != null
       ? `${camera.latitude.toFixed(4)}°, ${camera.longitude.toFixed(4)}°`
       : null;
-  const camCode = `CAM-${camera.provider_camera_id || camera.id}`;
+  const camCode = `CAM-${String(camera.id).padStart(4, "0")}`;  // Batch 65: short OSIRIS-style id
   const typeLabel =
     camera.content_type === "LIVE_STREAM"
       ? t("cam_liveStream")
@@ -163,7 +163,11 @@ export function CameraViewer({
             />
           </div>
         ) : (
-          <div className="flex aspect-video w-full shrink-0 items-center justify-center bg-black">
+          <div className="relative flex aspect-video w-full shrink-0 items-center justify-center bg-black">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-cyan-400/60">
+              <Video className="h-8 w-8" aria-hidden="true" />
+              <span className="text-[11px] font-bold">{lang === "ar" ? "بانتظار صورة الكاميرا..." : "Waiting for camera frame..."}</span>
+            </div>
             <AuthedImg
               cameraId={camera.id}
               alt={camera.name}

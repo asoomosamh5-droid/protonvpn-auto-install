@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";  // Batch 65: HlsPlayer
 import { ExternalLink, Play, Tv } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -21,29 +21,66 @@ import { cn } from "@/lib/utils";
  * poster with a play affordance; the iframe mounts only on demand,
  * and the direct YouTube live link is always one click away.
  */
-export const LIVE_CHANNELS = [
-  { channelId: "UCfiwzLy-8yKzIbsmZTzxDgw", name: "الجزيرة", latinName: "Al Jazeera Arabic", language: "ar" },
-  { channelId: "UCNye-wNBqNL5ZzHSJj3l8Bg", name: "Al Jazeera English", latinName: "", language: "en" },
+export const LIVE_CHANNELS: { channelId: string; name: string; latinName: string; language: string; hlsUrl?: string }[] = [  // Batch 65: hlsUrl = official HLS (Al Jazeera family)
+  { channelId: "UCfiwzLy-8yKzIbsmZTzxDgw", name: "الجزيرة", latinName: "Al Jazeera Arabic", language: "ar", hlsUrl: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },  // Batch 65
+  { channelId: "UCNye-wNBqNL5ZzHSJj3l8Bg", name: "Al Jazeera English", latinName: "", language: "en", hlsUrl: "https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8" },  // Batch 65
   { channelId: "UCIJXOvggjKtCagMfxvcCzAA", name: "سكاي نيوز عربية", latinName: "Sky News Arabia", language: "ar" },
   { channelId: "UCelk6aHijZq-GJBBB9YpReA", name: "بي بي سي نيوز عربي", latinName: "BBC News Arabic", language: "ar" },
-  { channelId: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", latinName: "Aljazeera Net", language: "ar" },
+  { channelId: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", latinName: "Aljazeera Net", language: "ar", hlsUrl: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },  // Batch 65
   { channelId: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", latinName: "Al Arabiya TV", language: "ar" },
   { channelId: "UCknLrEdhRCp1aegoMqRaCZg", name: "DW News", latinName: "Deutsche Welle", language: "en" },
   { channelId: "UCCCPCZNChQdGa9EkATeye4g", name: "France 24", latinName: "", language: "en" },
-  { channelId: "UCCv1Pd24oPErw5S7zJWltnQ", name: "الجزيرة مباشر", latinName: "Al Jazeera Mubasher", language: "ar" },
+  { channelId: "UCCv1Pd24oPErw5S7zJWltnQ", name: "الجزيرة مباشر", latinName: "Al Jazeera Mubasher", language: "ar", hlsUrl: "https://live-hls-apps-ajm-fa.getaj.net/AJM/index.m3u8" },  // Batch 65
   { channelId: "UCrj5BGAhtWxDfqbza9T9hqA", name: "الحدث", latinName: "Al Hadath", language: "ar" },
   { channelId: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", latinName: "Asharq News", language: "ar" },
   { channelId: "UC30ditU5JI16o5NbFsHde_Q", name: "DW عربية", latinName: "DW Arabic", language: "ar" },
   { channelId: "UCMzjDiWXZgo3iwSxEn6by4A", name: "سي إن بي سي عربية", latinName: "CNBC Arabia", language: "ar" },
-] as const;
+];
+
+function HlsPlayer({ src, title }: { src: string; title: string }) {  // Batch 65: official HLS channels
+  const ref = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    let cancelled = false;
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = src;
+      return;
+    }
+    let hls: { destroy: () => void } | null = null;
+    import("hls.js")
+      .then((mod) => {
+        if (cancelled || !ref.current) return;
+        const Hls = mod.default;
+        if (!Hls.isSupported()) return;
+        const player = new Hls();
+        hls = player;
+        player.loadSource(src);
+        player.attachMedia(ref.current);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      hls?.destroy();
+    };
+  }, [src]);
+  return (
+    <video ref={ref} className="aspect-video w-full bg-black" controls autoPlay muted playsInline title={title} aria-label={title} />
+  );
+}
 
 export function LiveTv() {
   const { t, lang } = useI18n();
   // Batch 40: live_stream embeds are dead — resolve the channel's
   // current live videoId via the backend, then embed by id.
-  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string; liveStream?: boolean };  // Batch 64
+  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string; liveStream?: boolean; hlsUrl?: string };  // Batch 65
   const [status, setStatus] = useState<Record<string, LiveState>>({});
   const play = async (id: string) => {
+    const meta = LIVE_CHANNELS.find((c) => c.channelId === id);  // Batch 65
+    if (meta?.hlsUrl) {  // official HLS (Al Jazeera family) — plays everywhere, no resolver needed
+      setStatus((p) => ({ ...p, [id]: { state: "ready", hlsUrl: meta.hlsUrl } }));
+      return;
+    }
     setStatus((p) => ({ ...p, [id]: { state: "loading" } }));
     // Batch 64: backend resolver first (exact current videoId). If the
     // server IP is walled by YouTube (Render datacenter), fall back to
@@ -85,6 +122,9 @@ export function LiveTv() {
             </div>
 
             {st?.state === "ready" ? (
+              st.hlsUrl ? (
+                <HlsPlayer src={st.hlsUrl} title={ch.name} />  // Batch 65
+              ) : (
               <iframe
                 className="aspect-video w-full border-0 bg-black"
                 src={st.liveStream ? `https://www.youtube.com/embed/live_stream?channel=${ch.channelId}` : `https://www.youtube.com/embed/${st.videoId}?autoplay=0`}  // Batch 64
@@ -93,6 +133,7 @@ export function LiveTv() {
                 allow="accelerometer; autoplay; encrypted-media; picture-in-picture; web-share"
                 allowFullScreen
               />
+              )
             ) : st?.state === "offline" ? (
               <div className="scanlines relative flex aspect-video w-full flex-col items-center justify-center gap-2.5 bg-black px-3 text-center">
                 <span className="text-sm font-bold text-muted-foreground">{t("live_offline")}</span>
