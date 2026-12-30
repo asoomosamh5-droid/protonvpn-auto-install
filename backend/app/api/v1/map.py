@@ -244,7 +244,7 @@ async def map_news(
             conds.append(func.coalesce(NewsArticle.manual_threat_score,
                                        NewsArticle.threat_score) >= min_threat_score)
         for c in conds: stmt = stmt.where(c)
-        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(10000))).scalars().all()  # Batch 64: scan enough rows to fill points quota
+        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(4000))).scalars().all()  # Batch 66: newest 4000 rows + two-pass geo fill
         countries, locations = await _geo_maps(
             session, {a.country_id for a in articles if a.country_id},
             {a.location_id for a in articles if a.location_id})
@@ -254,22 +254,13 @@ async def map_news(
             source_names = {i: n for i, n in (await session.execute(
                 select(NewsSource.id, NewsSource.name).where(NewsSource.id.in_(sids)))).all()}
         points = []
-    scanned = 0  # Batch 65
-    for a in articles:
-        scanned += 1
-        coords = resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id))
-        text_city = None
-        if not coords or coords.get("approx"):
-            tc, text_city = _text_city_coords(a.title, a.title_ar, a.summary)  # Batch 65: real city named in the headline
-            if tc:
-                coords = tc
-        if not coords:
-            coords = _text_country_coords(" ".join(t for t in (a.title, a.title_ar, a.summary) if t)[:600], list(countries.values()))  # Batch 65
-        if not coords:
-            continue
-        if verified_only and coords.get("approx"):
-            continue
-        coords = _spread_approx(coords, a.id)  # Batch 65
+
+    # Batch 66: TWO passes — stored coordinates first (cheap dict
+    # lookups), gazetteer text-matching only for the remainder and
+    # only until the points quota fills. Single-pass text matching
+    # over up to 10k rows timed out on the free tier, so /map/news
+    # returned NOTHING and the map showed no news at all.
+    def _append(a, coords, text_city):
         eff_score = a.manual_threat_score if a.manual_threat_score is not None else a.threat_score
         eff_level = a.manual_threat_level if a.manual_threat_score is not None else a.threat_level
         loc = locations.get(a.location_id)
@@ -282,16 +273,40 @@ async def map_news(
             "event_id": None,
             "country_id": a.country_id, "category_id": a.category_id,
             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
-            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
+            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,
             "threat_score": eff_score, "threat_level": eff_level,
             "verification_status_record": a.verification_status,
-            "city": loc.city if loc else (text_city["name_ar"] if text_city else None), "place_name": loc.place_name if loc else (f"{text_city['name_ar']} ({text_city['name_en']})" if text_city else None),  # Batch 65
+            "city": loc.city if loc else (text_city["name_ar"] if text_city else None),
+            "place_name": loc.place_name if loc else (f"{text_city['name_ar']} ({text_city['name_en']})" if text_city else None),
             "time_type": "publication_time",
             "article_metadata_geo": meta_geo,
         }))
-        if len(points) >= limit:
-            break  # Batch 65: stop scanning once the quota is full
-    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 65
+
+    scanned = 0
+    deferred = []
+    for a in articles:
+        scanned += 1
+        coords = resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id))
+        if coords and not coords.get("approx"):
+            _append(a, coords, None)
+            if len(points) >= limit:
+                break
+        else:
+            deferred.append((a, coords))
+    if len(points) < limit:
+        country_list = list(countries.values())
+        for a, base_coords in deferred:
+            text = " ".join(t for t in (a.title, a.title_ar, a.summary) if t)[:600]
+            tc, text_city = _text_city_coords(text)  # Batch 66: real city named in the headline
+            coords = tc or base_coords or _text_country_coords(text, country_list)  # Batch 66
+            if not coords:
+                continue
+            if verified_only and coords.get("approx"):
+                continue
+            _append(a, _spread_approx(coords, a.id), text_city)  # Batch 66
+            if len(points) >= limit:
+                break
+    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 66
 
 
 @router.get("/events")

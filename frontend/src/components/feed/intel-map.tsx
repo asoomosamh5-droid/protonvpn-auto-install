@@ -165,17 +165,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const newsQ = useQuery({
     queryKey: ["map-news", query, showNews],
     queryFn: () => api.getMapPoints("news", query),
-    enabled: showNews, retry: false,
+    enabled: showNews, retry: 1,  // Batch 66
   });
   const eventsQ = useQuery({
     queryKey: ["map-events", query, showEvents],
     queryFn: () => api.getMapPoints("events", query),
-    enabled: showEvents, retry: false,
+    enabled: showEvents, retry: 1,  // Batch 66
   });
   const socialQ = useQuery({
     queryKey: ["map-social", query, showSocial],
     queryFn: () => api.getMapPoints("social", query),
-    enabled: showSocial, retry: false,
+    enabled: showSocial, retry: 1,  // Batch 66
   });
   const unlocated = useQuery({
     queryKey: ["map-unlocated", unlocatedPage],
@@ -659,6 +659,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       const found = pointsRef.current.find((p) => p.id === Number(props.id) && p.kind === props.kind);
       if (!found) return;
       if (props.kind === "camera") {  // Batch 64: side viewer, never a random-position popup
+        popupRef.current?.remove(); popupRef.current = null;  // Batch 66: never two windows at once
         const full = camListRef.current.find((c) => c.id === Number(props.id));
         setViewingCam(full ?? ({ id: found.id, name: found.title, source_url: found.url, stream_url: (found as { stream_url?: string | null }).stream_url ?? null, location_name: found.city ?? null } as CameraItem));
         setSelected(null);
@@ -818,6 +819,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     const map = mapRef.current;
     if (!map) return;
     if (selected && selected.kind === "camera") {  // Batch 64: cameras always open the side viewer
+      popupRef.current?.remove(); popupRef.current = null;  // Batch 66
       const full = camListRef.current.find((c) => c.id === selected.id);
       setViewingCam(full ?? ({ id: selected.id, name: selected.title, source_url: selected.url, stream_url: (selected as { stream_url?: string | null }).stream_url ?? null, location_name: selected.city ?? null } as CameraItem));
       setSelected(null);
@@ -877,13 +879,13 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
         paint: {
           "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
-          "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 3, 7, 5, 12, 7.5]],
+          "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 4.5, 7, 6, 12, 8.5]],
           "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
         },
       });
       map.addLayer({
         id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
-        paint: { "circle-color": KIND_COLORS.event, "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.5, 12, 7], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
+        paint: { "circle-color": "#facc15", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.5, 12, 7], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
       });
       map.addLayer({
         id: "points-social", type: "circle", source: "points", filter: ["==", ["get", "kind"], "social_post"],
@@ -892,8 +894,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       map.addLayer({
         id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.8, 8, 4, 14, 6.5],
-          "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#34d399", "#fbbf24"],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.4, 8, 4.5, 14, 6.5],
+          "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#34d399", "#fb923c"],
           "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
         },
       });
@@ -1082,7 +1084,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         </div>
       )}
 
-      {loading && view === "map" ? (<p className="text-[11px] text-cyan-300/80">{lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points..."}</p>) : null}  // Batch 65: slim status line, never a blocking block
+      {loading && view === "map" ? (<p className="text-[11px] text-cyan-300/80">{lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points..."}</p>) : null}
 
       {view === "map" ? (
         <div ref={wrapRef} className="relative flex-1 min-h-0">

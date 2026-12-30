@@ -627,11 +627,11 @@ button.hud-list-item:hover {
    popup floating at a random screen position. */
 .hud-cam-viewer {
   position: absolute;
-  top: 84px;  /* Batch 65: below the command topbar */
+  top: 132px;  /* Batch 66: below topbar + breaking ticker strip */
   bottom: auto;
   right: 12px;
   width: min(440px, 94vw);
-  max-height: calc(100dvh - 150px);
+  max-height: calc(100dvh - 190px);
   display: flex;
   flex-direction: column;
   background: linear-gradient(165deg, rgba(13, 30, 46, 0.97), rgba(5, 12, 20, 0.96));
