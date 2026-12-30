@@ -77,7 +77,7 @@ export function CameraViewer({
   camera,
   onClose,
 }: {
-  camera: Pick<CameraItem, "id" | "name" | "source_url" | "location_name" | "stream_url" | "latitude" | "longitude" | "content_type" | "provider_camera_id" | "camera_type" | "status" | "country_code"> | null;
+  camera: (Pick<CameraItem, "id" | "name" | "source_url" | "location_name" | "stream_url" | "latitude" | "longitude" | "content_type" | "provider_camera_id" | "camera_type" | "status" | "country_code"> & { youtube_channel_id?: string | null }) | null;  // Batch 67: TV channels use YouTube live embed
   onClose: () => void;
 }) {
   const { t, lang } = useI18n();
@@ -95,6 +95,8 @@ export function CameraViewer({
   }, [camera, onClose]);
   if (!camera) return null;
   const useStream = !!camera.stream_url && !videoFailed;
+  const ytChannel = camera.youtube_channel_id || null;  // Batch 67
+  const isLive = !!ytChannel || useStream;  // Batch 67
   const coords =
     camera.latitude != null && camera.longitude != null
       ? `${camera.latitude.toFixed(4)}°, ${camera.longitude.toFixed(4)}°`
@@ -121,12 +123,12 @@ export function CameraViewer({
         <div className="hud-cam-viewer-head">
           <span
             className={`inline-flex shrink-0 items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.18em] text-white ${
-              camera.stream_url && !videoFailed ? "bg-destructive" : "bg-cyan-500/80"
+              isLive ? "bg-destructive" : "bg-cyan-500/80"
             }`}
             dir="ltr"
           >
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
-            {camera.stream_url && !videoFailed ? "LIVE" : lang === "ar" ? "بث" : "STREAM"}
+            {isLive ? "LIVE" : lang === "ar" ? "بث" : "STREAM"}
           </span>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-black leading-tight" dir="auto">
@@ -154,7 +156,11 @@ export function CameraViewer({
         </div>
 
         {/* Live video / stills */}
-        {useStream ? (
+        {ytChannel ? (
+          <div className="aspect-video w-full shrink-0 bg-black">
+            <iframe key={ytChannel} className="h-full w-full border-0" src={`https://www.youtube.com/embed/live_stream?channel=${ytChannel}`} title={camera.name} allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowFullScreen />  {/* Batch 67 */}
+          </div>
+        ) : useStream ? (
           <div className="aspect-video w-full shrink-0 bg-black">
             <HlsVideo
               key={camera.id}
@@ -204,7 +210,7 @@ export function CameraViewer({
         <div className="mt-auto flex items-center gap-2 px-4 py-3">
           <Crosshair className="h-3.5 w-3.5 shrink-0 text-cyan-400/70" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
-            {camera.stream_url && !videoFailed ? t("cam_liveStream") : t("cam_autoRefresh")}
+            {isLive ? t("cam_liveStream") : t("cam_autoRefresh")}
           </span>
           {(camera.stream_url || camera.source_url) && (
             <a

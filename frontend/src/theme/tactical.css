@@ -622,14 +622,33 @@ button.hud-list-item:hover {
   text-overflow: ellipsis;
 }
 
+/* Batch 67: floating channel mini-screens (fuchsia accent, OSIRIS-style) */
+.hud-chan-float {
+  border-color: rgba(232, 121, 249, 0.55);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 16px rgba(232, 121, 249, 0.35);
+}
+.hud-chan-float::after {
+  background: #e879f9;
+}
+.hud-chan-float-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 54px;
+  width: 100%;
+  background: radial-gradient(120% 140% at 50% 0%, rgba(232, 121, 249, 0.35), rgba(10, 10, 24, 0.95) 70%);
+  color: #f0abfc;
+}
+
 /* Batch 64: distinctive side camera viewer (OSIRIS-style right dock).
    Clicking any camera point opens THIS fixed side window — never a
    popup floating at a random screen position. */
 .hud-cam-viewer {
   position: absolute;
-  top: 132px;  /* Batch 66: below topbar + breaking ticker strip */
-  bottom: auto;
-  right: 12px;
+  bottom: 56px;  /* Batch 67: bottom dock on the opposite side */
+  top: auto;
+  left: 12px;
   width: min(440px, 94vw);
   max-height: calc(100dvh - 190px);
   display: flex;
@@ -644,7 +663,7 @@ button.hud-list-item:hover {
   overflow-x: hidden;
 }
 @keyframes hudSlideIn {
-  from { opacity: 0; transform: translateX(26px); }
+  from { opacity: 0; transform: translateX(-26px); }  /* Batch 67: slides in from the left */
   to { opacity: 1; transform: none; }
 }
 .hud-cam-viewer-head {
@@ -681,5 +700,5 @@ button.hud-list-item:hover {
   white-space: nowrap;
 }
 @media (max-width: 640px) {
-  .hud-cam-viewer { top: auto; max-height: 74dvh; }
+  .hud-cam-viewer { top: auto; left: 8px; right: 8px; width: auto; max-height: 74dvh; }  /* Batch 67 */
 }

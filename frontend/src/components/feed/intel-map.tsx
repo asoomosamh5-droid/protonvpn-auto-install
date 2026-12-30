@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun } from "lucide-react";
+import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun, Tv } from "lucide-react";  // Batch 67: Tv
 import { useTheme } from "next-themes";
 import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62 (HLS poster fallback)
+import { matchCityInText } from "@/lib/city-gazetteer";  // Batch 67: headline-geo news points
 import { CameraViewer } from "@/components/feed/camera-viewer";  // Batch 60
 import Link from "next/link";
 
@@ -139,7 +140,21 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const [viewingCam, setViewingCam] = useState<CameraItem | null>(null);  // Batch 60: side live window
   const [camThumbs, setCamThumbs] = useState<{ cam: CameraItem; x: number; y: number }[]>([]);  // Batch 60: zoom>=13 previews
+  const [chanThumbs, setChanThumbs] = useState<{ ch: (typeof CHANNEL_POINTS)[number]; x: number; y: number }[]>([]);  // Batch 67: zoom>=11 channel mini-screens
   const camListRef = useRef<CameraItem[]>([]);  // Batch 60: latest cameras for map-move handler
+  // Batch 67: channel click -> the SAME bottom side window as cameras,
+  // playing the channel video (official HLS for AJ, YouTube live embed otherwise).
+  const openChannelViewer = (ch: (typeof CHANNEL_POINTS)[number]) => {
+    popupRef.current?.remove(); popupRef.current = null;
+    setViewingCam({
+      id: 900000 + CHANNEL_POINTS.indexOf(ch), name: ch.name,
+      source_url: `https://www.youtube.com/channel/${ch.cid}/live`,
+      stream_url: ch.hls ?? null, location_name: ch.city,
+      latitude: ch.lat, longitude: ch.lng, content_type: "LIVE_STREAM",
+      provider_camera_id: ch.cid, camera_type: "TV", status: "live", country_code: "",
+      youtube_channel_id: ch.hls ? null : ch.cid,
+    } as unknown as CameraItem);
+  };
   const popupUrlsRef = useRef<Set<string>>(new Set());  // Batch 60: snapshot object URLs to revoke
   // Latest points/popup-builder for the once-registered map click handlers.
   // Handlers registered inside the per-data-change source recreation below
@@ -160,7 +175,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     threat_level: threatLevel || undefined,
   };
 
-  const overview = useQuery({ queryKey: ["map-overview", query], queryFn: () => api.getMapOverview(query), retry: 1 });  // Batch 65
+  const overview = useQuery({ queryKey: ["map-overview", query], queryFn: () => api.getMapOverview(query), retry: 1, staleTime: 300_000 });  // Batch 67: heavy endpoint, cache it
   const meta = useQuery({ queryKey: ["meta"], queryFn: api.getMeta, retry: false });
   const newsQ = useQuery({
     queryKey: ["map-news", query, showNews],
@@ -176,6 +191,13 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     queryKey: ["map-social", query, showSocial],
     queryFn: () => api.getMapPoints("social", query),
     enabled: showSocial, retry: 1,  // Batch 66
+  });
+  // Batch 67: news points derived client-side from the working /news list
+  // (backend /map/news kept returning nothing on the free tier).
+  const clientNewsQ = useQuery({
+    queryKey: ["map-news-client"],
+    queryFn: () => api.getNews({ page: 1, size: 100, sort: "date_desc" }),
+    enabled: showNews, retry: 1, staleTime: 120_000,
   });
   const unlocated = useQuery({
     queryKey: ["map-unlocated", unlocatedPage],
@@ -316,6 +338,23 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     }));
   }
 
+  // Batch 67: floating channel mini-screens pinned above HQ points when
+  // zoomed in — same motion as the camera thumbs (follows pan/zoom).
+  function updateChanThumbs() {
+    const map = mapRef.current;
+    if (!map) return;
+    if (map.getZoom() < 11) {
+      setChanThumbs((prev) => (prev.length ? [] : prev));
+      return;
+    }
+    const b = map.getBounds();
+    const inView = CHANNEL_POINTS.filter((c) => c.lng >= b.getWest() && c.lng <= b.getEast() && c.lat >= b.getSouth() && c.lat <= b.getNorth());
+    setChanThumbs(inView.map((ch) => {
+      const pt = map.project([ch.lng, ch.lat]);
+      return { ch, x: pt.x, y: pt.y };
+    }));
+  }
+
   // Batch 61: keep canvas sized across fullscreen toggles.
   useEffect(() => {
     const onFs = () => mapRef.current?.resize();
@@ -326,12 +365,28 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // Batch 50: Use live-updated points state
   // The points state is now updated via WebSocket subscription and initial fetch,
   // Batch 50: Live-updated points from WebSocket subscription and initial fetch
-  const _apiPoints: MapPoint[] = [
-    ...(showNews ? newsQ.data?.points ?? [] : []),
+  // Batch 67: headline-geo news points (city named in the article's own
+  // title/summary) from the working /news list — merged with backend points.
+  const clientNewsPoints: MapPoint[] = (clientNewsQ.data?.items ?? []).flatMap((a) => {
+    const city = matchCityInText(`${a.title_ar || ""} ${a.title} ${a.summary ?? ""}`);
+    if (!city) return [];
+    return [{
+      id: a.id, kind: "news", title: a.title, title_ar: a.title_ar, url: a.url,
+      time: a.published_at, latitude: city.lat, longitude: city.lng,
+      precision: "city", coordinate_source: "headline-gazetteer",
+      verification_status: a.verification_status ?? "unknown", approx: false,
+      city: city.ar, place_name: `${city.ar} (${city.en})`,
+      source_name: a.source?.name ?? null, is_breaking: a.is_breaking,
+      threat_level: a.threat_level ?? "", threat_score: a.threat_score,
+    } as unknown as MapPoint];
+  });
+  const _apiPointsRaw: MapPoint[] = [
+    ...(showNews ? [...(newsQ.data?.points ?? []), ...clientNewsPoints] : []),
     ...(showEvents ? eventsQ.data?.points ?? [] : []),
     ...(showSocial ? socialQ.data?.points ?? [] : []),
     ...(showCameras ? camPoints : []),
   ];
+  const _apiPoints: MapPoint[] = Array.from(new Map(_apiPointsRaw.map((p) => [`${p.kind}:${p.id}`, p])).values());  // Batch 67: dedupe backend vs client news
   const _livePoints: MapPoint[] = _apiPoints; // Batch 57: derived from queries (theme WS state removed)
 
   // Merge live and API data: live items first, then unique API items
@@ -668,73 +723,20 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       setSelected(found);
       setSatSelected(null);
     });
-    // Batch 65: channel point click -> mini popup (official HLS side viewer / Live TV page)
+    // Batch 67: channel point click -> bottom side window playing the channel
     map.on("click", "points-channel", (e) => {
       const f = e.features?.[0];
       if (!f) return;
-      const pr = f.properties as { cid: string; name: string; city: string; hls?: string };
+      const pr = f.properties as { cid: string };
       const ch = CHANNEL_POINTS.find((c) => c.cid === pr.cid);
-      if (!ch) return;
-      popupRef.current?.remove();
-      const wrap = document.createElement("div");
-      wrap.className = "space-y-1.5 p-3 text-start";
-      wrap.dir = "auto";
-      const head = document.createElement("div");
-      head.className = "flex flex-wrap items-center gap-1.5 pe-6";
-      const badge = document.createElement("span");
-      badge.style.cssText = "font-size:10px;font-weight:800;padding:1px 7px;border-radius:3px;border:1px solid #e879f9;color:#f0abfc";
-      badge.textContent = "بث مباشر";
-      head.appendChild(badge);
-      wrap.appendChild(head);
-      const h = document.createElement("h4");
-      h.style.cssText = "font-size:13px;font-weight:700;line-height:1.4";
-      h.textContent = ch.name;
-      wrap.appendChild(h);
-      const meta = document.createElement("p");
-      meta.className = "text-[11px]";
-      meta.style.color = "hsl(var(--muted-foreground))";
-      meta.textContent = ch.city;
-      wrap.appendChild(meta);
-      if (ch.hls) {
-        const playBtn = document.createElement("button");
-        playBtn.type = "button";
-        playBtn.textContent = "▶ مشاهدة الآن";
-        playBtn.style.cssText = "width:100%;margin-top:6px;padding:6px 10px;font-size:12px;font-weight:800;color:#06202b;background:linear-gradient(90deg,#e879f9,#22d3ee);border:none;border-radius:4px;cursor:pointer";
-        playBtn.addEventListener("click", () => {
-          setViewingCam({ id: 900000 + CHANNEL_POINTS.indexOf(ch), name: ch.name, source_url: null, stream_url: ch.hls ?? null, location_name: ch.city, latitude: ch.lat, longitude: ch.lng, content_type: "LIVE_STREAM", provider_camera_id: ch.cid, camera_type: "TV", status: "live", country_code: "" } as unknown as CameraItem);
-          popupRef.current?.remove();
-          popupRef.current = null;
-        });
-        wrap.appendChild(playBtn);
-      }
-      const links = document.createElement("div");
-      links.className = "flex flex-wrap gap-3 pt-1";
-      const a1 = document.createElement("a");
-      a1.href = "/live-tv";
-      a1.className = "text-[12px] font-bold hover:underline";
-      a1.style.color = "hsl(var(--primary))";
-      a1.textContent = "صفحة البث المباشر";
-      links.appendChild(a1);
-      const a2 = document.createElement("a");
-      a2.href = `https://www.youtube.com/channel/${ch.cid}/live`;
-      a2.target = "_blank";
-      a2.rel = "noopener noreferrer";
-      a2.className = "text-[12px] hover:underline";
-      a2.style.color = "hsl(var(--primary))";
-      a2.textContent = "يوتيوب مباشر";
-      links.appendChild(a2);
-      wrap.appendChild(links);
-      const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: false, maxWidth: "300px", offset: 14 })
-        .setLngLat([ch.lng, ch.lat])
-        .setDOMContent(wrap)
-        .addTo(map);
-      popupRef.current = popup;
-      popup.on("close", () => { if (popupRef.current === popup) popupRef.current = null; });
+      if (ch) openChannelViewer(ch);
     });
     map.on("mouseenter", "points-channel", () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", "points-channel", () => { map.getCanvas().style.cursor = ""; });
     mapRef.current = map;
     map.on("moveend", updateCamThumbs);  // Batch 60: refresh floating previews
+    map.on("moveend", updateChanThumbs);  // Batch 67
+    map.on("zoomend", updateChanThumbs);  // Batch 67
     (window as unknown as { __intelMap?: maplibregl.Map }).__intelMap = map;
     let boundsTimeout: ReturnType<typeof setTimeout> | null = null;
     const captureBounds = () => {
@@ -1118,6 +1120,19 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
                 <CamThumb cameraId={cam.id} streamUrl={cam.stream_url} alt={cam.name} className="hud-cam-float-img" />
                 {cam.stream_url ? <span className="hud-live-tag">LIVE</span> : null}
                 <span className="hud-cam-float-name" dir="auto">{cam.name}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Batch 67: floating channel mini-screens above HQ points (zoom >= 11) */}
+          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={chanThumbs.length === 0}>
+            {chanThumbs.map(({ ch, x, y }) => (
+              <button key={ch.cid} type="button" onClick={() => openChannelViewer(ch)} className="hud-cam-float hud-chan-float" style={{ left: x, top: y }} title={ch.name} aria-label={ch.name}>
+                <span className="hud-chan-float-screen">
+                  <Tv className="h-5 w-5" aria-hidden="true" />
+                  <span className="hud-live-tag">LIVE</span>
+                </span>
+                <span className="hud-cam-float-name" dir="auto">{ch.name}</span>
               </button>
             ))}
           </div>
