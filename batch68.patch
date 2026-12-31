@@ -1,0 +1,535 @@
+diff --git a/backend/app/api/v1/map.py b/backend/app/api/v1/map.py
+index 664e6c6..f12cf2e 100644
+--- a/backend/app/api/v1/map.py
++++ b/backend/app/api/v1/map.py
+@@ -7,6 +7,7 @@ Every point carries provenance: precision, source, verification status,
+ and whether the marker is approximate.
+ """
+ 
++import time
+ from datetime import datetime
+ from typing import Optional
+ 
+@@ -21,6 +22,11 @@ from app.services.geo import match_city_in_text, match_country_in_text, resolve_
+ router = APIRouter(prefix="/map", tags=["map"],
+                    dependencies=[Depends(require_permission("map:read"))])
+ 
++# Batch 68: 60s in-process cache for /map/news — the scan + geo fill is
++# heavy on the free tier; repeat map loads reuse the last result.
++_NEWS_POINTS_CACHE: dict = {}
++_NEWS_CACHE_TTL_SECONDS = 60.0
++
+ 
+ def _point(kind: str, rid: int, title: str, url: Optional[str], at: Optional[datetime],
+            coords: dict, extra: dict) -> dict:
+@@ -224,6 +230,12 @@ async def map_news(
+     verified_only: bool = False, threat_level: Optional[str] = None,
+     min_threat_score: Optional[int] = Query(None, ge=0, le=100),
+ ):
++    _ckey = (date_from.isoformat() if date_from else "", date_to.isoformat() if date_to else "",
++             country_id, category_id, source_id, language, q, limit, verified_only,
++             threat_level, min_threat_score)
++    _hit = _NEWS_POINTS_CACHE.get(_ckey)
++    if _hit is not None and (time.time() - _hit[0]) < _NEWS_CACHE_TTL_SECONDS:
++        return _hit[1]
+     async with AsyncSessionLocal() as session:
+         stmt = select(NewsArticle)
+         conds = []
+@@ -244,7 +256,7 @@ async def map_news(
+             conds.append(func.coalesce(NewsArticle.manual_threat_score,
+                                        NewsArticle.threat_score) >= min_threat_score)
+         for c in conds: stmt = stmt.where(c)
+-        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(4000))).scalars().all()  # Batch 66: newest 4000 rows + two-pass geo fill
++        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(1500))).scalars().all()  # Batch 68: newest 1500 rows (was 4000) + two-pass geo fill; client headline-geo covers the rest
+         countries, locations = await _geo_maps(
+             session, {a.country_id for a in articles if a.country_id},
+             {a.location_id for a in articles if a.location_id})
+@@ -306,7 +318,9 @@ async def map_news(
+             _append(a, _spread_approx(coords, a.id), text_city)  # Batch 66
+             if len(points) >= limit:
+                 break
+-    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 66
++    _result = {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}
++    _NEWS_POINTS_CACHE[_ckey] = (time.time(), _result)
++    return _result
+ 
+ 
+ @router.get("/events")
+diff --git a/backend/app/main.py b/backend/app/main.py
+index 7f3e21c..d96a374 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -46,6 +46,37 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+                     logger.warning("argus import failed; continuing", exc_info=True)
+ 
+             _app.state.argus_import_task = asyncio.create_task(_argus_bg())
++
++            # Batch 68: managed news/social sources reconcile on boot
++            # (insert-if-absent only), so new outlets/channels appear
++            # on deploy without a manual seed step.
++            async def _managed_bg() -> None:
++                try:
++                    from seed_sources import _seed_managed_sources
++
++                    async with AsyncSessionLocal() as session:
++                        await _seed_managed_sources(session)
++                        await session.commit()
++                    logger.info("managed news/social sources reconciled")
++                except Exception:
++                    logger.warning("managed source seed failed; continuing", exc_info=True)
++
++            _app.state.managed_seed_task = asyncio.create_task(_managed_bg())
++
++            # Batch 68: one-time Digitraffic (Finland) weather-camera
++            # import in the background; a no-op once the source has
++            # cameras (see digitraffic_import.py).
++            async def _digitraffic_bg() -> None:
++                try:
++                    from digitraffic_import import import_digitraffic_cameras
++
++                    async with AsyncSessionLocal() as session:
++                        inserted_dt = await import_digitraffic_cameras(session)
++                    logger.info("digitraffic import inserted %s cameras", inserted_dt)
++                except Exception:
++                    logger.warning("digitraffic import failed; continuing", exc_info=True)
++
++            _app.state.digitraffic_task = asyncio.create_task(_digitraffic_bg())
+     except Exception:
+         logger.warning("starter camera seed on boot failed; continuing", exc_info=True)
+     scheduler_started = False
+diff --git a/backend/digitraffic_import.py b/backend/digitraffic_import.py
+new file mode 100644
+index 0000000..5d2f97d
+--- /dev/null
++++ b/backend/digitraffic_import.py
+@@ -0,0 +1,128 @@
++"""Batch 68: one-time Digitraffic (Finland) weather-camera import.
++
++Digitraffic is the Finnish Transport Infrastructure Agency's open
++data service. Its weathercam v1 API publishes every road weather
++station with exact coordinates and one snapshot JPEG per camera
++preset (``https://weathercam.digitraffic.fi/<presetId>.jpg``,
++refreshed continuously). Verified live 2026-12-30: 808 stations,
++2263 active presets, JPEGs served with HTTP 200.
++
++This importer keeps ONE camera per station (the first preset that
++is inCollection) — same location, so per-preset rows would only
++stack duplicate dots. Runs once from the boot lifespan (background
++task) only while the Digitraffic source has zero cameras;
++afterwards it is a cheap skip, mirroring argus_import.py.
++
++Attribution: (c) Digitraffic / Finnish Transport Infrastructure
++Agency, CC BY 4.0 — https://www.digitraffic.fi
++"""
++
++from __future__ import annotations
++
++import logging
++
++try:
++    from app.core.logging import get_logger
++
++    logger = get_logger("newsintel.digitraffic")  # Batch 68: visible in service logs
++except Exception:  # pragma: no cover - logger must never break import
++    logger = logging.getLogger("newsintel.digitraffic")
++
++import httpx
++from sqlalchemy import func, select
++
++from app.db.models import Camera, CameraSource
++
++STATIONS_URL = (
++    "https://tie.digitraffic.fi/api/weathercam/v1/stations?lastUpdated=false"
++)
++SOURCE_NAME = "Finland Weather Cameras (Digitraffic)"
++IMAGE_BASE = "https://weathercam.digitraffic.fi"
++
++
++async def import_digitraffic_cameras(session) -> int:
++    """Insert one camera per Digitraffic station. Returns rows added.
++
++    Idempotent: returns 0 immediately when the source already has
++    cameras. Commits its own work (mirrors the ARGUS importer)."""
++    src = (await session.execute(
++        select(CameraSource).where(CameraSource.name == SOURCE_NAME)
++    )).scalar_one_or_none()
++    if src is not None:
++        existing = (await session.execute(
++            select(func.count()).select_from(Camera).where(
++                Camera.source_id == src.id)
++        )).scalar_one()
++        if existing:
++            logger.info("digitraffic import skipped: source has %s cameras", existing)
++            return 0
++
++    headers = {
++        "User-Agent": "ABBAD-Intel/1.0 (open-data consumer)",
++        "Accept-Encoding": "gzip",  # Digitraffic requires gzip (HTTP 406 otherwise)
++    }
++    async with httpx.AsyncClient(timeout=60.0, follow_redirects=True,
++                                  headers=headers) as client:
++        resp = await client.get(STATIONS_URL)
++        resp.raise_for_status()
++        data = resp.json()
++
++    if src is None:
++        src = CameraSource(
++            name=SOURCE_NAME,
++            provider="digitraffic-fi",
++            base_url=IMAGE_BASE,
++            is_enabled=True,
++        )
++        session.add(src)
++        await session.flush()
++
++    inserted = 0
++    for feat in data.get("features", []) or []:
++        try:
++            props = feat.get("properties") or {}
++            coords = (feat.get("geometry") or {}).get("coordinates") or []
++            if len(coords) < 2:
++                continue
++            lon = float(coords[0])
++            lat = float(coords[1])
++            if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
++                continue
++            presets = [p for p in (props.get("presets") or [])
++                       if isinstance(p, dict) and p.get("inCollection") and p.get("id")]
++            if not presets:
++                continue
++            pid = str(presets[0]["id"])
++            station_id = str(feat.get("id") or pid)
++            station_name = str(props.get("name") or station_id)
++            place = station_name.split("_", 1)[1] if "_" in station_name else station_name
++            image_url = f"{IMAGE_BASE}/{pid}.jpg"
++            session.add(Camera(
++                source_id=src.id,
++                provider_camera_id=pid,
++                name=f"{station_name} [{pid}]",
++                source_url=image_url,
++                content_type="snapshot",
++                camera_type="traffic",
++                location_name=f"{place}, Finland",
++                country_code="FI",
++                region="Finland",
++                latitude=lat,
++                longitude=lon,
++                is_enabled=True,
++                cam_metadata={
++                    "snapshot_url": image_url,
++                    "digitraffic_station": station_id,
++                    "presets": [str(p.get("id")) for p in presets],
++                },
++            ))
++            inserted += 1
++            if inserted % 200 == 0:
++                await session.flush()
++        except Exception:
++            logger.warning("digitraffic station skipped", exc_info=True)
++            continue
++
++    await session.commit()
++    logger.info("digitraffic import inserted %s cameras", inserted)
++    return inserted
+diff --git a/backend/seed_sources.py b/backend/seed_sources.py
+index b2d6218..4d85edf 100644
+--- a/backend/seed_sources.py
++++ b/backend/seed_sources.py
+@@ -238,6 +238,55 @@ DEFAULT_SOURCES = [
+     _youtube_rss("CNBC Arabia on YouTube", "UCMzjDiWXZgo3iwSxEn6by4A", "CNBCArabia"),
+     _youtube_rss("DW Arabic on YouTube", "UC30ditU5JI16o5NbFsHde_Q", "DWArabic"),
+     _youtube_rss("Al Jazeera Mubasher on YouTube", "UCCv1Pd24oPErw5S7zJWltnQ", "AlJazeeraMubasher"),
++    # ---------------- Batch 68: verified world RSS (2026-12-30) ----------------
++    _rss("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "en"),
++    _rss("BBC Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml", "en"),
++    _rss("BBC Health", "https://feeds.bbci.co.uk/news/health/rss.xml", "en"),
++    _rss("NYT Politics", "https://rss.nytimes.com/services/xml/rss/nyt/Politics.xml", "en"),
++    _rss("Washington Post Politics", "https://feeds.washingtonpost.com/rss/politics", "en"),
++    _rss("Politico", "https://rss.politico.com/politics-news.xml", "en"),
++    _rss("CBC Top Stories", "https://www.cbc.ca/cmlink/rss-topstories", "en"),
++    _rss("ABC Australia News", "https://www.abc.net.au/news/feed/51120/rss.xml", "en"),
++    _rss("South China Morning Post", "https://www.scmp.com/rss/91/feed", "en"),
++    _rss("The Straits Times", "https://www.straitstimes.com/news/world/rss.xml", "en"),
++    _rss("Times of India Latest", "https://timesofindia.indiatimes.com/rssfeeds/29658938.cms", "en"),
++    _rss("NDTV Top Stories", "https://feeds.feedburner.com/ndtvnews-top-stories", "en"),
++    _rss("The Hindu National", "https://www.thehindu.com/news/national/feeder/default.rss", "en"),
++    _rss("Dawn", "https://www.dawn.com/feed", "en"),
++    _rss("Hurriyet Daily News", "https://www.hurriyetdailynews.com/rss/0", "en"),
++    _rss("Jerusalem Post", "https://www.jpost.com/rss/rssfeedsheadlines.aspx", "en"),
++    _rss("Africanews", "https://www.africanews.com/feed/rss", "en"),
++    _rss("Euronews", "https://www.euronews.com/rss?level=theme&name=news", "en"),
++    _rss("CBS News Latest", "https://www.cbsnews.com/latest/rss/main", "en"),
++    _rss("NBC News Top Stories", "https://feeds.nbcnews.com/feeds/topstories", "en"),
++    _rss("ABC News (US)", "https://abcnews.go.com/abcnews/topstories?id=rss", "en"),
++    _rss("CNBC Top News", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wp_standard&category=cnbc%20top%20news", "en"),
++    _rss("RT English", "https://www.rt.com/rss/", "en"),
++    _rss("Yonhap News", "https://en.yna.co.kr/RSS/news.xml", "en"),
++    _rss("Stuff (NZ)", "https://www.stuff.co.nz/rss", "en"),
++    # ---------------- Batch 68: verified world YouTube channels ----------------
++    _youtube_rss("CNN on YouTube", "UCupvZG-5ko_eiXAupbDfxWw", "CNN", language="en"),
++    _youtube_rss("BBC News on YouTube", "UC16niRr50-MSBwiO3YDb3RA", "BBCNews", language="en"),
++    _youtube_rss("BBC World Service on YouTube", "UCQXHTFnQYFTqN0MqmNh9EIA", "BBCWorldService", language="en"),
++    _youtube_rss("Sky News on YouTube", "UCkFclpi8U9VJjfxLYoms7Aw", "SkyNews", language="en"),
++    _youtube_rss("euronews on YouTube", "UCSrZ3UV4jOidv8ppoVuvW9Q", "euronews", language="en"),
++    _youtube_rss("CBS News on YouTube", "UC-SJ6nODDmufqBzPBwCvYvQ", "CBSNews", language="en"),
++    _youtube_rss("NBC News on YouTube", "UChDKyKQ59fYz3JO2fl0Z6sg", "NBCNews", language="en"),
++    _youtube_rss("ABC News on YouTube", "UCBi2mrWuNuyYy4gbM6fU18Q", "ABCNews", language="en"),
++    _youtube_rss("Fox News on YouTube", "UCqlYzSgsh5jdtWYfVIBoTDw", "FoxNews", language="en"),
++    _youtube_rss("CNBC on YouTube", "UCH5_L3ytGbBziX0CLuYdQ1Q", "CNBC", language="en"),
++    _youtube_rss("PBS NewsHour on YouTube", "UCCGAgYBFjY4GnsyAFJ8JSxw", "NewsHour", language="en"),
++    _youtube_rss("WION on YouTube", "UCWEIPvoxRwn6llPOIn555rQ", "WIONews", language="en"),
++    _youtube_rss("Times Now on YouTube", "UC6RJ7-PaXg6TIH2BzZfTV7w", "TimesNow", language="en"),
++    _youtube_rss("NDTV on YouTube", "UCZFMm1mMw0F81Z37aaEzTUA", "ndtv", language="en"),
++    _youtube_rss("Aaj Tak on YouTube", "UCYPvAwZP8pZhSMW8qs7cVCw", "aajtak", language="hi"),
++    _youtube_rss("TRT World on YouTube", "UCnyCrv8b7bu0oWFXGyHaPzg", "TRTWorld", language="en"),
++    _youtube_rss("CGTN on YouTube", "UCd94YCD7yp6d-YZSRYWyeFA", "CGTN", language="en"),
++    _youtube_rss("NHK WORLD-JAPAN on YouTube", "UCSPEjw8F2nQDtmUKPFNF7_A", "NHKWORLDJAPAN", language="en"),
++    _youtube_rss("Channel 4 News on YouTube", "UCTrQ7HXWRRxr7OsOtodr2_w", "Channel4News", language="en"),
++    _youtube_rss("ITV News on YouTube", "UCFQgi22Ht00CpaOQLtvZx2A", "itvnews", language="en"),
++    _youtube_rss("CNA on YouTube", "UC83jt4dlz1Gjl58fzQrrKZg", "channelnewsasia", language="en"),
++    _youtube_rss("Middle East Eye on YouTube", "UCR0fZh5SBxxMNYdg0VzRFkg", "MiddleEastEye", language="en"),
+ ]
+ 
+ SOCIAL_SOURCES = [
+@@ -478,6 +527,25 @@ async def _seed_cameras(session) -> tuple[int, int]:
+     return created, updated
+ 
+ 
++
++async def _seed_managed_sources(session) -> int:
++    """Batch 68: idempotently insert managed news/social rows that do
++    not exist yet (matched by name). Never updates or disables an
++    existing row, so operator edits survive; a plain deploy adds the
++    new sources without anyone running seed_sources.py by hand."""
++    created = 0
++    for src in list(DEFAULT_SOURCES) + list(SOCIAL_SOURCES):
++        existing = (await session.execute(
++            select(NewsSource).where(NewsSource.name == src["name"])
++        )).scalar_one_or_none()
++        if existing is None:
++            session.add(NewsSource(**src))
++            created += 1
++            print(f"seed_sources: created managed name={src['name']}")
++    print(f"seed_sources: managed reconcile created={created}")
++    return created
++
++
+ async def main() -> int:
+     if not await check_db_connection():
+         print("seed_sources: database connection failed", file=sys.stderr)
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index dc0c284..ac970ca 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import { useEffect, useRef, useState } from "react";
+-import { useQuery } from "@tanstack/react-query";
++import { useQuery, useQueries } from "@tanstack/react-query";
+ import maplibregl from "maplibre-gl";
+ import "maplibre-gl/dist/maplibre-gl.css";
+ import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun, Tv } from "lucide-react";  // Batch 67: Tv
+@@ -53,6 +53,28 @@ const CHANNEL_POINTS: { cid: string; name: string; city: string; lat: number; ln
+   { cid: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", city: "دبي — الإمارات", lat: 25.0800, lng: 55.1300 },
+   { cid: "UC30ditU5JI16o5NbFsHde_Q", name: "DW عربية", city: "بون — ألمانيا", lat: 50.7000, lng: 7.0600 },
+   { cid: "UCMzjDiWXZgo3iwSxEn6by4A", name: "سي إن بي سي عربية", city: "دبي — الإمارات", lat: 25.1600, lng: 55.2200 },
++  { cid: "UCupvZG-5ko_eiXAupbDfxWw", name: "CNN", city: "أتلانتا — أمريكا", lat: 33.7490, lng: -84.3880 },
++  { cid: "UC16niRr50-MSBwiO3YDb3RA", name: "BBC News", city: "لندن — بريطانيا", lat: 51.5000, lng: -0.1200 },
++  { cid: "UCQXHTFnQYFTqN0MqmNh9EIA", name: "BBC World Service", city: "لندن — بريطانيا", lat: 51.5300, lng: -0.1600 },
++  { cid: "UCkFclpi8U9VJjfxLYoms7Aw", name: "Sky News", city: "لندن — بريطانيا", lat: 51.5100, lng: -0.1300 },
++  { cid: "UCTrQ7HXWRRxr7OsOtodr2_w", name: "Channel 4 News", city: "لندن — بريطانيا", lat: 51.5050, lng: -0.1000 },
++  { cid: "UCFQgi22Ht00CpaOQLtvZx2A", name: "ITV News", city: "لندن — بريطانيا", lat: 51.5250, lng: -0.0900 },
++  { cid: "UCR0fZh5SBxxMNYdg0VzRFkg", name: "Middle East Eye", city: "لندن — بريطانيا", lat: 51.4950, lng: -0.1500 },
++  { cid: "UCSrZ3UV4jOidv8ppoVuvW9Q", name: "euronews", city: "ليون — فرنسا", lat: 45.7643, lng: 4.8357 },
++  { cid: "UC-SJ6nODDmufqBzPBwCvYvQ", name: "CBS News", city: "نيويورك — أمريكا", lat: 40.7580, lng: -73.9855 },
++  { cid: "UChDKyKQ59fYz3JO2fl0Z6sg", name: "NBC News", city: "نيويورك — أمريكا", lat: 40.7600, lng: -73.9800 },
++  { cid: "UCBi2mrWuNuyYy4gbM6fU18Q", name: "ABC News", city: "نيويورك — أمريكا", lat: 40.7550, lng: -73.9900 },
++  { cid: "UCqlYzSgsh5jdtWYfVIBoTDw", name: "Fox News", city: "نيويورك — أمريكا", lat: 40.7620, lng: -73.9750 },
++  { cid: "UCH5_L3ytGbBziX0CLuYdQ1Q", name: "CNBC", city: "نيويورك — أمريكا", lat: 40.7500, lng: -73.9950 },
++  { cid: "UCCGAgYBFjY4GnsyAFJ8JSxw", name: "PBS NewsHour", city: "واشنطن — أمريكا", lat: 38.8951, lng: -77.0364 },
++  { cid: "UCnyCrv8b7bu0oWFXGyHaPzg", name: "TRT World", city: "إسطنبول — تركيا", lat: 41.0082, lng: 28.9784 },
++  { cid: "UCWEIPvoxRwn6llPOIn555rQ", name: "WION", city: "نيودلهي — الهند", lat: 28.6139, lng: 77.2090 },
++  { cid: "UC6RJ7-PaXg6TIH2BzZfTV7w", name: "Times Now", city: "مومباي — الهند", lat: 19.0760, lng: 72.8777 },
++  { cid: "UCZFMm1mMw0F81Z37aaEzTUA", name: "NDTV", city: "نيودلهي — الهند", lat: 28.6000, lng: 77.2200 },
++  { cid: "UCYPvAwZP8pZhSMW8qs7cVCw", name: "Aaj Tak", city: "نيودلهي — الهند", lat: 28.6250, lng: 77.2000 },
++  { cid: "UCd94YCD7yp6d-YZSRYWyeFA", name: "CGTN", city: "بكين — الصين", lat: 39.9042, lng: 116.4074 },
++  { cid: "UCSPEjw8F2nQDtmUKPFNF7_A", name: "NHK WORLD-JAPAN", city: "طوكيو — اليابان", lat: 35.6762, lng: 139.6503 },
++  { cid: "UC83jt4dlz1Gjl58fzQrrKZg", name: "CNA", city: "سنغافورة", lat: 1.3521, lng: 103.8198 },
+ ];
+ const CHANNEL_GEOJSON: GeoJSON.FeatureCollection = {
+   type: "FeatureCollection",
+@@ -161,6 +183,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   // accumulated across generations: stale closures then won async races
+   // (wrong cluster leaves, bogus expansion-zoom easeTo) — verified in-browser.
+   const pointsRef = useRef<MapPoint[]>([]);
++  const newsPointsRef = useRef<MapPoint[]>([]);
+   const popupBuilderRef = useRef<((p: MapPoint) => HTMLDivElement) | null>(null);
+   const deepLinkTriedRef = useRef<number>(0);
+ 
+@@ -196,7 +219,13 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   // (backend /map/news kept returning nothing on the free tier).
+   const clientNewsQ = useQuery({
+     queryKey: ["map-news-client"],
+-    queryFn: () => api.getNews({ page: 1, size: 100, sort: "date_desc" }),
++    queryFn: async () => {
++      const [p1, p2] = await Promise.all([
++        api.getNews({ page: 1, size: 100, sort: "date_desc" }),
++        api.getNews({ page: 2, size: 100, sort: "date_desc" }),
++      ]);
++      return { items: [...(p1.items ?? []), ...(p2.items ?? [])], total: p1.total, page: 1, size: 200 };
++    },
+     enabled: showNews, retry: 1, staleTime: 120_000,
+   });
+   const unlocated = useQuery({
+@@ -210,24 +239,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     queryFn: () => api.getCameras({ page: 1, size: 100, enabled_only: true }),
+     retry: false,
+   });
+-  // Batch 61: pages 2-3 so the map carries ~300 camera points, not 100.
+-  const camerasQ2 = useQuery({ queryKey: ["cameras", "map-p2"], queryFn: () => api.getCameras({ page: 2, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ3 = useQuery({ queryKey: ["cameras", "map-p3"], queryFn: () => api.getCameras({ page: 3, size: 100, enabled_only: true }), retry: false });
+-  // Batch 62: pages 4-8 — up to 800 camera points on the map.
+-  const camerasQ4 = useQuery({ queryKey: ["cameras", "map-p4"], queryFn: () => api.getCameras({ page: 4, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ5 = useQuery({ queryKey: ["cameras", "map-p5"], queryFn: () => api.getCameras({ page: 5, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ6 = useQuery({ queryKey: ["cameras", "map-p6"], queryFn: () => api.getCameras({ page: 6, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ7 = useQuery({ queryKey: ["cameras", "map-p7"], queryFn: () => api.getCameras({ page: 7, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ8 = useQuery({ queryKey: ["cameras", "map-p8"], queryFn: () => api.getCameras({ page: 8, size: 100, enabled_only: true }), retry: false });
+-  // Batch 63: pages 9-16 — every enabled camera in the DB gets a point.
+-  const camerasQ9 = useQuery({ queryKey: ["cameras", "map-p9"], queryFn: () => api.getCameras({ page: 9, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ10 = useQuery({ queryKey: ["cameras", "map-p10"], queryFn: () => api.getCameras({ page: 10, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ11 = useQuery({ queryKey: ["cameras", "map-p11"], queryFn: () => api.getCameras({ page: 11, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ12 = useQuery({ queryKey: ["cameras", "map-p12"], queryFn: () => api.getCameras({ page: 12, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ13 = useQuery({ queryKey: ["cameras", "map-p13"], queryFn: () => api.getCameras({ page: 13, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ14 = useQuery({ queryKey: ["cameras", "map-p14"], queryFn: () => api.getCameras({ page: 14, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ15 = useQuery({ queryKey: ["cameras", "map-p15"], queryFn: () => api.getCameras({ page: 15, size: 100, enabled_only: true }), retry: false });
+-  const camerasQ16 = useQuery({ queryKey: ["cameras", "map-p16"], queryFn: () => api.getCameras({ page: 16, size: 100, enabled_only: true }), retry: false });
++  // Batch 68: dynamic extra camera pages (2..N, cap 24 = 2400 points),
++  // driven by the page-1 total so later imports (ARGUS, Digitraffic)
++  // always reach the map instead of sitting beyond a fixed window.
++  const camPages = Math.min(camerasQ.data?.meta?.pages ?? 1, 24);
++  const extraCamQs = useQueries({
++    queries: Array.from({ length: Math.max(0, camPages - 1) }, (_, i) => ({
++      queryKey: ["cameras", `map-p${i + 2}`],
++      queryFn: () => api.getCameras({ page: i + 2, size: 100, enabled_only: true }),
++      retry: false,
++    })),
++  });
+   const cameraSourcesQ = useQuery({
+     queryKey: ["cameras-sources"],
+     queryFn: () => api.getCameraSources({ active_only: true }),
+@@ -292,7 +314,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     if (camContentType !== "all" && c.content_type !== camContentType) return false;
+     return true;
+   }
+-  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? []), ...(camerasQ4.data?.items ?? []), ...(camerasQ5.data?.items ?? []), ...(camerasQ6.data?.items ?? []), ...(camerasQ7.data?.items ?? []), ...(camerasQ8.data?.items ?? []), ...(camerasQ9.data?.items ?? []), ...(camerasQ10.data?.items ?? []), ...(camerasQ11.data?.items ?? []), ...(camerasQ12.data?.items ?? []), ...(camerasQ13.data?.items ?? []), ...(camerasQ14.data?.items ?? []), ...(camerasQ15.data?.items ?? []), ...(camerasQ16.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 63  // Batch 61+62: up to 800 points
++  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...extraCamQs.flatMap((q) => q.data?.items ?? [])].map((c) => [c.id, c])).values());
+   const camSources: CameraSourceItem[] = cameraSourcesQ.data ?? [];
+   const sourceNameById = new Map(camSources.map((s) => [s.id, s.name]));
+   const camPoints: MapPoint[] = camList.filter(camValid).map((c) => ({
+@@ -369,7 +391,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   // title/summary) from the working /news list — merged with backend points.
+   const clientNewsPoints: MapPoint[] = (clientNewsQ.data?.items ?? []).flatMap((a) => {
+     const city = matchCityInText(`${a.title_ar || ""} ${a.title} ${a.summary ?? ""}`);
+-    if (!city) return [];
++    if (!city || !Number.isFinite(city.lat) || !Number.isFinite(city.lng)) return [];
+     return [{
+       id: a.id, kind: "news", title: a.title, title_ar: a.title_ar, url: a.url,
+       time: a.published_at, latitude: city.lat, longitude: city.lng,
+@@ -393,6 +415,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   const _mergedPoints: MapPoint[] = [..._livePoints, ..._apiPoints.filter(
+     (apiPt) => !_livePoints.some((livePt) => livePt.id === apiPt.id)
+   )];
++  const newsPoints: MapPoint[] = showNews ? _apiPoints.filter((p) => p.kind === "news") : [];
+   const points = _mergedPoints; // Batch 57: single derived points list
+ 
+   // Anchored popup window shown at the clicked point itself (DOM built with
+@@ -496,6 +519,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     return wrap;
+   };
+   pointsRef.current = points;
++  newsPointsRef.current = newsPoints;
+   popupBuilderRef.current = buildPointPopup;
+ 
+   // Satellite points for list view (bbox center only)
+@@ -707,7 +731,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+         if (typeof zoom === "number" && Number.isFinite(zoom)) map.easeTo({ center, zoom: Math.min(zoom, 16) });
+       }).catch(() => undefined);
+     });
+-    map.on("click", ["points-news", "points-event", "points-social", "points-camera"], (e) => {
++    map.on("click", ["points-news-direct", "points-event", "points-social", "points-camera"], (e) => {
+       const f = e.features?.[0];
+       if (!f) return;
+       const props = f.properties as { id: number; kind: string };
+@@ -857,7 +881,25 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   // persistent dense points, OSIRIS-style.
+   const pointsToGeoJSON = (): GeoJSON.FeatureCollection => ({
+     type: "FeatureCollection",
+-    features: points.map((p) => ({
++    features: points.filter((p) => p.kind !== "news").map((p) => ({
++      type: "Feature",
++      geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
++      properties: {
++        id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
++        threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
++        threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
++        is_breaking: p.is_breaking ? "1" : "0",
++        verification_status: p.verification_status ?? "",
++      },
++    })),
++  });
++
++  // Batch 68: dedicated news GeoJSON (own source + layer, exactly like
++  // the channel layer that demonstrably renders) so news points no
++  // longer depend on the main points-source lifecycle.
++  const newsToGeoJSON = (list: MapPoint[]): GeoJSON.FeatureCollection => ({
++    type: "FeatureCollection",
++    features: list.map((p) => ({
+       type: "Feature",
+       geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
+       properties: {
+@@ -912,6 +954,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+           },
+         });
+       }
++      if (!map.getSource("news-points")) {
++        map.addSource("news-points", { type: "geojson", data: newsToGeoJSON(newsPointsRef.current) });
++        map.addLayer({
++          id: "points-news-direct", type: "circle", source: "news-points",
++          paint: {
++            "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
++            "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 4.5, 7, 6, 12, 8.5]],
++            "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
++          },
++        });
++      }
+     };
+     if (map.isStyleLoaded()) ensure();
+     else map.once("load", ensure);
+@@ -928,6 +981,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [points.map((p) => `${p.kind}:${p.id}`).join(","), styleEpoch]);
+ 
++  // Batch 68: push news points into the dedicated source; toggle with showNews
++  useEffect(() => {
++    const map = mapRef.current;
++    if (!map) return;
++    const src = map.getSource("news-points") as maplibregl.GeoJSONSource | undefined;
++    if (src) src.setData(newsToGeoJSON(newsPoints));
++    if (map.getLayer("points-news-direct")) {
++      map.setLayoutProperty("points-news-direct", "visibility", showNews ? "visible" : "none");
++    }
++  }, [newsPoints.map((p) => p.id).join(","), styleEpoch, showNews]);
++
+   // Batch 65: channel layer visibility toggle
+   useEffect(() => {
+     const map = mapRef.current;
+@@ -1086,7 +1150,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+         </div>
+       )}
+ 
+-      {loading && view === "map" ? (<p className="text-[11px] text-cyan-300/80">{lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points..."}</p>) : null}
++      {view === "map" ? (<p className="text-[11px] text-cyan-300/80">{loading ? (lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points...") : (lang === "ar" ? `الكاميرات: ${camPoints.length} · نقاط الأخبار: ${newsPoints.length} · قنوات البث: ${CHANNEL_POINTS.length}` : `Cameras: ${camPoints.length} · News points: ${newsPoints.length} · TV channels: ${CHANNEL_POINTS.length}`)}</p>) : null}
+ 
+       {view === "map" ? (
+         <div ref={wrapRef} className="relative flex-1 min-h-0">

@@ -13,6 +13,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
+from sqlalchemy.orm import defer  # Batch 72
 
 from app.api.deps import require_permission
 from app.core.database import AsyncSessionLocal
@@ -237,7 +238,7 @@ async def map_news(
     if _hit is not None and (time.time() - _hit[0]) < _NEWS_CACHE_TTL_SECONDS:
         return _hit[1]
     async with AsyncSessionLocal() as session:
-        stmt = select(NewsArticle)
+        stmt = select(NewsArticle).options(defer(NewsArticle.content))  # Batch 72: map points never read the body
         conds = []
         if date_from: conds.append(NewsArticle.published_at >= date_from)
         if date_to: conds.append(NewsArticle.published_at <= date_to)
@@ -287,7 +288,7 @@ async def map_news(
             "event_id": None,
             "country_id": a.country_id, "category_id": a.category_id,
             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
-            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,
+            "language": a.language, "is_breaking": a.is_breaking, "title_ar": getattr(a, "title_ar", None),  # Batch 72: no such column, was AttributeError 500
             "threat_score": eff_score, "threat_level": eff_level,
             "verification_status_record": a.verification_status,
             "city": loc.city if loc else (text_city["name_ar"] if text_city else None),
@@ -310,7 +311,7 @@ async def map_news(
     if len(points) < limit:
         country_list = list(countries.values())
         for a, base_coords in deferred:
-            text = " ".join(t for t in (a.title, a.title_ar, a.summary) if t)[:600]
+            text = " ".join(t for t in (a.title, getattr(a, "title_ar", None), a.summary) if t)[:600]  # Batch 72
             tc, text_city = _text_city_coords(text)  # Batch 66: real city named in the headline
             coords = tc or base_coords or _text_country_coords(text, country_list)  # Batch 66
             if not coords:
@@ -342,7 +343,7 @@ async def map_events(
         if event_status: conds.append(Event.event_status == event_status)
         if q: conds.append(or_(Event.title.ilike(f"%{q}%"), Event.description.ilike(f"%{q}%")))
         for c in conds: stmt = stmt.where(c)
-        events = (await session.execute(stmt.order_by(Event.start_at.desc()).limit(10000))).scalars().all()  # Batch 64
+        events = (await session.execute(stmt.order_by(Event.start_at.desc()).limit(1500))).scalars().all()  # Batch 72: was 10000 (full-entity scan)
         countries, locations = await _geo_maps(
             session, {e.country_id for e in events if e.country_id},
             {e.location_id for e in events if e.location_id})
@@ -389,7 +390,7 @@ async def map_social(
     verified_only: bool = False,
 ):
     async with AsyncSessionLocal() as session:
-        stmt = select(SocialPost)
+        stmt = select(SocialPost).options(defer(SocialPost.post_text))  # Batch 72
         conds = []
         if date_from: conds.append(SocialPost.published_at >= date_from)
         if date_to: conds.append(SocialPost.published_at <= date_to)
@@ -431,7 +432,7 @@ async def map_unlocated(
                 {a.location_id for a in arts if a.location_id})
             for a in arts:
                 if not resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id)):
-                    items.append({"kind": "news", "id": a.id, "title": a.title, "title_ar": a.title_ar, "url": a.url,  # Batch 62
+                    items.append({"kind": "news", "id": a.id, "title": a.title, "title_ar": getattr(a, "title_ar", None), "url": a.url,  # Batch 72 (was Batch 62)
                                   "time": a.published_at,
                                   "reason": "no verified city coordinate and no matched country centroid"})
         if kind in ("all", "events"):
@@ -491,7 +492,7 @@ async def map_live_news(
             "event_id": None,
             "country_id": a.country_id, "category_id": a.category_id,
             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
-            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
+            "language": a.language, "is_breaking": a.is_breaking, "title_ar": getattr(a, "title_ar", None),  # Batch 72: no such column, was AttributeError 500  # Batch 62
             "threat_score": eff_score, "threat_level": eff_level,
             "verification_status_record": a.verification_status,
             "city": loc.city if loc else None, "place_name": loc.place_name if loc else None,

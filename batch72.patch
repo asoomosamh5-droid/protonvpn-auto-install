@@ -1,0 +1,241 @@
+diff --git a/backend/app/api/v1/map.py b/backend/app/api/v1/map.py
+index b09a3b4..e6b3867 100644
+--- a/backend/app/api/v1/map.py
++++ b/backend/app/api/v1/map.py
+@@ -13,6 +13,7 @@ from typing import Optional
+ 
+ from fastapi import APIRouter, Depends, Query
+ from sqlalchemy import func, or_, select
++from sqlalchemy.orm import defer  # Batch 72
+ 
+ from app.api.deps import require_permission
+ from app.core.database import AsyncSessionLocal
+@@ -237,7 +238,7 @@ async def map_news(
+     if _hit is not None and (time.time() - _hit[0]) < _NEWS_CACHE_TTL_SECONDS:
+         return _hit[1]
+     async with AsyncSessionLocal() as session:
+-        stmt = select(NewsArticle)
++        stmt = select(NewsArticle).options(defer(NewsArticle.content))  # Batch 72: map points never read the body
+         conds = []
+         if date_from: conds.append(NewsArticle.published_at >= date_from)
+         if date_to: conds.append(NewsArticle.published_at <= date_to)
+@@ -287,7 +288,7 @@ async def map_news(
+             "event_id": None,
+             "country_id": a.country_id, "category_id": a.category_id,
+             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
+-            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,
++            "language": a.language, "is_breaking": a.is_breaking, "title_ar": getattr(a, "title_ar", None),  # Batch 72: no such column, was AttributeError 500
+             "threat_score": eff_score, "threat_level": eff_level,
+             "verification_status_record": a.verification_status,
+             "city": loc.city if loc else (text_city["name_ar"] if text_city else None),
+@@ -310,7 +311,7 @@ async def map_news(
+     if len(points) < limit:
+         country_list = list(countries.values())
+         for a, base_coords in deferred:
+-            text = " ".join(t for t in (a.title, a.title_ar, a.summary) if t)[:600]
++            text = " ".join(t for t in (a.title, getattr(a, "title_ar", None), a.summary) if t)[:600]  # Batch 72
+             tc, text_city = _text_city_coords(text)  # Batch 66: real city named in the headline
+             coords = tc or base_coords or _text_country_coords(text, country_list)  # Batch 66
+             if not coords:
+@@ -342,7 +343,7 @@ async def map_events(
+         if event_status: conds.append(Event.event_status == event_status)
+         if q: conds.append(or_(Event.title.ilike(f"%{q}%"), Event.description.ilike(f"%{q}%")))
+         for c in conds: stmt = stmt.where(c)
+-        events = (await session.execute(stmt.order_by(Event.start_at.desc()).limit(10000))).scalars().all()  # Batch 64
++        events = (await session.execute(stmt.order_by(Event.start_at.desc()).limit(1500))).scalars().all()  # Batch 72: was 10000 (full-entity scan)
+         countries, locations = await _geo_maps(
+             session, {e.country_id for e in events if e.country_id},
+             {e.location_id for e in events if e.location_id})
+@@ -389,7 +390,7 @@ async def map_social(
+     verified_only: bool = False,
+ ):
+     async with AsyncSessionLocal() as session:
+-        stmt = select(SocialPost)
++        stmt = select(SocialPost).options(defer(SocialPost.post_text))  # Batch 72
+         conds = []
+         if date_from: conds.append(SocialPost.published_at >= date_from)
+         if date_to: conds.append(SocialPost.published_at <= date_to)
+@@ -431,7 +432,7 @@ async def map_unlocated(
+                 {a.location_id for a in arts if a.location_id})
+             for a in arts:
+                 if not resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id)):
+-                    items.append({"kind": "news", "id": a.id, "title": a.title, "title_ar": a.title_ar, "url": a.url,  # Batch 62
++                    items.append({"kind": "news", "id": a.id, "title": a.title, "title_ar": getattr(a, "title_ar", None), "url": a.url,  # Batch 72 (was Batch 62)
+                                   "time": a.published_at,
+                                   "reason": "no verified city coordinate and no matched country centroid"})
+         if kind in ("all", "events"):
+@@ -491,7 +492,7 @@ async def map_live_news(
+             "event_id": None,
+             "country_id": a.country_id, "category_id": a.category_id,
+             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
+-            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
++            "language": a.language, "is_breaking": a.is_breaking, "title_ar": getattr(a, "title_ar", None),  # Batch 72: no such column, was AttributeError 500  # Batch 62
+             "threat_score": eff_score, "threat_level": eff_level,
+             "verification_status_record": a.verification_status,
+             "city": loc.city if loc else None, "place_name": loc.place_name if loc else None,
+diff --git a/backend/seed_sources.py b/backend/seed_sources.py
+index 4d85edf..47e7ede 100644
+--- a/backend/seed_sources.py
++++ b/backend/seed_sources.py
+@@ -287,6 +287,26 @@ DEFAULT_SOURCES = [
+     _youtube_rss("ITV News on YouTube", "UCFQgi22Ht00CpaOQLtvZx2A", "itvnews", language="en"),
+     _youtube_rss("CNA on YouTube", "UC83jt4dlz1Gjl58fzQrrKZg", "channelnewsasia", language="en"),
+     _youtube_rss("Middle East Eye on YouTube", "UCR0fZh5SBxxMNYdg0VzRFkg", "MiddleEastEye", language="en"),
++    # ---------------- Batch 72: verified channelswave 2 (2026-12-31) ----------------
++    _youtube_rss("Al Qahera News on YouTube", "UCi97xPhaYMe9HAzLCh8CC9g", "alqaheranews", language="ar"),
++    _youtube_rss("CBC Egypt on YouTube", "UCB6sc84dcg6VQGB_d89sx2g", "CBCEgypt", language="ar"),
++    _youtube_rss("MTV Lebanon News on YouTube", "UC9_XmAwE5szLHF76FjMylaw", "mtvlebanonnews", language="ar"),
++    _youtube_rss("Al Jadeed on YouTube", "UC7raIdFUzRZDaMPOpMZ_2PA", "aljadeedtv", language="ar"),
++    _youtube_rss("Alhurra on YouTube", "UCyscVWiJELkATSuU-RF2NLg", "Alhurra", language="ar"),
++    _youtube_rss("TRT Arabi on YouTube", "UC5GvVahlgulCyo4cshSmbcg", "trtarabi", language="ar"),
++    _youtube_rss("RT Arabic on YouTube", "UC5H45mcbuKR3aGRTpOO7Btg", "RT_Arabic", language="ar"),
++    _youtube_rss("Geo News on YouTube", "UC_vt34wimdCzdkrzVejwX9g", "geonews", language="en"),
++    _youtube_rss("SAMAA TV on YouTube", "UCJekW1Vj5fCVEGdye_mBN6Q", "samaatv", language="en"),
++    _youtube_rss("Dunya News on YouTube", "UCG7xCQTxgy93j6r49wl48rw", "dunyanews", language="en"),
++    _youtube_rss("ABP News on YouTube", "UCRWFSbif-RFENbBrSiez1DA", "abpnews", language="en"),
++    _youtube_rss("Zee News on YouTube", "UCIvaYmXn910QMdemBG3v1pQ", "zeenews", language="en"),
++    _youtube_rss("News18 India on YouTube", "UCPP3etACgdUWvizcES1dJ8Q", "news18india", language="en"),
++    _youtube_rss("TRT Haber on YouTube", "UCBgTP2LOFVPmq15W-RH-WXA", "TRTHaber", language="tr"),
++    _youtube_rss("A Haber on YouTube", "UCKQhfw-lzz0uKnE1fY1PsAA", "ahaber", language="tr"),
++    _youtube_rss("CNN TÜRK on YouTube", "UCV6zcRug6Hqp1UX_FdyUeBg", "CNNturk", language="tr"),
++    _youtube_rss("Africanews on YouTube", "UC1_E8NeF5QHY2dtdLRBCCLA", "africanews", language="en"),
++    _youtube_rss("Global News on YouTube", "UChLtXXpo4Ge1ReTEboVvTDg", "GlobalNews", language="en"),
++    _youtube_rss("CTV News on YouTube", "UCi7Zk9baY1tvdlgxIML8MXg", "CTVNews", language="en"),
+ ]
+ 
+ SOCIAL_SOURCES = [
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index f85cecc..cd82c49 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -45,12 +45,12 @@ const CHANNEL_POINTS: { cid: string; name: string; city: string; lat: number; ln
+   { cid: "UCIJXOvggjKtCagMfxvcCzAA", name: "سكاي نيوز عربية", city: "أبوظبي — الإمارات", lat: 24.4539, lng: 54.3773 },
+   { cid: "UCelk6aHijZq-GJBBB9YpReA", name: "بي بي سي نيوز عربي", city: "لندن — بريطانيا", lat: 51.5180, lng: -0.1430 },
+   { cid: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", city: "الدوحة — قطر", lat: 25.2500, lng: 51.5600, hls: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },
+-  { cid: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", city: "دبي — الإمارات", lat: 25.1000, lng: 55.1600 },
++  { cid: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", city: "الرياض — السعودية", lat: 24.7136, lng: 46.6753 },  // Batch 72: HQ Riyadh (was wrongly Dubai)
+   { cid: "UCknLrEdhRCp1aegoMqRaCZg", name: "DW News", city: "بون — ألمانيا", lat: 50.7374, lng: 7.0982 },
+   { cid: "UCCCPCZNChQdGa9EkATeye4g", name: "France 24", city: "باريس — فرنسا", lat: 48.8260, lng: 2.2790 },
+   { cid: "UCCv1Pd24oPErw5S7zJWltnQ", name: "الجزيرة مباشر", city: "الدوحة — قطر", lat: 25.3000, lng: 51.6000, hls: "https://live-hls-apps-ajm-fa.getaj.net/AJM/index.m3u8" },
+-  { cid: "UCrj5BGAhtWxDfqbza9T9hqA", name: "الحدث", city: "دبي — الإمارات", lat: 25.1300, lng: 55.1900 },
+-  { cid: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", city: "دبي — الإمارات", lat: 25.0800, lng: 55.1300 },
++  { cid: "UCrj5BGAhtWxDfqbza9T9hqA", name: "الحدث", city: "الرياض — السعودية", lat: 24.6900, lng: 46.7200 },  // Batch 72: HQ Riyadh (was wrongly Dubai)
++  { cid: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", city: "الرياض — السعودية", lat: 24.7000, lng: 46.6800 },  // Batch 72: HQ Riyadh (was wrongly Dubai)
+   { cid: "UC30ditU5JI16o5NbFsHde_Q", name: "DW عربية", city: "بون — ألمانيا", lat: 50.7000, lng: 7.0600 },
+   { cid: "UCMzjDiWXZgo3iwSxEn6by4A", name: "سي إن بي سي عربية", city: "دبي — الإمارات", lat: 25.1600, lng: 55.2200 },
+   { cid: "UCupvZG-5ko_eiXAupbDfxWw", name: "CNN", city: "أتلانتا — أمريكا", lat: 33.7490, lng: -84.3880 },
+@@ -71,10 +71,29 @@ const CHANNEL_POINTS: { cid: string; name: string; city: string; lat: number; ln
+   { cid: "UCWEIPvoxRwn6llPOIn555rQ", name: "WION", city: "نيودلهي — الهند", lat: 28.6139, lng: 77.2090 },
+   { cid: "UC6RJ7-PaXg6TIH2BzZfTV7w", name: "Times Now", city: "مومباي — الهند", lat: 19.0760, lng: 72.8777 },
+   { cid: "UCZFMm1mMw0F81Z37aaEzTUA", name: "NDTV", city: "نيودلهي — الهند", lat: 28.6000, lng: 77.2200 },
+-  { cid: "UCYPvAwZP8pZhSMW8qs7cVCw", name: "Aaj Tak", city: "نيودلهي — الهند", lat: 28.6250, lng: 77.2000 },
++  { cid: "UCYPvAwZP8pZhSMW8qs7cVCw", name: "India Today", city: "نوي‌دا — الهند", lat: 28.5700, lng: 77.3200 },  // Batch 72: this cid is India Today (Noida)
+   { cid: "UCd94YCD7yp6d-YZSRYWyeFA", name: "CGTN", city: "بكين — الصين", lat: 39.9042, lng: 116.4074 },
+   { cid: "UCSPEjw8F2nQDtmUKPFNF7_A", name: "NHK WORLD-JAPAN", city: "طوكيو — اليابان", lat: 35.6762, lng: 139.6503 },
+   { cid: "UC83jt4dlz1Gjl58fzQrrKZg", name: "CNA", city: "سنغافورة", lat: 1.3521, lng: 103.8198 },
++  { cid: "UCi97xPhaYMe9HAzLCh8CC9g", name: "القاهرة الإخبارية", city: "القاهرة — مصر", lat: 30.0444, lng: 31.2357 },
++  { cid: "UCB6sc84dcg6VQGB_d89sx2g", name: "سي بي سي مصر", city: "القاهرة — مصر", lat: 30.0620, lng: 31.2490 },
++  { cid: "UC9_XmAwE5szLHF76FjMylaw", name: "إم تي في لبنان", city: "بيروت — لبنان", lat: 33.8938, lng: 35.5016 },
++  { cid: "UC7raIdFUzRZDaMPOpMZ_2PA", name: "الجديد", city: "بيروت — لبنان", lat: 33.8890, lng: 35.4920 },
++  { cid: "UCyscVWiJELkATSuU-RF2NLg", name: "الحرة", city: "واشنطن — أمريكا", lat: 38.8977, lng: -77.0365 },
++  { cid: "UC5GvVahlgulCyo4cshSmbcg", name: "TRT عربي", city: "إسطنبول — تركيا", lat: 41.0150, lng: 28.9900 },
++  { cid: "UC5H45mcbuKR3aGRTpOO7Btg", name: "روسيا اليوم", city: "موسكو — روسيا", lat: 55.7558, lng: 37.6173 },
++  { cid: "UC_vt34wimdCzdkrzVejwX9g", name: "جيو نيوز", city: "كراتشي — باكستان", lat: 24.8607, lng: 67.0011 },
++  { cid: "UCJekW1Vj5fCVEGdye_mBN6Q", name: "سماء تي في", city: "كراتشي — باكستان", lat: 24.8700, lng: 67.0100 },
++  { cid: "UCG7xCQTxgy93j6r49wl48rw", name: "دنيا نيوز", city: "لاهور — باكستان", lat: 31.5497, lng: 74.3433 },
++  { cid: "UCRWFSbif-RFENbBrSiez1DA", name: "ABP News", city: "نوي‌دا — الهند", lat: 28.5750, lng: 77.3250 },
++  { cid: "UCIvaYmXn910QMdemBG3v1pQ", name: "زي نيوز", city: "نوي‌دا — الهند", lat: 28.5780, lng: 77.3280 },
++  { cid: "UCPP3etACgdUWvizcES1dJ8Q", name: "News18 India", city: "نوي‌دا — الهند", lat: 28.5650, lng: 77.3150 },
++  { cid: "UCBgTP2LOFVPmq15W-RH-WXA", name: "TRT Haber", city: "أنقرة — تركيا", lat: 39.9334, lng: 32.8597 },
++  { cid: "UCKQhfw-lzz0uKnE1fY1PsAA", name: "A Haber", city: "إسطنبول — تركيا", lat: 41.0200, lng: 29.0000 },
++  { cid: "UCV6zcRug6Hqp1UX_FdyUeBg", name: "CNN TÜRK", city: "إسطنبول — تركيا", lat: 41.0250, lng: 28.9750 },
++  { cid: "UC1_E8NeF5QHY2dtdLRBCCLA", name: "Africanews", city: "بوانت نوار — الكونغو", lat: -4.7790, lng: 11.8450 },
++  { cid: "UChLtXXpo4Ge1ReTEboVvTDg", name: "Global News", city: "تورونتو — كندا", lat: 43.6532, lng: -79.3832 },
++  { cid: "UCi7Zk9baY1tvdlgxIML8MXg", name: "CTV News", city: "تورونتو — كندا", lat: 43.6700, lng: -79.3950 },  // Batch 72: verified wave 2
+ ];
+ const CHANNEL_GEOJSON: GeoJSON.FeatureCollection = {
+   type: "FeatureCollection",
+@@ -163,6 +182,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   const [viewingCam, setViewingCam] = useState<CameraItem | null>(null);  // Batch 60: side live window
+   const [camThumbs, setCamThumbs] = useState<{ cam: CameraItem; x: number; y: number }[]>([]);  // Batch 60: zoom>=13 previews
+   const [chanThumbs, setChanThumbs] = useState<{ ch: (typeof CHANNEL_POINTS)[number]; x: number; y: number }[]>([]);
++  const [newsErr, setNewsErr] = useState("");  // Batch 72: last createNewsLayer error, shown in HUD
+   const [newsDebug, setNewsDebug] = useState("NEWS-DIAG …");  // Batch 71  // Batch 67: zoom>=11 channel mini-screens
+   const camListRef = useRef<CameraItem[]>([]);  // Batch 60: latest cameras for map-move handler
+   // Batch 67: channel click -> the SAME bottom side window as cameras,
+@@ -941,7 +961,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     const map = mapRef.current;
+     if (!map) return;
+     const ensure = () => {
+-      if (map.getSource("points")) return;
++      if (!map.getSource("points")) {  // Batch 72: was early-return — skipped news/channels when main source existed
+       map.addSource("points", { type: "geojson", data: pointsToGeoJSON() });
+       map.addLayer({
+         id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
+@@ -967,6 +987,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+           "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
+         },
+       });
++      }  // Batch 72 close points-source guard
+       // Batch 65: live-TV channel HQ points layer
+       if (!map.getSource("channels")) {
+         map.addSource("channels", { type: "geojson", data: CHANNEL_GEOJSON });
+@@ -978,7 +999,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+           },
+         });
+       }
+-      try { createNewsLayer(map); } catch (err) { setNewsDebug(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`); }
++      try { createNewsLayer(map); } catch (err) { setNewsErr(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`); }  // Batch 72
+     };
+     if (map.isStyleLoaded()) ensure();
+     else map.once("load", ensure);
+@@ -1000,7 +1021,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     const map = mapRef.current;
+     if (!map) return;
+     if (map.isStyleLoaded()) {
+-      try { createNewsLayer(map); } catch { /* surfaced in the debug HUD */ }
++      try { createNewsLayer(map); setNewsErr(""); } catch (err) { setNewsErr(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`); }  // Batch 72
+     }
+     const src = map.getSource("news-points") as maplibregl.GeoJSONSource | undefined;
+     if (src) src.setData(newsToGeoJSON(newsPoints));
+@@ -1009,13 +1030,37 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     }
+   }, [newsPoints.map((p) => p.id).join(","), styleEpoch, showNews]);
+ 
+-  // Batch 71: on-map news-layer diagnostic (visible in screenshots)
++  // Batch 71: on-map news-layer diagnostic (visible in screenshots); Batch 72 appends the real creation error
+   useEffect(() => {
+     const map = mapRef.current;
+     const srcOk = !!map?.getSource("news-points");
+     const layOk = !!map?.getLayer("points-news-direct");
+-    setNewsDebug(`SRC:${srcOk ? "OK" : "NO"} LAY:${layOk ? "OK" : "NO"} NEWS:${newsPoints.length} CLI:${clientNewsPoints.length} BE:${newsQ.data?.points?.length ?? 0} IT:${clientNewsQ.data?.items?.length ?? 0} ERR:${clientNewsQ.isError ? 1 : 0}/${newsQ.isError ? 1 : 0}`);
+-  }, [newsPoints.length, clientNewsPoints.length, newsQ.data, clientNewsQ.data, clientNewsQ.isError, newsQ.isError, styleEpoch]);
++    setNewsDebug(`SRC:${srcOk ? "OK" : "NO"} LAY:${layOk ? "OK" : "NO"} NEWS:${newsPoints.length} CLI:${clientNewsPoints.length} BE:${newsQ.data?.points?.length ?? 0} IT:${clientNewsQ.data?.items?.length ?? 0} ERR:${clientNewsQ.isError ? 1 : 0}/${newsQ.isError ? 1 : 0}${newsErr ? " E:" + newsErr : ""}`);
++  }, [newsPoints.length, clientNewsPoints.length, newsQ.data, clientNewsQ.data, clientNewsQ.isError, newsQ.isError, styleEpoch, newsErr]);
++
++  // Batch 72: the news layer must appear even if ensure() raced a style reload —
++  // retry on load + every styledata until source+layer both exist; keep errors visible.
++  useEffect(() => {
++    const map = mapRef.current;
++    if (!map) return;
++    const tryCreate = () => {
++      if (!map.getStyle()) return;
++      if (map.getSource("news-points") && map.getLayer("points-news-direct")) { setNewsErr(""); return; }
++      try {
++        createNewsLayer(map);
++        const src = map.getSource("news-points") as maplibregl.GeoJSONSource | undefined;
++        if (src) src.setData(newsToGeoJSON(newsPointsRef.current));
++        setNewsErr("");
++      } catch (err) {
++        setNewsErr(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`);
++      }
++    };
++    if (map.isStyleLoaded()) tryCreate();
++    else map.once("load", tryCreate);
++    map.on("styledata", tryCreate);
++    return () => { map.off("styledata", tryCreate); };
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [styleEpoch]);
+ 
+   // Batch 65: channel layer visibility toggle
+   useEffect(() => {

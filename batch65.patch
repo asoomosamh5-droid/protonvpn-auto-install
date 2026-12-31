@@ -1,0 +1,509 @@
+diff --git a/backend/app/api/v1/map.py b/backend/app/api/v1/map.py
+index dee5d97..f822ef4 100644
+--- a/backend/app/api/v1/map.py
++++ b/backend/app/api/v1/map.py
+@@ -16,7 +16,7 @@ from sqlalchemy import func, or_, select
+ from app.api.deps import require_permission
+ from app.core.database import AsyncSessionLocal
+ from app.db.models import Country, Event, Location, NewsArticle, NewsSource, SocialPost
+-from app.services.geo import resolve_display_coordinates
++from app.services.geo import match_city_in_text, match_country_in_text, resolve_display_coordinates  # Batch 65
+ 
+ router = APIRouter(prefix="/map", tags=["map"],
+                    dependencies=[Depends(require_permission("map:read"))])
+@@ -170,6 +170,51 @@ async def map_overview(
+     }
+ 
+ 
++def _text_city_coords(*texts):  # Batch 65
++    """Gazetteer city match in the record's own text (title/summary)."""
++    joined = " ".join(t for t in texts if t)[:600]
++    if not joined.strip():
++        return None, None
++    city = match_city_in_text(joined)
++    if not city:
++        return None, None
++    coords = {"latitude": city["latitude"], "longitude": city["longitude"],
++              "precision": "city",
++              "coordinate_source": "builtin-gazetteer-v1:city-centre-text",
++              "verification_status": "gazetteer", "approx": False}
++    return coords, city
++
++
++def _text_country_coords(text, countries):  # Batch 65
++    """Country-name match in the record's own text -> centroid (approx)."""
++    if not countries:
++        return None
++    m = match_country_in_text(text or "", countries)
++    if not m:
++        return None
++    c = m[0]
++    if c.latitude is None or c.longitude is None:
++        return None
++    return {"latitude": c.latitude, "longitude": c.longitude,
++            "precision": "country_centroid",
++            "coordinate_source": "builtin-gazetteer-v1:country-text",
++            "verification_status": c.verification_status or "unknown", "approx": True}
++
++
++def _spread_approx(coords, rid):  # Batch 65
++    """Deterministically spread country-centroid (approx) points around
++    the centroid so stacked articles become individually visible dots.
++    Stays flagged approx / country precision — placement is country-level."""
++    if not coords or not coords.get("approx"):
++        return coords
++    h1 = ((rid * 2654435761) % 10000) / 10000.0
++    h2 = (((rid * 40503) ^ 0x9E3779B9) % 10000) / 10000.0
++    out = dict(coords)
++    out["latitude"] = max(-85.0, min(85.0, coords["latitude"] + (h1 - 0.5) * 1.4))
++    out["longitude"] = max(-180.0, min(180.0, coords["longitude"] + (h2 - 0.5) * 1.4))
++    return out
++
++
+ @router.get("/news")
+ async def map_news(
+     date_from: Optional[datetime] = None, date_to: Optional[datetime] = None,
+@@ -209,12 +254,22 @@ async def map_news(
+             source_names = {i: n for i, n in (await session.execute(
+                 select(NewsSource.id, NewsSource.name).where(NewsSource.id.in_(sids)))).all()}
+         points = []
++    scanned = 0  # Batch 65
+     for a in articles:
++        scanned += 1
+         coords = resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id))
++        text_city = None
++        if not coords or coords.get("approx"):
++            tc, text_city = _text_city_coords(a.title, a.title_ar, a.summary)  # Batch 65: real city named in the headline
++            if tc:
++                coords = tc
++        if not coords:
++            coords = _text_country_coords(" ".join(t for t in (a.title, a.title_ar, a.summary) if t)[:600], list(countries.values()))  # Batch 65
+         if not coords:
+             continue
+         if verified_only and coords.get("approx"):
+             continue
++        coords = _spread_approx(coords, a.id)  # Batch 65
+         eff_score = a.manual_threat_score if a.manual_threat_score is not None else a.threat_score
+         eff_level = a.manual_threat_level if a.manual_threat_score is not None else a.threat_level
+         loc = locations.get(a.location_id)
+@@ -230,11 +285,13 @@ async def map_news(
+             "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
+             "threat_score": eff_score, "threat_level": eff_level,
+             "verification_status_record": a.verification_status,
+-            "city": loc.city if loc else None, "place_name": loc.place_name if loc else None,
++            "city": loc.city if loc else (text_city["name_ar"] if text_city else None), "place_name": loc.place_name if loc else (f"{text_city['name_ar']} ({text_city['name_en']})" if text_city else None),  # Batch 65
+             "time_type": "publication_time",
+             "article_metadata_geo": meta_geo,
+         }))
+-    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": len(articles)}  # Batch 64
++        if len(points) >= limit:
++            break  # Batch 65: stop scanning once the quota is full
++    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 65
+ 
+ 
+ @router.get("/events")
+@@ -259,12 +316,22 @@ async def map_events(
+             session, {e.country_id for e in events if e.country_id},
+             {e.location_id for e in events if e.location_id})
+         points = []
++    scanned = 0  # Batch 65
+     for e in events:
++        scanned += 1
+         coords = resolve_display_coordinates(locations.get(e.location_id), countries.get(e.country_id))
++        text_city = None
++        if not coords or coords.get("approx"):
++            tc, text_city = _text_city_coords(e.title, e.description)  # Batch 65
++            if tc:
++                coords = tc
++        if not coords:
++            coords = _text_country_coords(" ".join(t for t in (e.title, e.description) if t)[:600], list(countries.values()))  # Batch 65
+         if not coords:
+             continue
+         if verified_only and coords.get("approx"):
+             continue
++        coords = _spread_approx(coords, e.id)  # Batch 65
+         loc = locations.get(e.location_id)
+         meta_geo = {}
+         points.append(_point("event", e.id, e.title, None, e.start_at, coords, {
+@@ -278,7 +345,9 @@ async def map_events(
+             "article_id": None,  # articles linked to this event (for review queue) — populated later
+             "event_metadata_geolocation": meta_geo,
+         }))
+-    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": len(events)}  # Batch 64
++        if len(points) >= limit:
++            break  # Batch 65
++    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 65
+ 
+ 
+ @router.get("/social")
+diff --git a/frontend/src/components/feed/camera-viewer.tsx b/frontend/src/components/feed/camera-viewer.tsx
+index c303a9d..6801a1b 100644
+--- a/frontend/src/components/feed/camera-viewer.tsx
++++ b/frontend/src/components/feed/camera-viewer.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import { useEffect, useRef, useState } from "react";
+-import { Crosshair, ExternalLink, X } from "lucide-react";
++import { Crosshair, ExternalLink, Video, X } from "lucide-react";  // Batch 65: Video placeholder
+ 
+ import { AuthedImg } from "@/components/feed/authed-img";
+ import type { CameraItem } from "@/lib/api";
+@@ -99,7 +99,7 @@ export function CameraViewer({
+     camera.latitude != null && camera.longitude != null
+       ? `${camera.latitude.toFixed(4)}°, ${camera.longitude.toFixed(4)}°`
+       : null;
+-  const camCode = `CAM-${camera.provider_camera_id || camera.id}`;
++  const camCode = `CAM-${String(camera.id).padStart(4, "0")}`;  // Batch 65: short OSIRIS-style id
+   const typeLabel =
+     camera.content_type === "LIVE_STREAM"
+       ? t("cam_liveStream")
+@@ -163,7 +163,11 @@ export function CameraViewer({
+             />
+           </div>
+         ) : (
+-          <div className="flex aspect-video w-full shrink-0 items-center justify-center bg-black">
++          <div className="relative flex aspect-video w-full shrink-0 items-center justify-center bg-black">
++            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-cyan-400/60">
++              <Video className="h-8 w-8" aria-hidden="true" />
++              <span className="text-[11px] font-bold">{lang === "ar" ? "بانتظار صورة الكاميرا..." : "Waiting for camera frame..."}</span>
++            </div>
+             <AuthedImg
+               cameraId={camera.id}
+               alt={camera.name}
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index a712d5d..556fb34 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -13,7 +13,7 @@ import Link from "next/link";
+ import { Badge } from "@/components/ui/badge";
+ import { Button } from "@/components/ui/button";
+ import { Card } from "@/components/ui/card";
+-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
++import { EmptyState, LoadingState, Pagination } from "@/components/feed/states";  // Batch 65: overview errors no longer block the map
+ import { api, type MapPoint, type CameraItem, type CameraSourceItem, type SatelliteSceneItem, type SatelliteSearchQuery, type SatelliteProviderItem } from "@/lib/api";
+ import { bbToCenter, bbToPolygon, acqColor } from "@/lib/satellite-geo";
+ import { useI18n } from "@/lib/i18n";
+@@ -36,6 +36,31 @@ const OFM_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark";
+ const COUNTRIES_URL = "https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json";
+ type BasemapKind = "satellite" | "dark" | "light";
+ const KIND_COLORS: Record<string, string> = { news: "#2dd4bf", event: "#f59e0b", social_post: "#a78bfa" };
++// Batch 65: live-TV channel points at their real HQ cities (click opens
++// the channel popup / official HLS side viewer for Al Jazeera family).
++const CHANNEL_POINTS: { cid: string; name: string; city: string; lat: number; lng: number; hls?: string }[] = [
++  { cid: "UCfiwzLy-8yKzIbsmZTzxDgw", name: "الجزيرة", city: "الدوحة — قطر", lat: 25.2854, lng: 51.5310, hls: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },
++  { cid: "UCNye-wNBqNL5ZzHSJj3l8Bg", name: "Al Jazeera English", city: "الدوحة — قطر", lat: 25.3200, lng: 51.4700, hls: "https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8" },
++  { cid: "UCIJXOvggjKtCagMfxvcCzAA", name: "سكاي نيوز عربية", city: "أبوظبي — الإمارات", lat: 24.4539, lng: 54.3773 },
++  { cid: "UCelk6aHijZq-GJBBB9YpReA", name: "بي بي سي نيوز عربي", city: "لندن — بريطانيا", lat: 51.5180, lng: -0.1430 },
++  { cid: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", city: "الدوحة — قطر", lat: 25.2500, lng: 51.5600, hls: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },
++  { cid: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", city: "دبي — الإمارات", lat: 25.1000, lng: 55.1600 },
++  { cid: "UCknLrEdhRCp1aegoMqRaCZg", name: "DW News", city: "بون — ألمانيا", lat: 50.7374, lng: 7.0982 },
++  { cid: "UCCCPCZNChQdGa9EkATeye4g", name: "France 24", city: "باريس — فرنسا", lat: 48.8260, lng: 2.2790 },
++  { cid: "UCCv1Pd24oPErw5S7zJWltnQ", name: "الجزيرة مباشر", city: "الدوحة — قطر", lat: 25.3000, lng: 51.6000, hls: "https://live-hls-apps-ajm-fa.getaj.net/AJM/index.m3u8" },
++  { cid: "UCrj5BGAhtWxDfqbza9T9hqA", name: "الحدث", city: "دبي — الإمارات", lat: 25.1300, lng: 55.1900 },
++  { cid: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", city: "دبي — الإمارات", lat: 25.0800, lng: 55.1300 },
++  { cid: "UC30ditU5JI16o5NbFsHde_Q", name: "DW عربية", city: "بون — ألمانيا", lat: 50.7000, lng: 7.0600 },
++  { cid: "UCMzjDiWXZgo3iwSxEn6by4A", name: "سي إن بي سي عربية", city: "دبي — الإمارات", lat: 25.1600, lng: 55.2200 },
++];
++const CHANNEL_GEOJSON: GeoJSON.FeatureCollection = {
++  type: "FeatureCollection",
++  features: CHANNEL_POINTS.map((c) => ({
++    type: "Feature",
++    geometry: { type: "Point", coordinates: [c.lng, c.lat] },
++    properties: { cid: c.cid, name: c.name, city: c.city, hls: c.hls ?? "" },
++  })),
++};
+ 
+ function kindBadge(kind: string, t: ReturnType<typeof useI18n>["t"]) {
+   if (kind === "event") return <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/40" variant="outline">{t("ai_events")}</Badge>;
+@@ -84,6 +109,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   const [clusterPoints, setClusterPoints] = useState<MapPoint[] | null>(null);
+   const [connectorD, setConnectorD] = useState<string | null>(null);
+   const [showCameras, setShowCameras] = useState(true);
++  const [showChannels, setShowChannels] = useState(true);  // Batch 65: TV channel HQ points
+   const [camVerif, setCamVerif] = useState<"all" | "verified" | "unverified">("all");
+   const [camContentType, setCamContentType] = useState<"all" | "LIVE_STREAM" | "SNAPSHOT" | "METADATA_ONLY">("all");
+   const [showSatellites, setShowSatellites] = useState(false);
+@@ -134,7 +160,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     threat_level: threatLevel || undefined,
+   };
+ 
+-  const overview = useQuery({ queryKey: ["map-overview", query], queryFn: () => api.getMapOverview(query), retry: false });
++  const overview = useQuery({ queryKey: ["map-overview", query], queryFn: () => api.getMapOverview(query), retry: 1 });  // Batch 65
+   const meta = useQuery({ queryKey: ["meta"], queryFn: api.getMeta, retry: false });
+   const newsQ = useQuery({
+     queryKey: ["map-news", query, showNews],
+@@ -641,6 +667,71 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       setSelected(found);
+       setSatSelected(null);
+     });
++    // Batch 65: channel point click -> mini popup (official HLS side viewer / Live TV page)
++    map.on("click", "points-channel", (e) => {
++      const f = e.features?.[0];
++      if (!f) return;
++      const pr = f.properties as { cid: string; name: string; city: string; hls?: string };
++      const ch = CHANNEL_POINTS.find((c) => c.cid === pr.cid);
++      if (!ch) return;
++      popupRef.current?.remove();
++      const wrap = document.createElement("div");
++      wrap.className = "space-y-1.5 p-3 text-start";
++      wrap.dir = "auto";
++      const head = document.createElement("div");
++      head.className = "flex flex-wrap items-center gap-1.5 pe-6";
++      const badge = document.createElement("span");
++      badge.style.cssText = "font-size:10px;font-weight:800;padding:1px 7px;border-radius:3px;border:1px solid #e879f9;color:#f0abfc";
++      badge.textContent = "بث مباشر";
++      head.appendChild(badge);
++      wrap.appendChild(head);
++      const h = document.createElement("h4");
++      h.style.cssText = "font-size:13px;font-weight:700;line-height:1.4";
++      h.textContent = ch.name;
++      wrap.appendChild(h);
++      const meta = document.createElement("p");
++      meta.className = "text-[11px]";
++      meta.style.color = "hsl(var(--muted-foreground))";
++      meta.textContent = ch.city;
++      wrap.appendChild(meta);
++      if (ch.hls) {
++        const playBtn = document.createElement("button");
++        playBtn.type = "button";
++        playBtn.textContent = "▶ مشاهدة الآن";
++        playBtn.style.cssText = "width:100%;margin-top:6px;padding:6px 10px;font-size:12px;font-weight:800;color:#06202b;background:linear-gradient(90deg,#e879f9,#22d3ee);border:none;border-radius:4px;cursor:pointer";
++        playBtn.addEventListener("click", () => {
++          setViewingCam({ id: 900000 + CHANNEL_POINTS.indexOf(ch), name: ch.name, source_url: null, stream_url: ch.hls ?? null, location_name: ch.city, latitude: ch.lat, longitude: ch.lng, content_type: "LIVE_STREAM", provider_camera_id: ch.cid, camera_type: "TV", status: "live", country_code: "" } as unknown as CameraItem);
++          popupRef.current?.remove();
++          popupRef.current = null;
++        });
++        wrap.appendChild(playBtn);
++      }
++      const links = document.createElement("div");
++      links.className = "flex flex-wrap gap-3 pt-1";
++      const a1 = document.createElement("a");
++      a1.href = "/live-tv";
++      a1.className = "text-[12px] font-bold hover:underline";
++      a1.style.color = "hsl(var(--primary))";
++      a1.textContent = "صفحة البث المباشر";
++      links.appendChild(a1);
++      const a2 = document.createElement("a");
++      a2.href = `https://www.youtube.com/channel/${ch.cid}/live`;
++      a2.target = "_blank";
++      a2.rel = "noopener noreferrer";
++      a2.className = "text-[12px] hover:underline";
++      a2.style.color = "hsl(var(--primary))";
++      a2.textContent = "يوتيوب مباشر";
++      links.appendChild(a2);
++      wrap.appendChild(links);
++      const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: false, maxWidth: "300px", offset: 14 })
++        .setLngLat([ch.lng, ch.lat])
++        .setDOMContent(wrap)
++        .addTo(map);
++      popupRef.current = popup;
++      popup.on("close", () => { if (popupRef.current === popup) popupRef.current = null; });
++    });
++    map.on("mouseenter", "points-channel", () => { map.getCanvas().style.cursor = "pointer"; });
++    map.on("mouseleave", "points-channel", () => { map.getCanvas().style.cursor = ""; });
+     mapRef.current = map;
+     map.on("moveend", updateCamThumbs);  // Batch 60: refresh floating previews
+     (window as unknown as { __intelMap?: maplibregl.Map }).__intelMap = map;
+@@ -806,6 +897,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+           "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
+         },
+       });
++      // Batch 65: live-TV channel HQ points layer
++      if (!map.getSource("channels")) {
++        map.addSource("channels", { type: "geojson", data: CHANNEL_GEOJSON });
++        map.addLayer({
++          id: "points-channel", type: "circle", source: "channels",
++          paint: {
++            "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4, 10, 6, 14, 8],
++            "circle-color": "#e879f9", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
++          },
++        });
++      }
+     };
+     if (map.isStyleLoaded()) ensure();
+     else map.once("load", ensure);
+@@ -822,6 +924,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [points.map((p) => `${p.kind}:${p.id}`).join(","), styleEpoch]);
+ 
++  // Batch 65: channel layer visibility toggle
++  useEffect(() => {
++    const map = mapRef.current;
++    if (!map) return;
++    const apply = () => {
++      if (map.getLayer("points-channel")) map.setLayoutProperty("points-channel", "visibility", showChannels ? "visible" : "none");
++    };
++    if (map.isStyleLoaded()) apply();
++    else map.once("load", apply);
++  }, [showChannels, styleEpoch]);
++
+   // Batch 20: fetch country polygons once; tag ISO3 into properties.
+   useEffect(() => {
+     let cancelled = false;
+@@ -969,7 +1082,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+         </div>
+       )}
+ 
+-      {loading && view === "map" ? <LoadingState rows={3} /> : overview.isError ? <ErrorState onRetry={() => overview.refetch()} /> : null}
++      {loading && view === "map" ? (<p className="text-[11px] text-cyan-300/80">{lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points..."}</p>) : null}  // Batch 65: slim status line, never a blocking block
+ 
+       {view === "map" ? (
+         <div ref={wrapRef} className="relative flex-1 min-h-0">
+@@ -1053,6 +1166,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+                   { label: t("ai_events"), color: "#f59e0b", checked: showEvents, set: setShowEvents, aria: t("ai_events") },
+                   { label: t("nav_social"), color: "#a78bfa", checked: showSocial, set: setShowSocial, aria: t("nav_social") },
+                   { label: t("cam_layer"), color: "#10b981", checked: showCameras, set: setShowCameras, aria: t("cam_layer") },
++                  { label: lang === "ar" ? "قنوات مباشرة" : "Live channels", color: "#e879f9", checked: showChannels, set: setShowChannels, aria: lang === "ar" ? "قنوات مباشرة" : "Live channels" },  // Batch 65
+                   { label: t("sat_layer"), color: "#38bdf8", checked: showSatellites, set: setShowSatellites, aria: t("toggle_sat_layer") },
+                 ]).map((row) => (
+                   <label key={row.label} className="flex cursor-pointer items-center gap-1.5">
+@@ -1070,6 +1184,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+               <input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("ai_events")} />
+               <span className="text-muted-foreground">{t("cam_layer")}:</span>
+               <input type="checkbox" checked={showCameras} onChange={(e) => setShowCameras(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("cam_layer")} />
++              <span className="text-muted-foreground">{lang === "ar" ? "قنوات:" : "Channels:"}</span>
++              <input type="checkbox" checked={showChannels} onChange={(e) => setShowChannels(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={lang === "ar" ? "قنوات مباشرة" : "Live channels"} />
+               <span className="text-muted-foreground">{t("sat_layer")}:</span>
+               <input type="checkbox" checked={showSatellites} onChange={(e) => setShowSatellites(e.target.checked)} className="w-3 h-3 rounded border border-input bg-background text-primary" aria-label={t("toggle_sat_layer")} />
+             </div>
+diff --git a/frontend/src/components/feed/live-tv.tsx b/frontend/src/components/feed/live-tv.tsx
+index dce0a7f..6c8a1d5 100644
+--- a/frontend/src/components/feed/live-tv.tsx
++++ b/frontend/src/components/feed/live-tv.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useState } from "react";
++import { useEffect, useRef, useState } from "react";  // Batch 65: HlsPlayer
+ import { ExternalLink, Play, Tv } from "lucide-react";
+ 
+ import { Badge } from "@/components/ui/badge";
+@@ -21,29 +21,66 @@ import { cn } from "@/lib/utils";
+  * poster with a play affordance; the iframe mounts only on demand,
+  * and the direct YouTube live link is always one click away.
+  */
+-export const LIVE_CHANNELS = [
+-  { channelId: "UCfiwzLy-8yKzIbsmZTzxDgw", name: "الجزيرة", latinName: "Al Jazeera Arabic", language: "ar" },
+-  { channelId: "UCNye-wNBqNL5ZzHSJj3l8Bg", name: "Al Jazeera English", latinName: "", language: "en" },
++export const LIVE_CHANNELS: { channelId: string; name: string; latinName: string; language: string; hlsUrl?: string }[] = [  // Batch 65: hlsUrl = official HLS (Al Jazeera family)
++  { channelId: "UCfiwzLy-8yKzIbsmZTzxDgw", name: "الجزيرة", latinName: "Al Jazeera Arabic", language: "ar", hlsUrl: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },  // Batch 65
++  { channelId: "UCNye-wNBqNL5ZzHSJj3l8Bg", name: "Al Jazeera English", latinName: "", language: "en", hlsUrl: "https://live-hls-apps-aje-fa.getaj.net/AJE/index.m3u8" },  // Batch 65
+   { channelId: "UCIJXOvggjKtCagMfxvcCzAA", name: "سكاي نيوز عربية", latinName: "Sky News Arabia", language: "ar" },
+   { channelId: "UCelk6aHijZq-GJBBB9YpReA", name: "بي بي سي نيوز عربي", latinName: "BBC News Arabic", language: "ar" },
+-  { channelId: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", latinName: "Aljazeera Net", language: "ar" },
++  { channelId: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", latinName: "Aljazeera Net", language: "ar", hlsUrl: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },  // Batch 65
+   { channelId: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", latinName: "Al Arabiya TV", language: "ar" },
+   { channelId: "UCknLrEdhRCp1aegoMqRaCZg", name: "DW News", latinName: "Deutsche Welle", language: "en" },
+   { channelId: "UCCCPCZNChQdGa9EkATeye4g", name: "France 24", latinName: "", language: "en" },
+-  { channelId: "UCCv1Pd24oPErw5S7zJWltnQ", name: "الجزيرة مباشر", latinName: "Al Jazeera Mubasher", language: "ar" },
++  { channelId: "UCCv1Pd24oPErw5S7zJWltnQ", name: "الجزيرة مباشر", latinName: "Al Jazeera Mubasher", language: "ar", hlsUrl: "https://live-hls-apps-ajm-fa.getaj.net/AJM/index.m3u8" },  // Batch 65
+   { channelId: "UCrj5BGAhtWxDfqbza9T9hqA", name: "الحدث", latinName: "Al Hadath", language: "ar" },
+   { channelId: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", latinName: "Asharq News", language: "ar" },
+   { channelId: "UC30ditU5JI16o5NbFsHde_Q", name: "DW عربية", latinName: "DW Arabic", language: "ar" },
+   { channelId: "UCMzjDiWXZgo3iwSxEn6by4A", name: "سي إن بي سي عربية", latinName: "CNBC Arabia", language: "ar" },
+-] as const;
++];
++
++function HlsPlayer({ src, title }: { src: string; title: string }) {  // Batch 65: official HLS channels
++  const ref = useRef<HTMLVideoElement | null>(null);
++  useEffect(() => {
++    const video = ref.current;
++    if (!video) return;
++    let cancelled = false;
++    if (video.canPlayType("application/vnd.apple.mpegurl")) {
++      video.src = src;
++      return;
++    }
++    let hls: { destroy: () => void } | null = null;
++    import("hls.js")
++      .then((mod) => {
++        if (cancelled || !ref.current) return;
++        const Hls = mod.default;
++        if (!Hls.isSupported()) return;
++        const player = new Hls();
++        hls = player;
++        player.loadSource(src);
++        player.attachMedia(ref.current);
++      })
++      .catch(() => undefined);
++    return () => {
++      cancelled = true;
++      hls?.destroy();
++    };
++  }, [src]);
++  return (
++    <video ref={ref} className="aspect-video w-full bg-black" controls autoPlay muted playsInline title={title} aria-label={title} />
++  );
++}
+ 
+ export function LiveTv() {
+   const { t, lang } = useI18n();
+   // Batch 40: live_stream embeds are dead — resolve the channel's
+   // current live videoId via the backend, then embed by id.
+-  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string; liveStream?: boolean };  // Batch 64
++  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string; liveStream?: boolean; hlsUrl?: string };  // Batch 65
+   const [status, setStatus] = useState<Record<string, LiveState>>({});
+   const play = async (id: string) => {
++    const meta = LIVE_CHANNELS.find((c) => c.channelId === id);  // Batch 65
++    if (meta?.hlsUrl) {  // official HLS (Al Jazeera family) — plays everywhere, no resolver needed
++      setStatus((p) => ({ ...p, [id]: { state: "ready", hlsUrl: meta.hlsUrl } }));
++      return;
++    }
+     setStatus((p) => ({ ...p, [id]: { state: "loading" } }));
+     // Batch 64: backend resolver first (exact current videoId). If the
+     // server IP is walled by YouTube (Render datacenter), fall back to
+@@ -85,6 +122,9 @@ export function LiveTv() {
+             </div>
+ 
+             {st?.state === "ready" ? (
++              st.hlsUrl ? (
++                <HlsPlayer src={st.hlsUrl} title={ch.name} />  // Batch 65
++              ) : (
+               <iframe
+                 className="aspect-video w-full border-0 bg-black"
+                 src={st.liveStream ? `https://www.youtube.com/embed/live_stream?channel=${ch.channelId}` : `https://www.youtube.com/embed/${st.videoId}?autoplay=0`}  // Batch 64
+@@ -93,6 +133,7 @@ export function LiveTv() {
+                 allow="accelerometer; autoplay; encrypted-media; picture-in-picture; web-share"
+                 allowFullScreen
+               />
++              )
+             ) : st?.state === "offline" ? (
+               <div className="scanlines relative flex aspect-video w-full flex-col items-center justify-center gap-2.5 bg-black px-3 text-center">
+                 <span className="text-sm font-bold text-muted-foreground">{t("live_offline")}</span>
+diff --git a/frontend/src/theme/tactical.css b/frontend/src/theme/tactical.css
+index 55ff0a8..b9db53a 100644
+--- a/frontend/src/theme/tactical.css
++++ b/frontend/src/theme/tactical.css
+@@ -627,10 +627,11 @@ button.hud-list-item:hover {
+    popup floating at a random screen position. */
+ .hud-cam-viewer {
+   position: absolute;
+-  top: 12px;
+-  bottom: 12px;
++  top: 84px;  /* Batch 65: below the command topbar */
++  bottom: auto;
+   right: 12px;
+   width: min(440px, 94vw);
++  max-height: calc(100dvh - 150px);
+   display: flex;
+   flex-direction: column;
+   background: linear-gradient(165deg, rgba(13, 30, 46, 0.97), rgba(5, 12, 20, 0.96));
+@@ -639,7 +640,8 @@ button.hud-list-item:hover {
+   clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px);
+   animation: hudSlideIn 0.28s ease-out;
+   color: var(--tac-text);
+-  overflow: hidden;
++  overflow-y: auto;
++  overflow-x: hidden;
+ }
+ @keyframes hudSlideIn {
+   from { opacity: 0; transform: translateX(26px); }
+@@ -653,6 +655,7 @@ button.hud-list-item:hover {
+   border-bottom: 1px solid rgba(34, 211, 238, 0.22);
+   background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), transparent 70%);
+ }
++.hud-cam-viewer-meta > div { min-width: 0; }  /* Batch 65: long provider ids truncate, never spill */
+ .hud-cam-viewer-meta {
+   display: grid;
+   grid-template-columns: 1fr 1fr;

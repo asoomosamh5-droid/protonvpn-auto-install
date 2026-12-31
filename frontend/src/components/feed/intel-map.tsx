@@ -45,12 +45,12 @@ const CHANNEL_POINTS: { cid: string; name: string; city: string; lat: number; ln
   { cid: "UCIJXOvggjKtCagMfxvcCzAA", name: "سكاي نيوز عربية", city: "أبوظبي — الإمارات", lat: 24.4539, lng: 54.3773 },
   { cid: "UCelk6aHijZq-GJBBB9YpReA", name: "بي بي سي نيوز عربي", city: "لندن — بريطانيا", lat: 51.5180, lng: -0.1430 },
   { cid: "UC7nv41HpN5wqwjC2EQykymQ", name: "الجزيرة نت", city: "الدوحة — قطر", lat: 25.2500, lng: 51.5600, hls: "https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8" },
-  { cid: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", city: "دبي — الإمارات", lat: 25.1000, lng: 55.1600 },
+  { cid: "UCahpxixMCwoANAftn6IxkTg", name: "العربية", city: "الرياض — السعودية", lat: 24.7136, lng: 46.6753 },  // Batch 72: HQ Riyadh (was wrongly Dubai)
   { cid: "UCknLrEdhRCp1aegoMqRaCZg", name: "DW News", city: "بون — ألمانيا", lat: 50.7374, lng: 7.0982 },
   { cid: "UCCCPCZNChQdGa9EkATeye4g", name: "France 24", city: "باريس — فرنسا", lat: 48.8260, lng: 2.2790 },
   { cid: "UCCv1Pd24oPErw5S7zJWltnQ", name: "الجزيرة مباشر", city: "الدوحة — قطر", lat: 25.3000, lng: 51.6000, hls: "https://live-hls-apps-ajm-fa.getaj.net/AJM/index.m3u8" },
-  { cid: "UCrj5BGAhtWxDfqbza9T9hqA", name: "الحدث", city: "دبي — الإمارات", lat: 25.1300, lng: 55.1900 },
-  { cid: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", city: "دبي — الإمارات", lat: 25.0800, lng: 55.1300 },
+  { cid: "UCrj5BGAhtWxDfqbza9T9hqA", name: "الحدث", city: "الرياض — السعودية", lat: 24.6900, lng: 46.7200 },  // Batch 72: HQ Riyadh (was wrongly Dubai)
+  { cid: "UCRJUVYt9gjg8MnlGacySUdg", name: "الشرق للأخبار", city: "الرياض — السعودية", lat: 24.7000, lng: 46.6800 },  // Batch 72: HQ Riyadh (was wrongly Dubai)
   { cid: "UC30ditU5JI16o5NbFsHde_Q", name: "DW عربية", city: "بون — ألمانيا", lat: 50.7000, lng: 7.0600 },
   { cid: "UCMzjDiWXZgo3iwSxEn6by4A", name: "سي إن بي سي عربية", city: "دبي — الإمارات", lat: 25.1600, lng: 55.2200 },
   { cid: "UCupvZG-5ko_eiXAupbDfxWw", name: "CNN", city: "أتلانتا — أمريكا", lat: 33.7490, lng: -84.3880 },
@@ -71,10 +71,29 @@ const CHANNEL_POINTS: { cid: string; name: string; city: string; lat: number; ln
   { cid: "UCWEIPvoxRwn6llPOIn555rQ", name: "WION", city: "نيودلهي — الهند", lat: 28.6139, lng: 77.2090 },
   { cid: "UC6RJ7-PaXg6TIH2BzZfTV7w", name: "Times Now", city: "مومباي — الهند", lat: 19.0760, lng: 72.8777 },
   { cid: "UCZFMm1mMw0F81Z37aaEzTUA", name: "NDTV", city: "نيودلهي — الهند", lat: 28.6000, lng: 77.2200 },
-  { cid: "UCYPvAwZP8pZhSMW8qs7cVCw", name: "Aaj Tak", city: "نيودلهي — الهند", lat: 28.6250, lng: 77.2000 },
+  { cid: "UCYPvAwZP8pZhSMW8qs7cVCw", name: "India Today", city: "نوي‌دا — الهند", lat: 28.5700, lng: 77.3200 },  // Batch 72: this cid is India Today (Noida)
   { cid: "UCd94YCD7yp6d-YZSRYWyeFA", name: "CGTN", city: "بكين — الصين", lat: 39.9042, lng: 116.4074 },
   { cid: "UCSPEjw8F2nQDtmUKPFNF7_A", name: "NHK WORLD-JAPAN", city: "طوكيو — اليابان", lat: 35.6762, lng: 139.6503 },
   { cid: "UC83jt4dlz1Gjl58fzQrrKZg", name: "CNA", city: "سنغافورة", lat: 1.3521, lng: 103.8198 },
+  { cid: "UCi97xPhaYMe9HAzLCh8CC9g", name: "القاهرة الإخبارية", city: "القاهرة — مصر", lat: 30.0444, lng: 31.2357 },
+  { cid: "UCB6sc84dcg6VQGB_d89sx2g", name: "سي بي سي مصر", city: "القاهرة — مصر", lat: 30.0620, lng: 31.2490 },
+  { cid: "UC9_XmAwE5szLHF76FjMylaw", name: "إم تي في لبنان", city: "بيروت — لبنان", lat: 33.8938, lng: 35.5016 },
+  { cid: "UC7raIdFUzRZDaMPOpMZ_2PA", name: "الجديد", city: "بيروت — لبنان", lat: 33.8890, lng: 35.4920 },
+  { cid: "UCyscVWiJELkATSuU-RF2NLg", name: "الحرة", city: "واشنطن — أمريكا", lat: 38.8977, lng: -77.0365 },
+  { cid: "UC5GvVahlgulCyo4cshSmbcg", name: "TRT عربي", city: "إسطنبول — تركيا", lat: 41.0150, lng: 28.9900 },
+  { cid: "UC5H45mcbuKR3aGRTpOO7Btg", name: "روسيا اليوم", city: "موسكو — روسيا", lat: 55.7558, lng: 37.6173 },
+  { cid: "UC_vt34wimdCzdkrzVejwX9g", name: "جيو نيوز", city: "كراتشي — باكستان", lat: 24.8607, lng: 67.0011 },
+  { cid: "UCJekW1Vj5fCVEGdye_mBN6Q", name: "سماء تي في", city: "كراتشي — باكستان", lat: 24.8700, lng: 67.0100 },
+  { cid: "UCG7xCQTxgy93j6r49wl48rw", name: "دنيا نيوز", city: "لاهور — باكستان", lat: 31.5497, lng: 74.3433 },
+  { cid: "UCRWFSbif-RFENbBrSiez1DA", name: "ABP News", city: "نوي‌دا — الهند", lat: 28.5750, lng: 77.3250 },
+  { cid: "UCIvaYmXn910QMdemBG3v1pQ", name: "زي نيوز", city: "نوي‌دا — الهند", lat: 28.5780, lng: 77.3280 },
+  { cid: "UCPP3etACgdUWvizcES1dJ8Q", name: "News18 India", city: "نوي‌دا — الهند", lat: 28.5650, lng: 77.3150 },
+  { cid: "UCBgTP2LOFVPmq15W-RH-WXA", name: "TRT Haber", city: "أنقرة — تركيا", lat: 39.9334, lng: 32.8597 },
+  { cid: "UCKQhfw-lzz0uKnE1fY1PsAA", name: "A Haber", city: "إسطنبول — تركيا", lat: 41.0200, lng: 29.0000 },
+  { cid: "UCV6zcRug6Hqp1UX_FdyUeBg", name: "CNN TÜRK", city: "إسطنبول — تركيا", lat: 41.0250, lng: 28.9750 },
+  { cid: "UC1_E8NeF5QHY2dtdLRBCCLA", name: "Africanews", city: "بوانت نوار — الكونغو", lat: -4.7790, lng: 11.8450 },
+  { cid: "UChLtXXpo4Ge1ReTEboVvTDg", name: "Global News", city: "تورونتو — كندا", lat: 43.6532, lng: -79.3832 },
+  { cid: "UCi7Zk9baY1tvdlgxIML8MXg", name: "CTV News", city: "تورونتو — كندا", lat: 43.6700, lng: -79.3950 },  // Batch 72: verified wave 2
 ];
 const CHANNEL_GEOJSON: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
@@ -163,6 +182,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const [viewingCam, setViewingCam] = useState<CameraItem | null>(null);  // Batch 60: side live window
   const [camThumbs, setCamThumbs] = useState<{ cam: CameraItem; x: number; y: number }[]>([]);  // Batch 60: zoom>=13 previews
   const [chanThumbs, setChanThumbs] = useState<{ ch: (typeof CHANNEL_POINTS)[number]; x: number; y: number }[]>([]);
+  const [newsErr, setNewsErr] = useState("");  // Batch 72: last createNewsLayer error, shown in HUD
   const [newsDebug, setNewsDebug] = useState("NEWS-DIAG …");  // Batch 71  // Batch 67: zoom>=11 channel mini-screens
   const camListRef = useRef<CameraItem[]>([]);  // Batch 60: latest cameras for map-move handler
   // Batch 67: channel click -> the SAME bottom side window as cameras,
@@ -941,7 +961,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     const map = mapRef.current;
     if (!map) return;
     const ensure = () => {
-      if (map.getSource("points")) return;
+      if (!map.getSource("points")) {  // Batch 72: was early-return — skipped news/channels when main source existed
       map.addSource("points", { type: "geojson", data: pointsToGeoJSON() });
       map.addLayer({
         id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
@@ -967,6 +987,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
           "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
         },
       });
+      }  // Batch 72 close points-source guard
       // Batch 65: live-TV channel HQ points layer
       if (!map.getSource("channels")) {
         map.addSource("channels", { type: "geojson", data: CHANNEL_GEOJSON });
@@ -978,7 +999,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
           },
         });
       }
-      try { createNewsLayer(map); } catch (err) { setNewsDebug(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`); }
+      try { createNewsLayer(map); } catch (err) { setNewsErr(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`); }  // Batch 72
     };
     if (map.isStyleLoaded()) ensure();
     else map.once("load", ensure);
@@ -1000,7 +1021,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     const map = mapRef.current;
     if (!map) return;
     if (map.isStyleLoaded()) {
-      try { createNewsLayer(map); } catch { /* surfaced in the debug HUD */ }
+      try { createNewsLayer(map); setNewsErr(""); } catch (err) { setNewsErr(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`); }  // Batch 72
     }
     const src = map.getSource("news-points") as maplibregl.GeoJSONSource | undefined;
     if (src) src.setData(newsToGeoJSON(newsPoints));
@@ -1009,13 +1030,37 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     }
   }, [newsPoints.map((p) => p.id).join(","), styleEpoch, showNews]);
 
-  // Batch 71: on-map news-layer diagnostic (visible in screenshots)
+  // Batch 71: on-map news-layer diagnostic (visible in screenshots); Batch 72 appends the real creation error
   useEffect(() => {
     const map = mapRef.current;
     const srcOk = !!map?.getSource("news-points");
     const layOk = !!map?.getLayer("points-news-direct");
-    setNewsDebug(`SRC:${srcOk ? "OK" : "NO"} LAY:${layOk ? "OK" : "NO"} NEWS:${newsPoints.length} CLI:${clientNewsPoints.length} BE:${newsQ.data?.points?.length ?? 0} IT:${clientNewsQ.data?.items?.length ?? 0} ERR:${clientNewsQ.isError ? 1 : 0}/${newsQ.isError ? 1 : 0}`);
-  }, [newsPoints.length, clientNewsPoints.length, newsQ.data, clientNewsQ.data, clientNewsQ.isError, newsQ.isError, styleEpoch]);
+    setNewsDebug(`SRC:${srcOk ? "OK" : "NO"} LAY:${layOk ? "OK" : "NO"} NEWS:${newsPoints.length} CLI:${clientNewsPoints.length} BE:${newsQ.data?.points?.length ?? 0} IT:${clientNewsQ.data?.items?.length ?? 0} ERR:${clientNewsQ.isError ? 1 : 0}/${newsQ.isError ? 1 : 0}${newsErr ? " E:" + newsErr : ""}`);
+  }, [newsPoints.length, clientNewsPoints.length, newsQ.data, clientNewsQ.data, clientNewsQ.isError, newsQ.isError, styleEpoch, newsErr]);
+
+  // Batch 72: the news layer must appear even if ensure() raced a style reload —
+  // retry on load + every styledata until source+layer both exist; keep errors visible.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const tryCreate = () => {
+      if (!map.getStyle()) return;
+      if (map.getSource("news-points") && map.getLayer("points-news-direct")) { setNewsErr(""); return; }
+      try {
+        createNewsLayer(map);
+        const src = map.getSource("news-points") as maplibregl.GeoJSONSource | undefined;
+        if (src) src.setData(newsToGeoJSON(newsPointsRef.current));
+        setNewsErr("");
+      } catch (err) {
+        setNewsErr(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`);
+      }
+    };
+    if (map.isStyleLoaded()) tryCreate();
+    else map.once("load", tryCreate);
+    map.on("styledata", tryCreate);
+    return () => { map.off("styledata", tryCreate); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [styleEpoch]);
 
   // Batch 65: channel layer visibility toggle
   useEffect(() => {

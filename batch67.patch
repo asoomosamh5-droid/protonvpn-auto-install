@@ -1,0 +1,598 @@
+diff --git a/frontend/src/components/feed/camera-viewer.tsx b/frontend/src/components/feed/camera-viewer.tsx
+index 6801a1b..c5fc90f 100644
+--- a/frontend/src/components/feed/camera-viewer.tsx
++++ b/frontend/src/components/feed/camera-viewer.tsx
+@@ -77,7 +77,7 @@ export function CameraViewer({
+   camera,
+   onClose,
+ }: {
+-  camera: Pick<CameraItem, "id" | "name" | "source_url" | "location_name" | "stream_url" | "latitude" | "longitude" | "content_type" | "provider_camera_id" | "camera_type" | "status" | "country_code"> | null;
++  camera: (Pick<CameraItem, "id" | "name" | "source_url" | "location_name" | "stream_url" | "latitude" | "longitude" | "content_type" | "provider_camera_id" | "camera_type" | "status" | "country_code"> & { youtube_channel_id?: string | null }) | null;  // Batch 67: TV channels use YouTube live embed
+   onClose: () => void;
+ }) {
+   const { t, lang } = useI18n();
+@@ -95,6 +95,8 @@ export function CameraViewer({
+   }, [camera, onClose]);
+   if (!camera) return null;
+   const useStream = !!camera.stream_url && !videoFailed;
++  const ytChannel = camera.youtube_channel_id || null;  // Batch 67
++  const isLive = !!ytChannel || useStream;  // Batch 67
+   const coords =
+     camera.latitude != null && camera.longitude != null
+       ? `${camera.latitude.toFixed(4)}°, ${camera.longitude.toFixed(4)}°`
+@@ -121,12 +123,12 @@ export function CameraViewer({
+         <div className="hud-cam-viewer-head">
+           <span
+             className={`inline-flex shrink-0 items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.18em] text-white ${
+-              camera.stream_url && !videoFailed ? "bg-destructive" : "bg-cyan-500/80"
++              isLive ? "bg-destructive" : "bg-cyan-500/80"
+             }`}
+             dir="ltr"
+           >
+             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
+-            {camera.stream_url && !videoFailed ? "LIVE" : lang === "ar" ? "بث" : "STREAM"}
++            {isLive ? "LIVE" : lang === "ar" ? "بث" : "STREAM"}
+           </span>
+           <div className="min-w-0 flex-1">
+             <div className="truncate text-sm font-black leading-tight" dir="auto">
+@@ -154,7 +156,11 @@ export function CameraViewer({
+         </div>
+ 
+         {/* Live video / stills */}
+-        {useStream ? (
++        {ytChannel ? (
++          <div className="aspect-video w-full shrink-0 bg-black">
++            <iframe key={ytChannel} className="h-full w-full border-0" src={`https://www.youtube.com/embed/live_stream?channel=${ytChannel}`} title={camera.name} allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowFullScreen />  {/* Batch 67 */}
++          </div>
++        ) : useStream ? (
+           <div className="aspect-video w-full shrink-0 bg-black">
+             <HlsVideo
+               key={camera.id}
+@@ -204,7 +210,7 @@ export function CameraViewer({
+         <div className="mt-auto flex items-center gap-2 px-4 py-3">
+           <Crosshair className="h-3.5 w-3.5 shrink-0 text-cyan-400/70" aria-hidden="true" />
+           <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+-            {camera.stream_url && !videoFailed ? t("cam_liveStream") : t("cam_autoRefresh")}
++            {isLive ? t("cam_liveStream") : t("cam_autoRefresh")}
+           </span>
+           {(camera.stream_url || camera.source_url) && (
+             <a
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index 53f5439..dc0c284 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
+ import { useQuery } from "@tanstack/react-query";
+ import maplibregl from "maplibre-gl";
+ import "maplibre-gl/dist/maplibre-gl.css";
+-import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun } from "lucide-react";
++import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun, Tv } from "lucide-react";  // Batch 67: Tv
+ import { useTheme } from "next-themes";
+ import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62 (HLS poster fallback)
++import { matchCityInText } from "@/lib/city-gazetteer";  // Batch 67: headline-geo news points
+ import { CameraViewer } from "@/components/feed/camera-viewer";  // Batch 60
+ import Link from "next/link";
+ 
+@@ -139,7 +140,21 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   const popupRef = useRef<maplibregl.Popup | null>(null);
+   const [viewingCam, setViewingCam] = useState<CameraItem | null>(null);  // Batch 60: side live window
+   const [camThumbs, setCamThumbs] = useState<{ cam: CameraItem; x: number; y: number }[]>([]);  // Batch 60: zoom>=13 previews
++  const [chanThumbs, setChanThumbs] = useState<{ ch: (typeof CHANNEL_POINTS)[number]; x: number; y: number }[]>([]);  // Batch 67: zoom>=11 channel mini-screens
+   const camListRef = useRef<CameraItem[]>([]);  // Batch 60: latest cameras for map-move handler
++  // Batch 67: channel click -> the SAME bottom side window as cameras,
++  // playing the channel video (official HLS for AJ, YouTube live embed otherwise).
++  const openChannelViewer = (ch: (typeof CHANNEL_POINTS)[number]) => {
++    popupRef.current?.remove(); popupRef.current = null;
++    setViewingCam({
++      id: 900000 + CHANNEL_POINTS.indexOf(ch), name: ch.name,
++      source_url: `https://www.youtube.com/channel/${ch.cid}/live`,
++      stream_url: ch.hls ?? null, location_name: ch.city,
++      latitude: ch.lat, longitude: ch.lng, content_type: "LIVE_STREAM",
++      provider_camera_id: ch.cid, camera_type: "TV", status: "live", country_code: "",
++      youtube_channel_id: ch.hls ? null : ch.cid,
++    } as unknown as CameraItem);
++  };
+   const popupUrlsRef = useRef<Set<string>>(new Set());  // Batch 60: snapshot object URLs to revoke
+   // Latest points/popup-builder for the once-registered map click handlers.
+   // Handlers registered inside the per-data-change source recreation below
+@@ -160,7 +175,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     threat_level: threatLevel || undefined,
+   };
+ 
+-  const overview = useQuery({ queryKey: ["map-overview", query], queryFn: () => api.getMapOverview(query), retry: 1 });  // Batch 65
++  const overview = useQuery({ queryKey: ["map-overview", query], queryFn: () => api.getMapOverview(query), retry: 1, staleTime: 300_000 });  // Batch 67: heavy endpoint, cache it
+   const meta = useQuery({ queryKey: ["meta"], queryFn: api.getMeta, retry: false });
+   const newsQ = useQuery({
+     queryKey: ["map-news", query, showNews],
+@@ -177,6 +192,13 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     queryFn: () => api.getMapPoints("social", query),
+     enabled: showSocial, retry: 1,  // Batch 66
+   });
++  // Batch 67: news points derived client-side from the working /news list
++  // (backend /map/news kept returning nothing on the free tier).
++  const clientNewsQ = useQuery({
++    queryKey: ["map-news-client"],
++    queryFn: () => api.getNews({ page: 1, size: 100, sort: "date_desc" }),
++    enabled: showNews, retry: 1, staleTime: 120_000,
++  });
+   const unlocated = useQuery({
+     queryKey: ["map-unlocated", unlocatedPage],
+     queryFn: () => api.getMapUnlocated("all", unlocatedPage, 20),
+@@ -316,6 +338,23 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     }));
+   }
+ 
++  // Batch 67: floating channel mini-screens pinned above HQ points when
++  // zoomed in — same motion as the camera thumbs (follows pan/zoom).
++  function updateChanThumbs() {
++    const map = mapRef.current;
++    if (!map) return;
++    if (map.getZoom() < 11) {
++      setChanThumbs((prev) => (prev.length ? [] : prev));
++      return;
++    }
++    const b = map.getBounds();
++    const inView = CHANNEL_POINTS.filter((c) => c.lng >= b.getWest() && c.lng <= b.getEast() && c.lat >= b.getSouth() && c.lat <= b.getNorth());
++    setChanThumbs(inView.map((ch) => {
++      const pt = map.project([ch.lng, ch.lat]);
++      return { ch, x: pt.x, y: pt.y };
++    }));
++  }
++
+   // Batch 61: keep canvas sized across fullscreen toggles.
+   useEffect(() => {
+     const onFs = () => mapRef.current?.resize();
+@@ -326,12 +365,28 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   // Batch 50: Use live-updated points state
+   // The points state is now updated via WebSocket subscription and initial fetch,
+   // Batch 50: Live-updated points from WebSocket subscription and initial fetch
+-  const _apiPoints: MapPoint[] = [
+-    ...(showNews ? newsQ.data?.points ?? [] : []),
++  // Batch 67: headline-geo news points (city named in the article's own
++  // title/summary) from the working /news list — merged with backend points.
++  const clientNewsPoints: MapPoint[] = (clientNewsQ.data?.items ?? []).flatMap((a) => {
++    const city = matchCityInText(`${a.title_ar || ""} ${a.title} ${a.summary ?? ""}`);
++    if (!city) return [];
++    return [{
++      id: a.id, kind: "news", title: a.title, title_ar: a.title_ar, url: a.url,
++      time: a.published_at, latitude: city.lat, longitude: city.lng,
++      precision: "city", coordinate_source: "headline-gazetteer",
++      verification_status: a.verification_status ?? "unknown", approx: false,
++      city: city.ar, place_name: `${city.ar} (${city.en})`,
++      source_name: a.source?.name ?? null, is_breaking: a.is_breaking,
++      threat_level: a.threat_level ?? "", threat_score: a.threat_score,
++    } as unknown as MapPoint];
++  });
++  const _apiPointsRaw: MapPoint[] = [
++    ...(showNews ? [...(newsQ.data?.points ?? []), ...clientNewsPoints] : []),
+     ...(showEvents ? eventsQ.data?.points ?? [] : []),
+     ...(showSocial ? socialQ.data?.points ?? [] : []),
+     ...(showCameras ? camPoints : []),
+   ];
++  const _apiPoints: MapPoint[] = Array.from(new Map(_apiPointsRaw.map((p) => [`${p.kind}:${p.id}`, p])).values());  // Batch 67: dedupe backend vs client news
+   const _livePoints: MapPoint[] = _apiPoints; // Batch 57: derived from queries (theme WS state removed)
+ 
+   // Merge live and API data: live items first, then unique API items
+@@ -668,73 +723,20 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       setSelected(found);
+       setSatSelected(null);
+     });
+-    // Batch 65: channel point click -> mini popup (official HLS side viewer / Live TV page)
++    // Batch 67: channel point click -> bottom side window playing the channel
+     map.on("click", "points-channel", (e) => {
+       const f = e.features?.[0];
+       if (!f) return;
+-      const pr = f.properties as { cid: string; name: string; city: string; hls?: string };
++      const pr = f.properties as { cid: string };
+       const ch = CHANNEL_POINTS.find((c) => c.cid === pr.cid);
+-      if (!ch) return;
+-      popupRef.current?.remove();
+-      const wrap = document.createElement("div");
+-      wrap.className = "space-y-1.5 p-3 text-start";
+-      wrap.dir = "auto";
+-      const head = document.createElement("div");
+-      head.className = "flex flex-wrap items-center gap-1.5 pe-6";
+-      const badge = document.createElement("span");
+-      badge.style.cssText = "font-size:10px;font-weight:800;padding:1px 7px;border-radius:3px;border:1px solid #e879f9;color:#f0abfc";
+-      badge.textContent = "بث مباشر";
+-      head.appendChild(badge);
+-      wrap.appendChild(head);
+-      const h = document.createElement("h4");
+-      h.style.cssText = "font-size:13px;font-weight:700;line-height:1.4";
+-      h.textContent = ch.name;
+-      wrap.appendChild(h);
+-      const meta = document.createElement("p");
+-      meta.className = "text-[11px]";
+-      meta.style.color = "hsl(var(--muted-foreground))";
+-      meta.textContent = ch.city;
+-      wrap.appendChild(meta);
+-      if (ch.hls) {
+-        const playBtn = document.createElement("button");
+-        playBtn.type = "button";
+-        playBtn.textContent = "▶ مشاهدة الآن";
+-        playBtn.style.cssText = "width:100%;margin-top:6px;padding:6px 10px;font-size:12px;font-weight:800;color:#06202b;background:linear-gradient(90deg,#e879f9,#22d3ee);border:none;border-radius:4px;cursor:pointer";
+-        playBtn.addEventListener("click", () => {
+-          setViewingCam({ id: 900000 + CHANNEL_POINTS.indexOf(ch), name: ch.name, source_url: null, stream_url: ch.hls ?? null, location_name: ch.city, latitude: ch.lat, longitude: ch.lng, content_type: "LIVE_STREAM", provider_camera_id: ch.cid, camera_type: "TV", status: "live", country_code: "" } as unknown as CameraItem);
+-          popupRef.current?.remove();
+-          popupRef.current = null;
+-        });
+-        wrap.appendChild(playBtn);
+-      }
+-      const links = document.createElement("div");
+-      links.className = "flex flex-wrap gap-3 pt-1";
+-      const a1 = document.createElement("a");
+-      a1.href = "/live-tv";
+-      a1.className = "text-[12px] font-bold hover:underline";
+-      a1.style.color = "hsl(var(--primary))";
+-      a1.textContent = "صفحة البث المباشر";
+-      links.appendChild(a1);
+-      const a2 = document.createElement("a");
+-      a2.href = `https://www.youtube.com/channel/${ch.cid}/live`;
+-      a2.target = "_blank";
+-      a2.rel = "noopener noreferrer";
+-      a2.className = "text-[12px] hover:underline";
+-      a2.style.color = "hsl(var(--primary))";
+-      a2.textContent = "يوتيوب مباشر";
+-      links.appendChild(a2);
+-      wrap.appendChild(links);
+-      const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: false, maxWidth: "300px", offset: 14 })
+-        .setLngLat([ch.lng, ch.lat])
+-        .setDOMContent(wrap)
+-        .addTo(map);
+-      popupRef.current = popup;
+-      popup.on("close", () => { if (popupRef.current === popup) popupRef.current = null; });
++      if (ch) openChannelViewer(ch);
+     });
+     map.on("mouseenter", "points-channel", () => { map.getCanvas().style.cursor = "pointer"; });
+     map.on("mouseleave", "points-channel", () => { map.getCanvas().style.cursor = ""; });
+     mapRef.current = map;
+     map.on("moveend", updateCamThumbs);  // Batch 60: refresh floating previews
++    map.on("moveend", updateChanThumbs);  // Batch 67
++    map.on("zoomend", updateChanThumbs);  // Batch 67
+     (window as unknown as { __intelMap?: maplibregl.Map }).__intelMap = map;
+     let boundsTimeout: ReturnType<typeof setTimeout> | null = null;
+     const captureBounds = () => {
+@@ -1122,6 +1124,19 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+             ))}
+           </div>
+ 
++          {/* Batch 67: floating channel mini-screens above HQ points (zoom >= 11) */}
++          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={chanThumbs.length === 0}>
++            {chanThumbs.map(({ ch, x, y }) => (
++              <button key={ch.cid} type="button" onClick={() => openChannelViewer(ch)} className="hud-cam-float hud-chan-float" style={{ left: x, top: y }} title={ch.name} aria-label={ch.name}>
++                <span className="hud-chan-float-screen">
++                  <Tv className="h-5 w-5" aria-hidden="true" />
++                  <span className="hud-live-tag">LIVE</span>
++                </span>
++                <span className="hud-cam-float-name" dir="auto">{ch.name}</span>
++              </button>
++            ))}
++          </div>
++
+           {/* Filter overlay bottom-inline-start */}
+           <div className={compact
+             ? `absolute top-3 start-3 z-30 flex w-[188px] flex-col gap-2 rounded-sm border border-cyan-400/25 bg-black/55 p-2.5 backdrop-blur-md ${overlayClassName}`
+diff --git a/frontend/src/lib/city-gazetteer.ts b/frontend/src/lib/city-gazetteer.ts
+new file mode 100644
+index 0000000..1bb0419
+--- /dev/null
++++ b/frontend/src/lib/city-gazetteer.ts
+@@ -0,0 +1,261 @@
++// Batch 67: client-side city gazetteer for headline-geo news points.
++// Generated from backend CITY_GAZETTEER (91) + major world cities.
++// City-centre coordinates; matching is longest-name-wins on
++// normalized (Arabic-letter-folded, punctuation-stripped) text.
++
++export interface CityEntry { ar: string; en: string; lat: number; lng: number }
++
++export const CITY_GAZETTEER: CityEntry[] = [
++  { ar: "صنعاء", en: "Sanaa", lat: 15.3694, lng: 44.191 },
++  { ar: "عدن", en: "Aden", lat: 12.7855, lng: 45.0187 },
++  { ar: "بغداد", en: "Baghdad", lat: 33.3152, lng: 44.3661 },
++  { ar: "الرياض", en: "Riyadh", lat: 24.7736, lng: 46.7386 },
++  { ar: "جدة", en: "Jeddah", lat: 21.4858, lng: 39.1925 },
++  { ar: "مكة", en: "Mecca", lat: 21.3891, lng: 39.8579 },
++  { ar: "المدينة المنورة", en: "Medina", lat: 24.5247, lng: 39.5692 },
++  { ar: "دبي", en: "Dubai", lat: 25.276, lng: 55.2962 },
++  { ar: "أبوظبي", en: "Abu Dhabi", lat: 24.4539, lng: 54.3773 },
++  { ar: "الدوحة", en: "Doha", lat: 25.2854, lng: 51.531 },
++  { ar: "المنامة", en: "Manama", lat: 26.2285, lng: 50.586 },
++  { ar: "مدينة الكويت", en: "Kuwait City", lat: 29.3759, lng: 47.9774 },
++  { ar: "مسقط", en: "Muscat", lat: 23.588, lng: 58.3829 },
++  { ar: "عمان", en: "Amman", lat: 31.9454, lng: 35.9284 },
++  { ar: "القدس", en: "Jerusalem", lat: 31.7683, lng: 35.2137 },
++  { ar: "رام الله", en: "Ramallah", lat: 31.9023, lng: 35.2042 },
++  { ar: "غزة", en: "Gaza City", lat: 31.5017, lng: 34.4668 },
++  { ar: "بيروت", en: "Beirut", lat: 33.8938, lng: 35.5016 },
++  { ar: "دمشق", en: "Damascus", lat: 33.5138, lng: 36.2765 },
++  { ar: "حلب", en: "Aleppo", lat: 36.2021, lng: 37.1343 },
++  { ar: "القاهرة", en: "Cairo", lat: 30.0444, lng: 31.2357 },
++  { ar: "الإسكندرية", en: "Alexandria", lat: 31.2001, lng: 29.9187 },
++  { ar: "طرابلس", en: "Tripoli", lat: 32.8966, lng: 13.1913 },
++  { ar: "الخرطوم", en: "Khartoum", lat: 15.5007, lng: 32.5599 },
++  { ar: "طهران", en: "Tehran", lat: 35.6892, lng: 51.389 },
++  { ar: "أنقرة", en: "Ankara", lat: 39.9334, lng: 32.8597 },
++  { ar: "إسطنبول", en: "Istanbul", lat: 41.0082, lng: 28.9784 },
++  { ar: "موسكو", en: "Moscow", lat: 55.7558, lng: 37.6173 },
++  { ar: "واشنطن", en: "Washington", lat: 38.8951, lng: -77.0364 },
++  { ar: "نيويورك", en: "New York", lat: 40.7128, lng: -74.006 },
++  { ar: "لندن", en: "London", lat: 51.5074, lng: -0.1278 },
++  { ar: "باريس", en: "Paris", lat: 48.8566, lng: 2.3522 },
++  { ar: "برلين", en: "Berlin", lat: 52.52, lng: 13.4049 },
++  { ar: "روما", en: "Rome", lat: 41.9028, lng: 12.4964 },
++  { ar: "مدريد", en: "Madrid", lat: 40.4168, lng: -3.7038 },
++  { ar: "بكين", en: "Beijing", lat: 39.9042, lng: 116.4074 },
++  { ar: "طوكيو", en: "Tokyo", lat: 35.6762, lng: 139.6503 },
++  { ar: "نيودلهي", en: "New Delhi", lat: 28.6139, lng: 77.209 },
++  { ar: "سيول", en: "Seoul", lat: 37.5665, lng: 126.978 },
++  { ar: "أديس أبابا", en: "Addis Ababa", lat: 9.0054, lng: 38.7636 },
++  { ar: "لاغوس", en: "Lagos", lat: 6.465, lng: 3.4064 },
++  { ar: "جوهانسبرغ", en: "Johannesburg", lat: -26.2041, lng: 28.0473 },
++  { ar: "ريو دي جانيرو", en: "Rio de Janeiro", lat: -22.9068, lng: -43.1729 },
++  { ar: "أوتاوا", en: "Ottawa", lat: 45.4215, lng: -75.6972 },
++  { ar: "تل أبيب", en: "Tel Aviv", lat: 32.0853, lng: 34.7818 },
++  { ar: "البصرة", en: "Basra", lat: 30.5085, lng: 47.7804 },
++  { ar: "الموصل", en: "Mosul", lat: 36.335, lng: 43.0617 },
++  { ar: "أربيل", en: "Erbil", lat: 36.1911, lng: 44.0094 },
++  { ar: "كربلاء", en: "Karbala", lat: 32.616, lng: 44.024 },
++  { ar: "النجف", en: "Najaf", lat: 31.99, lng: 44.3147 },
++  { ar: "بنغازي", en: "Benghazi", lat: 32.116, lng: 20.0661 },
++  { ar: "الجزائر", en: "Algiers", lat: 36.7372, lng: 3.0865 },
++  { ar: "الرباط", en: "Rabat", lat: 34.0209, lng: -6.8416 },
++  { ar: "تونس", en: "Tunis", lat: 36.8065, lng: 10.1815 },
++  { ar: "تعز", en: "Taiz", lat: 13.5793, lng: 44.0209 },
++  { ar: "الحديدة", en: "Hodeidah", lat: 14.7979, lng: 42.9545 },
++  { ar: "المكلا", en: "Mukalla", lat: 14.5425, lng: 49.1292 },
++  { ar: "سيئون", en: "Sayun", lat: 15.9673, lng: 48.7768 },
++  { ar: "مأرب", en: "Marib", lat: 15.4626, lng: 45.3229 },
++  { ar: "صعدة", en: "Saada", lat: 16.9419, lng: 43.7638 },
++  { ar: "ذمار", en: "Dhamar", lat: 14.5453, lng: 44.4038 },
++  { ar: "إب", en: "Ibb", lat: 13.9664, lng: 44.1781 },
++  { ar: "لحج", en: "Lahij", lat: 13.0544, lng: 45.0203 },
++  { ar: "الحوطة", en: "Al Hawtah", lat: 13.0544, lng: 45.0203 },
++  { ar: "زنجبار", en: "Zinjibar", lat: 13.1286, lng: 45.3814 },
++  { ar: "عتق", en: "Ataq", lat: 14.5366, lng: 46.8289 },
++  { ar: "الغيضة", en: "Al Ghaydah", lat: 16.2083, lng: 52.1733 },
++  { ar: "حجة", en: "Hajjah", lat: 15.6939, lng: 43.5956 },
++  { ar: "عمران", en: "Amran", lat: 15.6614, lng: 43.9433 },
++  { ar: "البيضاء", en: "Al Bayda", lat: 13.9769, lng: 45.572 },
++  { ar: "رداع", en: "Rada'a", lat: 14.4106, lng: 44.8414 },
++  { ar: "المحويت", en: "Al Mahwit", lat: 15.4672, lng: 43.5444 },
++  { ar: "الحزم", en: "Al Hazm", lat: 16.0833, lng: 45.0167 },
++  { ar: "حديبو", en: "Hadibu", lat: 12.6508, lng: 54.0218 },
++  { ar: "سقطرى", en: "Socotra", lat: 12.5158, lng: 53.914 },
++  { ar: "الشحر", en: "Ash Shihr", lat: 14.75, lng: 49.6 },
++  { ar: "تريم", en: "Tarim", lat: 15.9667, lng: 48.7833 },
++  { ar: "شبام", en: "Shibam", lat: 15.9275, lng: 48.6289 },
++  { ar: "الضالع", en: "Ad Dali", lat: 13.6969, lng: 44.7269 },
++  { ar: "يريم", en: "Yarim", lat: 14.2819, lng: 44.3814 },
++  { ar: "الخليل", en: "Hebron", lat: 31.5326, lng: 35.0994 },
++  { ar: "نابلس", en: "Nablus", lat: 32.2211, lng: 35.2545 },
++  { ar: "رفح", en: "Rafah", lat: 31.29, lng: 34.255 },
++  { ar: "خان يونس", en: "Khan Younis", lat: 31.3469, lng: 34.3036 },
++  { ar: "جنين", en: "Jenin", lat: 32.4563, lng: 35.2985 },
++  { ar: "بيت لحم", en: "Bethlehem", lat: 31.7054, lng: 35.2055 },
++  { ar: "صلالة", en: "Salalah", lat: 17.0197, lng: 54.0933 },
++  { ar: "العقبة", en: "Aqaba", lat: 29.5321, lng: 35.0063 },
++  { ar: "الدمام", en: "Dammam", lat: 26.4207, lng: 50.0888 },
++  { ar: "كييف", en: "Kyiv", lat: 50.4501, lng: 30.5234 },
++  { ar: "وارسو", en: "Warsaw", lat: 52.2297, lng: 21.0122 },
++  { ar: "فيينا", en: "Vienna", lat: 48.2082, lng: 16.3738 },
++  { ar: "بروكسل", en: "Brussels", lat: 50.8503, lng: 4.3517 },
++  { ar: "أمستردام", en: "Amsterdam", lat: 52.3676, lng: 4.9041 },
++  { ar: "زيورخ", en: "Zurich", lat: 47.3769, lng: 8.5417 },
++  { ar: "ستوكهولم", en: "Stockholm", lat: 59.3293, lng: 18.0686 },
++  { ar: "أوسلو", en: "Oslo", lat: 59.9139, lng: 10.7522 },
++  { ar: "كوبنهاغن", en: "Copenhagen", lat: 55.6761, lng: 12.5683 },
++  { ar: "هلسنكي", en: "Helsinki", lat: 60.1699, lng: 24.9384 },
++  { ar: "دبلن", en: "Dublin", lat: 53.3498, lng: -6.2603 },
++  { ar: "لشبونة", en: "Lisbon", lat: 38.7223, lng: -9.1393 },
++  { ar: "أثينا", en: "Athens", lat: 37.9838, lng: 23.7275 },
++  { ar: "براغ", en: "Prague", lat: 50.0755, lng: 14.4378 },
++  { ar: "بودابست", en: "Budapest", lat: 47.4979, lng: 19.0402 },
++  { ar: "بوخارست", en: "Bucharest", lat: 44.4268, lng: 26.1025 },
++  { ar: "صوفيا", en: "Sofia", lat: 42.6977, lng: 23.3219 },
++  { ar: "بلغراد", en: "Belgrade", lat: 44.8125, lng: 20.4612 },
++  { ar: "زغرب", en: "Zagreb", lat: 45.815, lng: 15.9819 },
++  { ar: "براتيسلافا", en: "Bratislava", lat: 48.1486, lng: 17.1077 },
++  { ar: "ليوبليانا", en: "Ljubljana", lat: 46.0569, lng: 14.5058 },
++  { ar: "تالين", en: "Tallinn", lat: 59.437, lng: 24.7536 },
++  { ar: "ريغا", en: "Riga", lat: 56.9496, lng: 24.1052 },
++  { ar: "فيلنيوس", en: "Vilnius", lat: 54.6872, lng: 25.2797 },
++  { ar: "ريكيافيك", en: "Reykjavik", lat: 64.1466, lng: -21.9426 },
++  { ar: "جنيف", en: "Geneva", lat: 46.2044, lng: 6.1432 },
++  { ar: "خاركيف", en: "Kharkiv", lat: 49.9935, lng: 36.2304 },
++  { ar: "أوديسا", en: "Odesa", lat: 46.4825, lng: 30.7233 },
++  { ar: "دنيبرو", en: "Dnipro", lat: 48.4647, lng: 35.0462 },
++  { ar: "لفيف", en: "Lviv", lat: 49.8397, lng: 24.0297 },
++  { ar: "زابوروجيه", en: "Zaporizhzhia", lat: 47.8388, lng: 35.1396 },
++  { ar: "خيرسون", en: "Kherson", lat: 46.6354, lng: 32.6105 },
++  { ar: "ماريوبول", en: "Mariupol", lat: 47.0951, lng: 37.5414 },
++  { ar: "دونيتسك", en: "Donetsk", lat: 48.0159, lng: 37.8028 },
++  { ar: "لوهانسك", en: "Luhansk", lat: 48.5741, lng: 39.3078 },
++  { ar: "سيمفيروبول", en: "Simferopol", lat: 44.9521, lng: 34.1024 },
++  { ar: "سان بطرسبرغ", en: "Saint Petersburg", lat: 59.9343, lng: 30.3351 },
++  { ar: "قازان", en: "Kazan", lat: 55.7887, lng: 49.1221 },
++  { ar: "نوفوسيبيرسك", en: "Novosibirsk", lat: 55.0084, lng: 82.9357 },
++  { ar: "يكاترينبورغ", en: "Yekaterinburg", lat: 56.8389, lng: 60.6057 },
++  { ar: "سوتشي", en: "Sochi", lat: 43.5855, lng: 39.7203 },
++  { ar: "بيلغورود", en: "Belgorod", lat: 50.5956, lng: 36.5879 },
++  { ar: "كورسك", en: "Kursk", lat: 51.7304, lng: 36.1926 },
++  { ar: "فورونيج", en: "Voronezh", lat: 51.6608, lng: 39.2003 },
++  { ar: "روستوف", en: "Rostov", lat: 47.222, lng: 39.7188 },
++  { ar: "كراسنودار", en: "Krasnodar", lat: 45.0355, lng: 38.975 },
++  { ar: "مورمانسك", en: "Murmansk", lat: 68.9585, lng: 33.0827 },
++  { ar: "فلاديفوستوك", en: "Vladivostok", lat: 43.1155, lng: 131.8855 },
++  { ar: "لوس أنجلوس", en: "Los Angeles", lat: 34.0522, lng: -118.2437 },
++  { ar: "شيكاغو", en: "Chicago", lat: 41.8781, lng: -87.6298 },
++  { ar: "هيوستن", en: "Houston", lat: 29.7604, lng: -95.3698 },
++  { ar: "ميامي", en: "Miami", lat: 25.7617, lng: -80.1918 },
++  { ar: "سان فرانسيسكو", en: "San Francisco", lat: 37.7749, lng: -122.4194 },
++  { ar: "سياتل", en: "Seattle", lat: 47.6062, lng: -122.3321 },
++  { ar: "بوسطن", en: "Boston", lat: 42.3601, lng: -71.0589 },
++  { ar: "مكسيكو سيتي", en: "Mexico City", lat: 19.4326, lng: -99.1332 },
++  { ar: "هافانا", en: "Havana", lat: 23.1136, lng: -82.3666 },
++  { ar: "كاراكاس", en: "Caracas", lat: 10.4806, lng: -66.9036 },
++  { ar: "بوغوتا", en: "Bogota", lat: 4.711, lng: -74.0721 },
++  { ar: "ليما", en: "Lima", lat: -12.0464, lng: -77.0428 },
++  { ar: "سانتياغو", en: "Santiago", lat: -33.4489, lng: -70.6693 },
++  { ar: "بوينس آيرس", en: "Buenos Aires", lat: -34.6037, lng: -58.3816 },
++  { ar: "ساو باولو", en: "Sao Paulo", lat: -23.5505, lng: -46.6333 },
++  { ar: "برازيليا", en: "Brasilia", lat: -15.8267, lng: -47.9218 },
++  { ar: "تورونتو", en: "Toronto", lat: 43.6532, lng: -79.3832 },
++  { ar: "فانكوفر", en: "Vancouver", lat: 49.2827, lng: -123.1207 },
++  { ar: "مونتريال", en: "Montreal", lat: 45.5019, lng: -73.5674 },
++  { ar: "هونغ كونغ", en: "Hong Kong", lat: 22.3193, lng: 114.1694 },
++  { ar: "تايبيه", en: "Taipei", lat: 25.033, lng: 121.5654 },
++  { ar: "شنغهاي", en: "Shanghai", lat: 31.2304, lng: 121.4737 },
++  { ar: "سنغافورة", en: "Singapore", lat: 1.3521, lng: 103.8198 },
++  { ar: "بانكوك", en: "Bangkok", lat: 13.7563, lng: 100.5018 },
++  { ar: "هانوي", en: "Hanoi", lat: 21.0278, lng: 105.8342 },
++  { ar: "جاكرتا", en: "Jakarta", lat: -6.2088, lng: 106.8456 },
++  { ar: "مانيلا", en: "Manila", lat: 14.5995, lng: 120.9842 },
++  { ar: "كوالالمبور", en: "Kuala Lumpur", lat: 3.139, lng: 101.6869 },
++  { ar: "مومباي", en: "Mumbai", lat: 19.076, lng: 72.8777 },
++  { ar: "كراتشي", en: "Karachi", lat: 24.8608, lng: 67.0011 },
++  { ar: "لاهور", en: "Lahore", lat: 31.5204, lng: 74.3587 },
++  { ar: "إسلام آباد", en: "Islamabad", lat: 33.6844, lng: 73.0479 },
++  { ar: "دكا", en: "Dhaka", lat: 23.8103, lng: 90.4125 },
++  { ar: "كولومبو", en: "Colombo", lat: 6.9271, lng: 79.8612 },
++  { ar: "كاتماندو", en: "Kathmandu", lat: 27.7172, lng: 85.324 },
++  { ar: "كابول", en: "Kabul", lat: 34.5553, lng: 69.2075 },
++  { ar: "طشقند", en: "Tashkent", lat: 41.2995, lng: 69.2401 },
++  { ar: "ألماتي", en: "Almaty", lat: 43.222, lng: 76.8512 },
++  { ar: "باكو", en: "Baku", lat: 40.4093, lng: 49.8671 },
++  { ar: "تبليسي", en: "Tbilisi", lat: 41.7151, lng: 44.8271 },
++  { ar: "يريفان", en: "Yerevan", lat: 40.1792, lng: 44.4991 },
++  { ar: "مينسك", en: "Minsk", lat: 53.9006, lng: 27.559 },
++  { ar: "كيشيناو", en: "Chisinau", lat: 47.0105, lng: 28.8638 },
++  { ar: "نيروبي", en: "Nairobi", lat: -1.2921, lng: 36.8219 },
++  { ar: "أكرا", en: "Accra", lat: 5.6037, lng: -0.187 },
++  { ar: "دكار", en: "Dakar", lat: 14.7167, lng: -17.4677 },
++  { ar: "أبيدجان", en: "Abidjan", lat: 5.3453, lng: -4.0244 },
++  { ar: "باماكو", en: "Bamako", lat: 12.6392, lng: -8.0029 },
++  { ar: "واغادوغو", en: "Ouagadougou", lat: 12.3714, lng: -1.5197 },
++  { ar: "نيامي", en: "Niamey", lat: 13.5137, lng: 2.1098 },
++  { ar: "مقديشو", en: "Mogadishu", lat: 2.0469, lng: 45.3182 },
++  { ar: "جوبا", en: "Juba", lat: 4.8594, lng: 31.5713 },
++  { ar: "دار السلام", en: "Dar es Salaam", lat: -6.7924, lng: 39.2083 },
++  { ar: "كمبالا", en: "Kampala", lat: 0.3476, lng: 32.5825 },
++  { ar: "كينشاسا", en: "Kinshasa", lat: -4.4419, lng: 15.2663 },
++  { ar: "لواندا", en: "Luanda", lat: -8.839, lng: 13.2894 },
++  { ar: "مابوتو", en: "Maputo", lat: -25.9692, lng: 32.5732 },
++  { ar: "هراري", en: "Harare", lat: -17.8252, lng: 31.0335 },
++  { ar: "بريتوريا", en: "Pretoria", lat: -25.7479, lng: 28.2293 },
++  { ar: "كيب تاون", en: "Cape Town", lat: -33.9249, lng: 18.4241 },
++  { ar: "الشارقة", en: "Sharjah", lat: 25.3463, lng: 55.4209 },
++  { ar: "الخبر", en: "Khobar", lat: 26.2172, lng: 50.1345 },
++  { ar: "تبوك", en: "Tabuk", lat: 28.3838, lng: 36.5662 },
++  { ar: "أبها", en: "Abha", lat: 18.2465, lng: 42.5053 },
++  { ar: "نجران", en: "Najran", lat: 17.4928, lng: 44.1277 },
++  { ar: "جازان", en: "Jazan", lat: 16.8892, lng: 42.5706 },
++  { ar: "حمص", en: "Homs", lat: 34.7324, lng: 36.7138 },
++  { ar: "اللاذقية", en: "Latakia", lat: 35.5191, lng: 35.9053 },
++  { ar: "طرطوس", en: "Tartus", lat: 34.9055, lng: 35.8666 },
++  { ar: "إدلب", en: "Idlib", lat: 35.9319, lng: 36.6334 },
++  { ar: "السليمانية", en: "Sulaymaniyah", lat: 35.5682, lng: 45.4309 },
++  { ar: "كركوك", en: "Kirkuk", lat: 35.4689, lng: 44.392 },
++  { ar: "إيلات", en: "Eilat", lat: 29.5577, lng: 34.9519 },
++  { ar: "حيفا", en: "Haifa", lat: 32.794, lng: 34.9896 },
++  { ar: "نيقوسيا", en: "Nicosia", lat: 35.1856, lng: 33.3823 },
++  { ar: "سيدني", en: "Sydney", lat: -33.8688, lng: 151.2093 },
++  { ar: "ملبورن", en: "Melbourne", lat: -37.8136, lng: 144.9631 },
++  { ar: "أوكلاند", en: "Auckland", lat: -36.8485, lng: 174.7633 },
++  { ar: "ويلينغتون", en: "Wellington", lat: -41.2865, lng: 174.7762 },
++  { ar: "كانبرا", en: "Canberra", lat: -35.2809, lng: 149.13 },
++];
++
++function norm(s: string): string {
++  return s
++    .toLowerCase()
++    .replace(/[\u064B-\u0652\u0670\u0640]/g, "")
++    .replace(/[إأآ]/g, "ا")
++    .replace(/ى/g, "ي")
++    .replace(/ة/g, "ه")
++    .replace(/[^\p{L}\p{N}\s]/gu, " ")
++    .replace(/\s+/g, " ")
++    .trim();
++}
++
++const INDEX: { norm: string; entry: CityEntry }[] = [];
++for (const e of CITY_GAZETTEER) {
++  INDEX.push({ norm: norm(e.ar), entry: e });
++  INDEX.push({ norm: norm(e.en), entry: e });
++}
++
++/** Longest gazetteer city name mentioned in the text, or null. */
++export function matchCityInText(text: string): CityEntry | null {
++  if (!text) return null;
++  const hay = ` ${norm(text)} `;
++  let best: CityEntry | null = null;
++  let bestLen = 0;
++  for (const { norm: n, entry } of INDEX) {
++    if (n.length < 3 || n.length <= bestLen) continue;
++    const isArabic = /[\u0600-\u06FF]/.test(n);
++    if (isArabic ? hay.includes(n) : hay.includes(` ${n} `)) {
++      best = entry;
++      bestLen = n.length;
++    }
++  }
++  return best;
++}
+diff --git a/frontend/src/theme/tactical.css b/frontend/src/theme/tactical.css
+index a54a126..61c7e8c 100644
+--- a/frontend/src/theme/tactical.css
++++ b/frontend/src/theme/tactical.css
+@@ -622,14 +622,33 @@ button.hud-list-item:hover {
+   text-overflow: ellipsis;
+ }
+ 
++/* Batch 67: floating channel mini-screens (fuchsia accent, OSIRIS-style) */
++.hud-chan-float {
++  border-color: rgba(232, 121, 249, 0.55);
++  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 16px rgba(232, 121, 249, 0.35);
++}
++.hud-chan-float::after {
++  background: #e879f9;
++}
++.hud-chan-float-screen {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 6px;
++  height: 54px;
++  width: 100%;
++  background: radial-gradient(120% 140% at 50% 0%, rgba(232, 121, 249, 0.35), rgba(10, 10, 24, 0.95) 70%);
++  color: #f0abfc;
++}
++
+ /* Batch 64: distinctive side camera viewer (OSIRIS-style right dock).
+    Clicking any camera point opens THIS fixed side window — never a
+    popup floating at a random screen position. */
+ .hud-cam-viewer {
+   position: absolute;
+-  top: 132px;  /* Batch 66: below topbar + breaking ticker strip */
+-  bottom: auto;
+-  right: 12px;
++  bottom: 56px;  /* Batch 67: bottom dock on the opposite side */
++  top: auto;
++  left: 12px;
+   width: min(440px, 94vw);
+   max-height: calc(100dvh - 190px);
+   display: flex;
+@@ -644,7 +663,7 @@ button.hud-list-item:hover {
+   overflow-x: hidden;
+ }
+ @keyframes hudSlideIn {
+-  from { opacity: 0; transform: translateX(26px); }
++  from { opacity: 0; transform: translateX(-26px); }  /* Batch 67: slides in from the left */
+   to { opacity: 1; transform: none; }
+ }
+ .hud-cam-viewer-head {
+@@ -681,5 +700,5 @@ button.hud-list-item:hover {
+   white-space: nowrap;
+ }
+ @media (max-width: 640px) {
+-  .hud-cam-viewer { top: auto; max-height: 74dvh; }
++  .hud-cam-viewer { top: auto; left: 8px; right: 8px; width: auto; max-height: 74dvh; }  /* Batch 67 */
+ }

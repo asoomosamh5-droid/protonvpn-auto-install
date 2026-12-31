@@ -1,0 +1,193 @@
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 74cf9e0..b3f98e6 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -119,7 +119,7 @@ export default function DashboardPage() {
+   });
+   const tickerQ = useQuery({
+     queryKey: ["ops-ticker"],
+-    queryFn: () => api.getNews({ page: 1, size: 10 }),
++    queryFn: () => api.getNews({ page: 1, size: 30, sort: "date_desc" }),  // Batch 61: wider pool for Arabic filter
+     refetchInterval: 180_000,
+   });
+   const camCountQ = useQuery({
+@@ -129,12 +129,12 @@ export default function DashboardPage() {
+   });
+   const newsQ = useQuery({
+     queryKey: ["ops-news"],
+-    queryFn: () => api.getNews({ page: 1, size: 14 }),
++    queryFn: () => api.getNews({ page: 1, size: 30, sort: "date_desc" }),  // Batch 61
+     enabled: panel === "news",
+   });
+   const alertsQ = useQuery({
+     queryKey: ["ops-alerts"],
+-    queryFn: () => api.getNews({ page: 1, size: 12, is_breaking: true }),
++    queryFn: () => api.getNews({ page: 1, size: 30, is_breaking: true, sort: "date_desc" }),  // Batch 61
+     enabled: panel === "alerts",
+   });
+   const camQ = useQuery({
+@@ -179,9 +179,9 @@ export default function DashboardPage() {
+     [tickerQ.data, lang],
+   );
+   // Batch 60: auto-translate untranslated items (shown once stored).
+-  useEffect(() => { if (tickerQ.data) scheduleAutoTranslate(tickerQ.data.items, 3); }, [tickerQ.data]);
+-  useEffect(() => { if (newsQ.data) scheduleAutoTranslate(newsQ.data.items, 3); }, [newsQ.data]);
+-  useEffect(() => { if (alertsQ.data) scheduleAutoTranslate(alertsQ.data.items, 3); }, [alertsQ.data]);
++  useEffect(() => { if (tickerQ.data && scheduleAutoTranslate(tickerQ.data.items, 5) > 0) { const id = setTimeout(() => void tickerQ.refetch(), 15000); return () => clearTimeout(id); } }, [tickerQ.data]);
++  useEffect(() => { if (newsQ.data && scheduleAutoTranslate(newsQ.data.items, 5) > 0) { const id = setTimeout(() => void newsQ.refetch(), 15000); return () => clearTimeout(id); } }, [newsQ.data]);
++  useEffect(() => { if (alertsQ.data && scheduleAutoTranslate(alertsQ.data.items, 5) > 0) { const id = setTimeout(() => void alertsQ.refetch(), 15000); return () => clearTimeout(id); } }, [alertsQ.data]);  // Batch 61
+ 
+   const stats = statsQ.data;
+   const toggle = (kind: Exclude<PanelKind, null>) =>
+diff --git a/frontend/src/components/feed/breaking-ticker.tsx b/frontend/src/components/feed/breaking-ticker.tsx
+index 1b7b220..9a21b7b 100644
+--- a/frontend/src/components/feed/breaking-ticker.tsx
++++ b/frontend/src/components/feed/breaking-ticker.tsx
+@@ -19,7 +19,7 @@ export function BreakingTicker() {
+     queryKey: ["news", "ticker"],
+     queryFn: async () => {
+       try {
+-        return await api.getNews({ is_breaking: true, size: 10, sort: "date_desc" });
++        return await api.getNews({ is_breaking: true, size: 25, sort: "date_desc" })  // Batch 61: wider pool;
+       } catch (err) {
+         // التicker واجهة اختيارية: 401 (توكن منتهي/غير صالح) أو أي خطأ Netzwerk
+         // لا يجب أن يُسقط الصفحة. إعادة نتيجة فارغة تخفي الشريط بصمت.
+@@ -53,7 +53,10 @@ export function BreakingTicker() {
+   // the rest trigger one automatic translation attempt and appear later.
+   const items = lang === "ar" ? rawItems.filter((a) => translations.has(a.id) || isShownArabic(a)) : rawItems;
+   useEffect(() => {
+-    if (lang === "ar") scheduleAutoTranslate(rawItems, 3);
++    if (lang === "ar" && scheduleAutoTranslate(rawItems, 5) > 0) {
++      const id = setTimeout(() => void breaking.refetch(), 15000);  // Batch 61: show once stored
++      return () => clearTimeout(id);
++    }
+   }, [rawItems, lang]);
+ 
+   const extras = [
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index eb7dec7..f50a2d5 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -162,6 +162,9 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     queryFn: () => api.getCameras({ page: 1, size: 100, enabled_only: true }),
+     retry: false,
+   });
++  // Batch 61: pages 2-3 so the map carries ~300 camera points, not 100.
++  const camerasQ2 = useQuery({ queryKey: ["cameras", "map-p2"], queryFn: () => api.getCameras({ page: 2, size: 100, enabled_only: true }), retry: false });
++  const camerasQ3 = useQuery({ queryKey: ["cameras", "map-p3"], queryFn: () => api.getCameras({ page: 3, size: 100, enabled_only: true }), retry: false });
+   const cameraSourcesQ = useQuery({
+     queryKey: ["cameras-sources"],
+     queryFn: () => api.getCameraSources({ active_only: true }),
+@@ -226,7 +229,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     if (camContentType !== "all" && c.content_type !== camContentType) return false;
+     return true;
+   }
+-  const camList: CameraItem[] = camerasQ.data?.items ?? [];
++  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 61
+   const camSources: CameraSourceItem[] = cameraSourcesQ.data ?? [];
+   const sourceNameById = new Map(camSources.map((s) => [s.id, s.name]));
+   const camPoints: MapPoint[] = camList.filter(camValid).map((c) => ({
+@@ -272,6 +275,13 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     }));
+   }
+ 
++  // Batch 61: keep canvas sized across fullscreen toggles.
++  useEffect(() => {
++    const onFs = () => mapRef.current?.resize();
++    document.addEventListener("fullscreenchange", onFs);
++    return () => document.removeEventListener("fullscreenchange", onFs);
++  }, []);
++
+   // Batch 50: Use live-updated points state
+   // The points state is now updated via WebSocket subscription and initial fetch,
+   // Batch 50: Live-updated points from WebSocket subscription and initial fetch
+@@ -345,14 +355,16 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       const box = document.createElement("div");
+       box.style.cssText = "position:relative;width:100%;aspect-ratio:16/9;margin-top:6px;background:#0a1622;border:1px solid hsl(var(--primary) / 0.45);overflow:hidden;border-radius:4px";
+       const img = document.createElement("img");
+-      img.alt = p.title;
++      img.alt = "";
++      img.onerror = () => { box.style.display = "none"; };  // Batch 61: no snapshot -> no empty box
+       img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover";
+       box.appendChild(img);
+       api.getCameraSnapshot(p.id).then((blob) => {
+         const u = URL.createObjectURL(blob);
+         popupUrlsRef.current.add(u);
++        img.alt = p.title;
+         img.src = u;
+-      }).catch(() => undefined);
++      }).catch(() => { box.style.display = "none"; });
+       wrap.appendChild(box);
+       const liveBtn = document.createElement("button");
+       liveBtn.type = "button";
+@@ -1132,7 +1144,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+ 
+           {/* Selected detail floating panel */}
+           <div className={compact ? "absolute bottom-3 end-3 z-20 w-[300px] max-w-[calc(100%-24px)] max-h-[55%] overflow-y-auto xl:end-[324px]" : "absolute top-3 end-3 z-20 w-[320px] max-w-[calc(100%-24px)] max-h-[calc(100%-90px)] overflow-y-auto"}>
+-            {selected ? (
++            {selected && !compact ? (
+               <Card ref={cardRef} className="mil-panel p-3.5 space-y-2">
+                 <p className="hud-label flex items-center gap-2">
+                   <span className="text-primary">///</span> {t("map_selectedTarget")}
+diff --git a/frontend/src/lib/news-ar.ts b/frontend/src/lib/news-ar.ts
+index 4f58312..c25f850 100644
+--- a/frontend/src/lib/news-ar.ts
++++ b/frontend/src/lib/news-ar.ts
+@@ -27,7 +27,7 @@ const attempted = new Set<number>();
+ /** Fire-and-forget auto-translate for the first `limit` untranslated
+  *  items not yet attempted this session. Failures are silent (the item
+  *  simply stays hidden until the pipeline stores a translation). */
+-export function scheduleAutoTranslate(items: TitleLike[], limit = 3): void {
++export function scheduleAutoTranslate(items: TitleLike[], limit = 3): number {  // Batch 61: returns fired count
+   let fired = 0;
+   for (const a of items) {
+     if (fired >= limit) break;
+@@ -36,4 +36,5 @@ export function scheduleAutoTranslate(items: TitleLike[], limit = 3): void {
+     fired += 1;
+     void api.translateArticle(a.id, "ar").catch(() => undefined);
+   }
++  return fired;
+ }
+diff --git a/frontend/src/theme/tactical.css b/frontend/src/theme/tactical.css
+index 1d6ce26..df9fe90 100644
+--- a/frontend/src/theme/tactical.css
++++ b/frontend/src/theme/tactical.css
+@@ -62,7 +62,6 @@ body.tactical-layout {
+ }
+ 
+ .hud-panel {
+-  position: relative;
+   background: linear-gradient(160deg, rgba(13, 30, 46, 0.94), rgba(6, 14, 22, 0.92));
+   border: 1px solid var(--tac-line);
+   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), inset 0 0 24px rgba(34, 211, 238, 0.1);
+@@ -557,6 +556,30 @@ button.hud-list-item:hover {
+   inset: 0;
+ }
+ 
++/* Batch 61: dark HUD styling for MapLibre point popups (default is white) */
++.maplibregl-popup-content {
++  background: #081220;
++  color: var(--tac-text);
++  border: 1px solid var(--tac-line);
++  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), 0 0 22px rgba(34, 211, 238, 0.18);
++  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
++  padding: 0;
++}
++.maplibregl-popup-tip {
++  border-top-color: #081220 !important;
++  border-bottom-color: #081220 !important;
++}
++.maplibregl-popup-close-button {
++  color: var(--tac-text);
++  font-size: 17px;
++  line-height: 1;
++  padding: 3px 9px;
++  z-index: 2;
++}
++.maplibregl-popup-close-button:hover {
++  color: var(--tac-cyan);
++}
++
+ /* Batch 60: deep-zoom floating camera previews pinned above their points
+    (OSIRIS-style). Rendered by IntelMap when zoom >= 13. */
+ .hud-cam-float {

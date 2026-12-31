@@ -1,0 +1,184 @@
+diff --git a/backend/app/api/v1/map.py b/backend/app/api/v1/map.py
+index f822ef4..664e6c6 100644
+--- a/backend/app/api/v1/map.py
++++ b/backend/app/api/v1/map.py
+@@ -244,7 +244,7 @@ async def map_news(
+             conds.append(func.coalesce(NewsArticle.manual_threat_score,
+                                        NewsArticle.threat_score) >= min_threat_score)
+         for c in conds: stmt = stmt.where(c)
+-        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(10000))).scalars().all()  # Batch 64: scan enough rows to fill points quota
++        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(4000))).scalars().all()  # Batch 66: newest 4000 rows + two-pass geo fill
+         countries, locations = await _geo_maps(
+             session, {a.country_id for a in articles if a.country_id},
+             {a.location_id for a in articles if a.location_id})
+@@ -254,22 +254,13 @@ async def map_news(
+             source_names = {i: n for i, n in (await session.execute(
+                 select(NewsSource.id, NewsSource.name).where(NewsSource.id.in_(sids)))).all()}
+         points = []
+-    scanned = 0  # Batch 65
+-    for a in articles:
+-        scanned += 1
+-        coords = resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id))
+-        text_city = None
+-        if not coords or coords.get("approx"):
+-            tc, text_city = _text_city_coords(a.title, a.title_ar, a.summary)  # Batch 65: real city named in the headline
+-            if tc:
+-                coords = tc
+-        if not coords:
+-            coords = _text_country_coords(" ".join(t for t in (a.title, a.title_ar, a.summary) if t)[:600], list(countries.values()))  # Batch 65
+-        if not coords:
+-            continue
+-        if verified_only and coords.get("approx"):
+-            continue
+-        coords = _spread_approx(coords, a.id)  # Batch 65
++
++    # Batch 66: TWO passes — stored coordinates first (cheap dict
++    # lookups), gazetteer text-matching only for the remainder and
++    # only until the points quota fills. Single-pass text matching
++    # over up to 10k rows timed out on the free tier, so /map/news
++    # returned NOTHING and the map showed no news at all.
++    def _append(a, coords, text_city):
+         eff_score = a.manual_threat_score if a.manual_threat_score is not None else a.threat_score
+         eff_level = a.manual_threat_level if a.manual_threat_score is not None else a.threat_level
+         loc = locations.get(a.location_id)
+@@ -282,16 +273,40 @@ async def map_news(
+             "event_id": None,
+             "country_id": a.country_id, "category_id": a.category_id,
+             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
+-            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
++            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,
+             "threat_score": eff_score, "threat_level": eff_level,
+             "verification_status_record": a.verification_status,
+-            "city": loc.city if loc else (text_city["name_ar"] if text_city else None), "place_name": loc.place_name if loc else (f"{text_city['name_ar']} ({text_city['name_en']})" if text_city else None),  # Batch 65
++            "city": loc.city if loc else (text_city["name_ar"] if text_city else None),
++            "place_name": loc.place_name if loc else (f"{text_city['name_ar']} ({text_city['name_en']})" if text_city else None),
+             "time_type": "publication_time",
+             "article_metadata_geo": meta_geo,
+         }))
+-        if len(points) >= limit:
+-            break  # Batch 65: stop scanning once the quota is full
+-    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 65
++
++    scanned = 0
++    deferred = []
++    for a in articles:
++        scanned += 1
++        coords = resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id))
++        if coords and not coords.get("approx"):
++            _append(a, coords, None)
++            if len(points) >= limit:
++                break
++        else:
++            deferred.append((a, coords))
++    if len(points) < limit:
++        country_list = list(countries.values())
++        for a, base_coords in deferred:
++            text = " ".join(t for t in (a.title, a.title_ar, a.summary) if t)[:600]
++            tc, text_city = _text_city_coords(text)  # Batch 66: real city named in the headline
++            coords = tc or base_coords or _text_country_coords(text, country_list)  # Batch 66
++            if not coords:
++                continue
++            if verified_only and coords.get("approx"):
++                continue
++            _append(a, _spread_approx(coords, a.id), text_city)  # Batch 66
++            if len(points) >= limit:
++                break
++    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": scanned}  # Batch 66
+ 
+ 
+ @router.get("/events")
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index 556fb34..53f5439 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -165,17 +165,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   const newsQ = useQuery({
+     queryKey: ["map-news", query, showNews],
+     queryFn: () => api.getMapPoints("news", query),
+-    enabled: showNews, retry: false,
++    enabled: showNews, retry: 1,  // Batch 66
+   });
+   const eventsQ = useQuery({
+     queryKey: ["map-events", query, showEvents],
+     queryFn: () => api.getMapPoints("events", query),
+-    enabled: showEvents, retry: false,
++    enabled: showEvents, retry: 1,  // Batch 66
+   });
+   const socialQ = useQuery({
+     queryKey: ["map-social", query, showSocial],
+     queryFn: () => api.getMapPoints("social", query),
+-    enabled: showSocial, retry: false,
++    enabled: showSocial, retry: 1,  // Batch 66
+   });
+   const unlocated = useQuery({
+     queryKey: ["map-unlocated", unlocatedPage],
+@@ -659,6 +659,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       const found = pointsRef.current.find((p) => p.id === Number(props.id) && p.kind === props.kind);
+       if (!found) return;
+       if (props.kind === "camera") {  // Batch 64: side viewer, never a random-position popup
++        popupRef.current?.remove(); popupRef.current = null;  // Batch 66: never two windows at once
+         const full = camListRef.current.find((c) => c.id === Number(props.id));
+         setViewingCam(full ?? ({ id: found.id, name: found.title, source_url: found.url, stream_url: (found as { stream_url?: string | null }).stream_url ?? null, location_name: found.city ?? null } as CameraItem));
+         setSelected(null);
+@@ -818,6 +819,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     const map = mapRef.current;
+     if (!map) return;
+     if (selected && selected.kind === "camera") {  // Batch 64: cameras always open the side viewer
++      popupRef.current?.remove(); popupRef.current = null;  // Batch 66
+       const full = camListRef.current.find((c) => c.id === selected.id);
+       setViewingCam(full ?? ({ id: selected.id, name: selected.title, source_url: selected.url, stream_url: (selected as { stream_url?: string | null }).stream_url ?? null, location_name: selected.city ?? null } as CameraItem));
+       setSelected(null);
+@@ -877,13 +879,13 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+         id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
+         paint: {
+           "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
+-          "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 3, 7, 5, 12, 7.5]],
++          "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 4.5, 7, 6, 12, 8.5]],
+           "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
+         },
+       });
+       map.addLayer({
+         id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
+-        paint: { "circle-color": KIND_COLORS.event, "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.5, 12, 7], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
++        paint: { "circle-color": "#facc15", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.5, 12, 7], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
+       });
+       map.addLayer({
+         id: "points-social", type: "circle", source: "points", filter: ["==", ["get", "kind"], "social_post"],
+@@ -892,8 +894,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       map.addLayer({
+         id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
+         paint: {
+-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.8, 8, 4, 14, 6.5],
+-          "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#34d399", "#fbbf24"],
++          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.4, 8, 4.5, 14, 6.5],
++          "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#34d399", "#fb923c"],
+           "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
+         },
+       });
+@@ -1082,7 +1084,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+         </div>
+       )}
+ 
+-      {loading && view === "map" ? (<p className="text-[11px] text-cyan-300/80">{lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points..."}</p>) : null}  // Batch 65: slim status line, never a blocking block
++      {loading && view === "map" ? (<p className="text-[11px] text-cyan-300/80">{lang === "ar" ? "جارٍ تحميل النقاط المباشرة..." : "Loading live points..."}</p>) : null}
+ 
+       {view === "map" ? (
+         <div ref={wrapRef} className="relative flex-1 min-h-0">
+diff --git a/frontend/src/theme/tactical.css b/frontend/src/theme/tactical.css
+index b9db53a..a54a126 100644
+--- a/frontend/src/theme/tactical.css
++++ b/frontend/src/theme/tactical.css
+@@ -627,11 +627,11 @@ button.hud-list-item:hover {
+    popup floating at a random screen position. */
+ .hud-cam-viewer {
+   position: absolute;
+-  top: 84px;  /* Batch 65: below the command topbar */
++  top: 132px;  /* Batch 66: below topbar + breaking ticker strip */
+   bottom: auto;
+   right: 12px;
+   width: min(440px, 94vw);
+-  max-height: calc(100dvh - 150px);
++  max-height: calc(100dvh - 190px);
+   display: flex;
+   flex-direction: column;
+   background: linear-gradient(165deg, rgba(13, 30, 46, 0.97), rgba(5, 12, 20, 0.96));

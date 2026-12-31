@@ -1,0 +1,642 @@
+diff --git a/backend/app/api/v1/live.py b/backend/app/api/v1/live.py
+index 496cc31..ae13ac9 100644
+--- a/backend/app/api/v1/live.py
++++ b/backend/app/api/v1/live.py
+@@ -97,6 +97,15 @@ async def resolve_live(
+                 vid = m.group(1)
+             else:
+                 vid = extract_live_video_id(resp.text)
++            if vid is None:
++                # Batch 64: mobile host often serves canonical/redirect
++                # when the desktop host walls datacenter IPs.
++                try:
++                    mresp = await client.get(f"https://m.youtube.com/channel/{channel_id}/live")
++                    mm = _WATCH_URL_RE.search(str(mresp.url))
++                    vid = mm.group(1) if mm and "/watch" in str(mresp.url) else extract_live_video_id(mresp.text)
++                except Exception:
++                    vid = None
+             if vid is None:
+                 # Fallback: the /streams page lists the live broadcast.
+                 try:
+@@ -108,5 +117,5 @@ async def resolve_live(
+                     vid = None
+     except Exception:
+         vid = None
+-    _CACHE[channel_id] = (vid, now + _CACHE_TTL)
++    _CACHE[channel_id] = (vid, now + (_CACHE_TTL if vid else 10.0))  # Batch 64: failures expire fast
+     return {"channel_id": channel_id, "video_id": vid, "live": vid is not None}
+diff --git a/backend/app/api/v1/map.py b/backend/app/api/v1/map.py
+index 9c4d8ba..dee5d97 100644
+--- a/backend/app/api/v1/map.py
++++ b/backend/app/api/v1/map.py
+@@ -199,7 +199,7 @@ async def map_news(
+             conds.append(func.coalesce(NewsArticle.manual_threat_score,
+                                        NewsArticle.threat_score) >= min_threat_score)
+         for c in conds: stmt = stmt.where(c)
+-        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(limit))).scalars().all()
++        articles = (await session.execute(stmt.order_by(NewsArticle.published_at.desc()).limit(10000))).scalars().all()  # Batch 64: scan enough rows to fill points quota
+         countries, locations = await _geo_maps(
+             session, {a.country_id for a in articles if a.country_id},
+             {a.location_id for a in articles if a.location_id})
+@@ -234,7 +234,7 @@ async def map_news(
+             "time_type": "publication_time",
+             "article_metadata_geo": meta_geo,
+         }))
+-    return {"points": points, "total_geolocated": len(points), "items_considered": len(articles)}
++    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": len(articles)}  # Batch 64
+ 
+ 
+ @router.get("/events")
+@@ -254,7 +254,7 @@ async def map_events(
+         if event_status: conds.append(Event.event_status == event_status)
+         if q: conds.append(or_(Event.title.ilike(f"%{q}%"), Event.description.ilike(f"%{q}%")))
+         for c in conds: stmt = stmt.where(c)
+-        events = (await session.execute(stmt.order_by(Event.start_at.desc()).limit(limit))).scalars().all()
++        events = (await session.execute(stmt.order_by(Event.start_at.desc()).limit(10000))).scalars().all()  # Batch 64
+         countries, locations = await _geo_maps(
+             session, {e.country_id for e in events if e.country_id},
+             {e.location_id for e in events if e.location_id})
+@@ -278,7 +278,7 @@ async def map_events(
+             "article_id": None,  # articles linked to this event (for review queue) — populated later
+             "event_metadata_geolocation": meta_geo,
+         }))
+-    return {"points": points, "total_geolocated": len(points), "items_considered": len(events)}
++    return {"points": points[:limit], "total_geolocated": min(len(points), limit), "items_considered": len(events)}  # Batch 64
+ 
+ 
+ @router.get("/social")
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 02c6dec..1c0b7fa 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -147,6 +147,12 @@ export default function DashboardPage() {
+     queryFn: () => api.getEvents({ page: 1, size: 20, sort: "date_desc" }),  // Batch 62
+     enabled: panel === "events",
+   });
++  // Batch 64: events table is often empty — fall back to latest breaking news.
++  const evFallbackQ = useQuery({
++    queryKey: ["ops-events-fallback"],
++    queryFn: () => api.getNews({ page: 1, size: 15, is_breaking: true, sort: "date_desc" }),
++    enabled: panel === "events" && !(evQ.data?.items.length),
++  });
+ 
+   useEffect(() => {
+     const onFs = () => setIsFs(!!document.fullscreenElement);
+@@ -174,14 +180,16 @@ export default function DashboardPage() {
+     return () => window.removeEventListener("keydown", onKey);
+   }, []);
+ 
+-  const tickerTitles = useMemo(
+-    () => (tickerQ.data?.items ?? []).filter((a) => lang !== "ar" || isShownArabic(a)).map((a) => a.title_ar || a.title),
+-    [tickerQ.data, lang],
+-  );
++  const tickerTitles = useMemo(() => {  // Batch 64: Arabic-first ticker, never blank while data exists
++    const items = tickerQ.data?.items ?? [];
++    const ar = items.filter((a) => isShownArabic(a));
++    const ordered = lang === "ar" && ar.length >= 5 ? ar : [...ar, ...items.filter((a) => !isShownArabic(a))];
++    return ordered.map((a) => a.title_ar || a.title);
++  }, [tickerQ.data, lang]);
+   // Batch 60: auto-translate untranslated items (shown once stored).
+-  useEffect(() => { if (tickerQ.data && scheduleAutoTranslate(tickerQ.data.items, 5) > 0) { const id = setTimeout(() => void tickerQ.refetch(), 15000); return () => clearTimeout(id); } }, [tickerQ.data]);
+-  useEffect(() => { if (newsQ.data && scheduleAutoTranslate(newsQ.data.items, 5) > 0) { const id = setTimeout(() => void newsQ.refetch(), 15000); return () => clearTimeout(id); } }, [newsQ.data]);
+-  useEffect(() => { if (alertsQ.data && scheduleAutoTranslate(alertsQ.data.items, 5) > 0) { const id = setTimeout(() => void alertsQ.refetch(), 15000); return () => clearTimeout(id); } }, [alertsQ.data]);  // Batch 61
++  useEffect(() => { if (tickerQ.data && scheduleAutoTranslate(tickerQ.data.items, 12) > 0) { const id = setTimeout(() => void tickerQ.refetch(), 9000); return () => clearTimeout(id); } }, [tickerQ.data]);
++  useEffect(() => { if (newsQ.data && scheduleAutoTranslate(newsQ.data.items, 12) > 0) { const id = setTimeout(() => void newsQ.refetch(), 9000); return () => clearTimeout(id); } }, [newsQ.data]);
++  useEffect(() => { if (alertsQ.data && scheduleAutoTranslate(alertsQ.data.items, 12) > 0) { const id = setTimeout(() => void alertsQ.refetch(), 9000); return () => clearTimeout(id); } }, [alertsQ.data]);  // Batch 61
+ 
+   const stats = statsQ.data;
+   const toggle = (kind: Exclude<PanelKind, null>) =>
+@@ -209,7 +217,8 @@ export default function DashboardPage() {
+   );
+ 
+   const newsRows = (items: NewsArticle[] | undefined, loading: boolean, empty: string) => {
+-    const visible = lang === "ar" ? (items ?? []).filter((a) => isShownArabic(a)) : items;
++    const allNews = items ?? [];  // Batch 64: Arabic first, never blank when data exists
++    const visible = lang === "ar" ? [...allNews.filter((a) => isShownArabic(a)), ...allNews.filter((a) => !isShownArabic(a))] : allNews;
+     if (loading) return <StateText text="جارٍ جلب البيانات المباشرة..." />;
+     if (!visible?.length) return <StateText text={empty} />;
+     return visible.map((a) => (
+@@ -379,7 +388,10 @@ export default function DashboardPage() {
+           {evQ.isLoading ? (
+             <StateText text="جارٍ جلب الأحداث..." />
+           ) : !evQ.data?.items.length ? (
+-            <StateText text="لا توجد أحداث حالياً." />
++            <>
++              <div className="hud-state">أحدث الأحداث العاجلة من الموجز</div>
++              {newsRows(evFallbackQ.data?.items, evFallbackQ.isLoading, "لا توجد أحداث حالياً.")}
++            </>
+           ) : (
+             evQ.data.items.map((ev: EventBrief) => (
+               <Link key={ev.id} href="/events" className="hud-list-item">
+diff --git a/frontend/src/components/feed/camera-viewer.tsx b/frontend/src/components/feed/camera-viewer.tsx
+index 8f87cd6..c303a9d 100644
+--- a/frontend/src/components/feed/camera-viewer.tsx
++++ b/frontend/src/components/feed/camera-viewer.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import { useEffect, useRef, useState } from "react";
+-import { ExternalLink, X } from "lucide-react";
++import { Crosshair, ExternalLink, X } from "lucide-react";
+ 
+ import { AuthedImg } from "@/components/feed/authed-img";
+ import type { CameraItem } from "@/lib/api";
+@@ -63,21 +63,24 @@ function HlsVideo({ src, onFail }: { src: string; onFail: () => void }) {
+ }
+ 
+ /**
+- * Batch 42/43: clicking any camera (dashboard tile or
+- * /cameras row) opens this viewer. Video cameras (HLS
+- * stream_url, e.g. Caltrans) play real motion video; snapshot
+- * cameras (HK TD publishes JPEG stills only, ~1 per minute)
+- * re-pull through the API proxy on an interval. Esc / backdrop
+- * click closes.
++ * Batch 42/43: clicking any camera (dashboard tile, /cameras row,
++ * or — Batch 64 — any camera point on the map) opens this viewer.
++ *
++ * Batch 64: redesigned as a distinctive FIXED SIDE dock (OSIRIS-style
++ * right-side HUD window with corner-cut panel, CAM id header, live
++ * badge, coordinates and a telemetry meta grid) instead of a floating
++ * box. Video cameras (HLS stream_url) play real motion video;
++ * snapshot cameras re-pull through the API proxy on an interval.
++ * Esc / backdrop click closes.
+  */
+ export function CameraViewer({
+   camera,
+   onClose,
+ }: {
+-  camera: Pick<CameraItem, "id" | "name" | "source_url" | "location_name" | "stream_url"> | null;
++  camera: Pick<CameraItem, "id" | "name" | "source_url" | "location_name" | "stream_url" | "latitude" | "longitude" | "content_type" | "provider_camera_id" | "camera_type" | "status" | "country_code"> | null;
+   onClose: () => void;
+ }) {
+-  const { t } = useI18n();
++  const { t, lang } = useI18n();
+   const [videoFailed, setVideoFailed] = useState(false);
+   useEffect(() => {
+     setVideoFailed(false);
+@@ -92,39 +95,67 @@ export function CameraViewer({
+   }, [camera, onClose]);
+   if (!camera) return null;
+   const useStream = !!camera.stream_url && !videoFailed;
++  const coords =
++    camera.latitude != null && camera.longitude != null
++      ? `${camera.latitude.toFixed(4)}°, ${camera.longitude.toFixed(4)}°`
++      : null;
++  const camCode = `CAM-${camera.provider_camera_id || camera.id}`;
++  const typeLabel =
++    camera.content_type === "LIVE_STREAM"
++      ? t("cam_liveStream")
++      : camera.content_type === "SNAPSHOT"
++        ? t("cam_snapshot")
++        : camera.content_type === "METADATA_ONLY"
++          ? t("cam_metadataOnly")
++          : camera.content_type || "—";
+   return (
+     <div
+-      className="fixed inset-0 z-[120] bg-black/50"
++      className="fixed inset-0 z-[120] bg-black/45"
+       onClick={onClose}
+       role="dialog"
+       aria-modal="true"
++      aria-label={camera.name}
+     >
+-      <div
+-        className="absolute right-3 bottom-3 w-[min(460px,94vw)] border border-cyan-400/40 bg-[#081220]/95 shadow-[0_0_40px_rgba(34,211,238,0.35)]"
+-        onClick={(e) => e.stopPropagation()}
+-        style={{ clipPath: "polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px)" }}
+-      >
+-        <div className="flex items-center justify-between gap-3 px-4 py-3">
+-          <div className="flex min-w-0 items-center gap-2.5">
+-            <span className="inline-flex items-center gap-1.5 bg-destructive px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.18em] text-white" dir="ltr">
+-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
+-              LIVE
+-            </span>
+-            <span className="truncate text-sm font-bold" dir="auto">
+-              {camera.location_name || camera.name}
+-            </span>
++      <div className="hud-cam-viewer" onClick={(e) => e.stopPropagation()}>
++        {/* Header: live badge + title + close */}
++        <div className="hud-cam-viewer-head">
++          <span
++            className={`inline-flex shrink-0 items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.18em] text-white ${
++              camera.stream_url && !videoFailed ? "bg-destructive" : "bg-cyan-500/80"
++            }`}
++            dir="ltr"
++          >
++            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
++            {camera.stream_url && !videoFailed ? "LIVE" : lang === "ar" ? "بث" : "STREAM"}
++          </span>
++          <div className="min-w-0 flex-1">
++            <div className="truncate text-sm font-black leading-tight" dir="auto">
++              {camera.name}
++            </div>
++            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] text-cyan-300/90">
++              <span className="font-mono font-bold tracking-[0.14em]" dir="ltr">
++                {camCode}
++              </span>
++              {coords ? (
++                <span className="font-mono tabular-nums" dir="ltr">
++                  {coords}
++                </span>
++              ) : null}
++            </div>
+           </div>
+           <button
+             type="button"
+             onClick={onClose}
+-            className="shrink-0 border border-border p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+-            aria-label="Close"
++            className="hud-panel-close shrink-0"
++            aria-label={lang === "ar" ? "إغلاق" : "Close"}
+           >
+             <X className="h-4 w-4" />
+           </button>
+         </div>
++
++        {/* Live video / stills */}
+         {useStream ? (
+-          <div className="aspect-video w-full bg-black">
++          <div className="aspect-video w-full shrink-0 bg-black">
+             <HlsVideo
+               key={camera.id}
+               src={camera.stream_url as string}
+@@ -132,7 +163,7 @@ export function CameraViewer({
+             />
+           </div>
+         ) : (
+-          <div className="flex aspect-video w-full items-center justify-center bg-black">
++          <div className="flex aspect-video w-full shrink-0 items-center justify-center bg-black">
+             <AuthedImg
+               cameraId={camera.id}
+               alt={camera.name}
+@@ -141,14 +172,42 @@ export function CameraViewer({
+             />
+           </div>
+         )}
+-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[11px] text-muted-foreground">
+-          <span>{camera.stream_url && !videoFailed ? t("cam_liveStream") : t("cam_autoRefresh")}</span>
++
++        {/* Telemetry meta grid */}
++        <dl className="hud-cam-viewer-meta">
++          <div>
++            <dt>{t("cam_cameraType")}</dt>
++            <dd dir="auto">{camera.camera_type || camera.location_name || "—"}</dd>
++          </div>
++          <div>
++            <dt>{t("cam_status")}</dt>
++            <dd>
++              <span dir="ltr">{typeLabel}</span>
++              {videoFailed && camera.stream_url ? <span className="text-amber-300"> · {t("cam_autoRefresh")}</span> : null}
++            </dd>
++          </div>
++          <div>
++            <dt>{lang === "ar" ? "الموقع" : "Location"}</dt>
++            <dd dir="auto">{camera.location_name || camera.country_code || "—"}</dd>
++          </div>
++          <div>
++            <dt>{t("cam_providerId")}</dt>
++            <dd dir="ltr">{camera.provider_camera_id || camera.id}</dd>
++          </div>
++        </dl>
++
++        {/* Footer actions */}
++        <div className="mt-auto flex items-center gap-2 px-4 py-3">
++          <Crosshair className="h-3.5 w-3.5 shrink-0 text-cyan-400/70" aria-hidden="true" />
++          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
++            {camera.stream_url && !videoFailed ? t("cam_liveStream") : t("cam_autoRefresh")}
++          </span>
+           {(camera.stream_url || camera.source_url) && (
+             <a
+               href={(camera.stream_url || camera.source_url) as string}
+               target="_blank"
+               rel="noopener noreferrer"
+-              className="inline-flex items-center gap-1.5 font-bold text-primary hover:underline"
++              className="inline-flex shrink-0 items-center gap-1.5 bg-gradient-to-l from-cyan-400 to-teal-300 px-3 py-1.5 text-[11px] font-black text-slate-950 transition-opacity hover:opacity-85"
+             >
+               {t("cam_openLive")}
+               <ExternalLink className="h-3.5 w-3.5" />
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index 88029ad..a712d5d 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -79,7 +79,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   const [dateFrom, setDateFrom] = useState("");
+   const [dateTo, setDateTo] = useState("");
+   const [selected, setSelected] = useState<MapPoint | null>(null);
+-  const [verifiedOnly, setVerifiedOnly] = useState(true);
++  const [verifiedOnly, setVerifiedOnly] = useState(false);  // Batch 64: approx (country) points shown by default — true hid most news
+   const [threatLevel, setThreatLevel] = useState("");
+   const [clusterPoints, setClusterPoints] = useState<MapPoint[] | null>(null);
+   const [connectorD, setConnectorD] = useState<string | null>(null);
+@@ -590,6 +590,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+         style: styleKindRef.current === "ofm" ? OFM_DARK_STYLE : rasterStyle,
+         center: compact ? [42, 27] : [35, 32],  // Batch 63: Arabia/Africa framing
+         zoom: compact ? 4 : 3,
++        minZoom: 2,  // Batch 64: no triple-world wrap at zoom 0-1
++        renderWorldCopies: false,  // Batch 64
+       });
+     map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+     map.on("style.load", () => {
+@@ -607,6 +609,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     // delegated listeners survive layer/source recreation under the same
+     // layer ids, and refs keep them reading current data.
+     map.on("click", "clusters", (e) => {
++      if (!map.getLayer("clusters")) return;  // Batch 64: source is unclustered now
+       const features = map.queryRenderedFeatures(e.point, { layers: ["clusters"] });
+       const clusterId = features[0]?.properties?.cluster_id;
+       const source = map.getSource("points") as maplibregl.GeoJSONSource | undefined;
+@@ -629,6 +632,12 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       const props = f.properties as { id: number; kind: string };
+       const found = pointsRef.current.find((p) => p.id === Number(props.id) && p.kind === props.kind);
+       if (!found) return;
++      if (props.kind === "camera") {  // Batch 64: side viewer, never a random-position popup
++        const full = camListRef.current.find((c) => c.id === Number(props.id));
++        setViewingCam(full ?? ({ id: found.id, name: found.title, source_url: found.url, stream_url: (found as { stream_url?: string | null }).stream_url ?? null, location_name: found.city ?? null } as CameraItem));
++        setSelected(null);
++        return;
++      }
+       setSelected(found);
+       setSatSelected(null);
+     });
+@@ -717,6 +726,12 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   useEffect(() => {
+     const map = mapRef.current;
+     if (!map) return;
++    if (selected && selected.kind === "camera") {  // Batch 64: cameras always open the side viewer
++      const full = camListRef.current.find((c) => c.id === selected.id);
++      setViewingCam(full ?? ({ id: selected.id, name: selected.title, source_url: selected.url, stream_url: (selected as { stream_url?: string | null }).stream_url ?? null, location_name: selected.city ?? null } as CameraItem));
++      setSelected(null);
++      return;
++    }
+     if (!selected || view !== "map") {
+       popupRef.current?.remove();
+       popupRef.current = null;
+@@ -740,77 +755,72 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [selected, view]);
+ 
+-  // Sync GeoJSON points with clustering
++  // Batch 64: ONE unclustered source per style + setData updates.
++  // Recreating a clustered source on every data change made points
++  // flicker/vanish, and giant cluster bubbles at world zoom hid every
++  // individual point (map looked empty). Unclustered dots + setData =
++  // persistent dense points, OSIRIS-style.
++  const pointsToGeoJSON = (): GeoJSON.FeatureCollection => ({
++    type: "FeatureCollection",
++    features: points.map((p) => ({
++      type: "Feature",
++      geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
++      properties: {
++        id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
++        threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
++        threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
++        is_breaking: p.is_breaking ? "1" : "0",
++        verification_status: p.verification_status ?? "",
++      },
++    })),
++  });
++
++  // Create source+layers once per style epoch (only when missing).
+   useEffect(() => {
+     const map = mapRef.current;
+-    if (!map || !map.isStyleLoaded()) return;
+-    const geojson: GeoJSON.FeatureCollection = {
+-      type: "FeatureCollection",
+-      features: points.map((p) => ({
+-        type: "Feature",
+-        geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
+-        properties: {
+-          id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
+-          threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
+-          threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
+-          is_breaking: p.is_breaking ? "1" : "0",
+-          verification_status: p.verification_status ?? "",
++    if (!map) return;
++    const ensure = () => {
++      if (map.getSource("points")) return;
++      map.addSource("points", { type: "geojson", data: pointsToGeoJSON() });
++      map.addLayer({
++        id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
++        paint: {
++          "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
++          "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 3, 7, 5, 12, 7.5]],
++          "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
+         },
+-      })),
+-    };
+-    const apply = () => {
+-      // Recreate source + layers on every data change instead of setData:
+-      // a clustered source first created with empty data, then fed via
+-      // setData, can stay permanently tile-less in its worker (verified
+-      // in-browser: a fresh clustered source with identical data renders).
+-      for (const id of ["points-camera", "points-social", "points-event", "points-news", "cluster-count", "clusters"]) {
+-        if (map.getLayer(id)) map.removeLayer(id);
+-      }
+-      if (map.getSource("points")) map.removeSource("points");
+-      {
+-        map.addSource("points", { type: "geojson", data: geojson, cluster: true, clusterMaxZoom: 10, clusterRadius: 45 });
+-        map.addLayer({
+-          id: "clusters", type: "circle", source: "points", filter: ["has", "point_count"],
+-          paint: { "circle-color": ["step", ["get", "point_count"], "rgba(34,211,238,0.30)", 20, "rgba(34,211,238,0.42)", 50, "rgba(34,211,238,0.55)"], "circle-radius": ["step", ["get", "point_count"], 13, 15, 19, 40, 25], "circle-stroke-color": "#22d3ee", "circle-stroke-opacity": 0.9, "circle-stroke-width": 1.3 },
+-        });
+-        // NOTE: no symbol/text layer for cluster counts — in this MapLibre
+-        // build a text layer stalls the whole source's tile loading
+-        // (verified in-browser). Counts are shown in the cluster panel.
+-        map.addLayer({
+-          id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
+-          paint: {
+-            "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#d64545", "HIGH", "#e07b39", "MEDIUM", "#d9a441", "LOW", "#9aa578", "#67e8f9"],
+-            "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 10, 7.5],
+-            "circle-stroke-color": "#0c0e0c", "circle-stroke-width": 1.6,
+-          },
+-        });
+-        map.addLayer({
+-          id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
+-          paint: { "circle-color": KIND_COLORS.event, "circle-radius": 7, "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2 },
+-        });
+-        map.addLayer({
+-          id: "points-social", type: "circle", source: "points", filter: ["==", ["get", "kind"], "social_post"],
+-          paint: { "circle-color": KIND_COLORS.social_post, "circle-radius": 6, "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2 },
+-        });
+-        // Camera layer: color encodes verification status (Emerald verified / Amber unverified)
+-        map.addLayer({
+-          id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
+-          paint: {
+-            "circle-radius": 7,
+-            "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#10b981", "#f59e0b"],
+-            "circle-stroke-color": "#0b1220",
+-            "circle-stroke-width": 1.2,
+-          },
+-        });
+-        // Click handlers are registered once at map init (see above) —
+-        // registering them here on every recreation accumulated stale
+-        // delegated listeners whose old closures won async races.
+-      }
++      });
++      map.addLayer({
++        id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
++        paint: { "circle-color": KIND_COLORS.event, "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.5, 12, 7], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
++      });
++      map.addLayer({
++        id: "points-social", type: "circle", source: "points", filter: ["==", ["get", "kind"], "social_post"],
++        paint: { "circle-color": KIND_COLORS.social_post, "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.5, 12, 5], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
++      });
++      map.addLayer({
++        id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
++        paint: {
++          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.8, 8, 4, 14, 6.5],
++          "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#34d399", "#fbbf24"],
++          "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
++        },
++      });
+     };
+-    if (map.isStyleLoaded()) apply();
+-    else map.once("load", apply);
++    if (map.isStyleLoaded()) ensure();
++    else map.once("load", ensure);
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [styleEpoch]);
++
++  // Push latest points via setData — source/layers are never recreated
++  // for data changes, so points accumulate and stay put (no flicker).
++  useEffect(() => {
++    const map = mapRef.current;
++    if (!map) return;
++    const src = map.getSource("points") as maplibregl.GeoJSONSource | undefined;
++    if (src) src.setData(pointsToGeoJSON());
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [points.map((p) => `${p.kind}:${p.id}`).join(","), view, styleEpoch]);
++  }, [points.map((p) => `${p.kind}:${p.id}`).join(","), styleEpoch]);
+ 
+   // Batch 20: fetch country polygons once; tag ISO3 into properties.
+   useEffect(() => {
+@@ -845,11 +855,11 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       map.addLayer({
+         id: "country-theater-fill", type: "fill", source: "countries", filter,
+         paint: { "fill-color": ["match", ["get", "iso"], "YEM", "rgba(245,158,11,0.20)", "IRN", "rgba(239,68,68,0.18)", "rgba(0,0,0,0)"] },
+-      }, "clusters");
++      }, map.getLayer("points-news") ? "points-news" : undefined);  // Batch 64
+       map.addLayer({
+         id: "country-theater-line", type: "line", source: "countries", filter,
+         paint: { "line-color": ["match", ["get", "iso"], "YEM", "rgba(245,158,11,0.9)", "IRN", "rgba(239,68,68,0.8)", "rgba(0,0,0,0)"], "line-width": 1.5 },
+-      }, "clusters");
++      }, map.getLayer("points-news") ? "points-news" : undefined);  // Batch 64
+     };
+     if (map.isStyleLoaded()) addCountries();
+     else map.once("load", addCountries);
+diff --git a/frontend/src/components/feed/live-tv.tsx b/frontend/src/components/feed/live-tv.tsx
+index 6c3d446..dce0a7f 100644
+--- a/frontend/src/components/feed/live-tv.tsx
++++ b/frontend/src/components/feed/live-tv.tsx
+@@ -41,22 +41,26 @@ export function LiveTv() {
+   const { t, lang } = useI18n();
+   // Batch 40: live_stream embeds are dead — resolve the channel's
+   // current live videoId via the backend, then embed by id.
+-  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string };
++  type LiveState = { state: "loading" | "ready" | "offline"; videoId?: string; liveStream?: boolean };  // Batch 64
+   const [status, setStatus] = useState<Record<string, LiveState>>({});
+   const play = async (id: string) => {
+     setStatus((p) => ({ ...p, [id]: { state: "loading" } }));
+-    // Batch 62: one retry — the first click often lands while the
+-    // free-tier backend is still waking, stranding channels offline.
++    // Batch 64: backend resolver first (exact current videoId). If the
++    // server IP is walled by YouTube (Render datacenter), fall back to
++    // YouTube's browser-side live_stream embed — the browser resolves
++    // the channel's current broadcast itself, so 24/7 news channels
++    // play regardless of the backend IP.
+     for (let attempt = 0; attempt < 2; attempt++) {
+       try {
+         const r = await api.resolveLiveStream(id);
+-        setStatus((p) => ({ ...p, [id]: r.video_id ? { state: "ready", videoId: r.video_id } : { state: "offline" } }));
+-        return;
+-      } catch {
+-        if (attempt === 0) await new Promise((r) => setTimeout(r, 2000));
+-      }
++        if (r.video_id) {
++          setStatus((p) => ({ ...p, [id]: { state: "ready", videoId: r.video_id as string } }));  // Batch 64
++          return;
++        }
++      } catch { /* retry once, then live_stream fallback */ }
++      if (attempt === 0) await new Promise((r) => setTimeout(r, 1500));
+     }
+-    setStatus((p) => ({ ...p, [id]: { state: "offline" } }));
++    setStatus((p) => ({ ...p, [id]: { state: "ready", liveStream: true } }));
+   };
+ 
+   return (
+@@ -83,7 +87,7 @@ export function LiveTv() {
+             {st?.state === "ready" ? (
+               <iframe
+                 className="aspect-video w-full border-0 bg-black"
+-                src={`https://www.youtube.com/embed/${st.videoId}?autoplay=0`}
++                src={st.liveStream ? `https://www.youtube.com/embed/live_stream?channel=${ch.channelId}` : `https://www.youtube.com/embed/${st.videoId}?autoplay=0`}  // Batch 64
+                 title={ch.name}
+                 loading="lazy"
+                 allow="accelerometer; autoplay; encrypted-media; picture-in-picture; web-share"
+diff --git a/frontend/src/theme/tactical.css b/frontend/src/theme/tactical.css
+index 894176e..55ff0a8 100644
+--- a/frontend/src/theme/tactical.css
++++ b/frontend/src/theme/tactical.css
+@@ -621,3 +621,62 @@ button.hud-list-item:hover {
+   overflow: hidden;
+   text-overflow: ellipsis;
+ }
++
++/* Batch 64: distinctive side camera viewer (OSIRIS-style right dock).
++   Clicking any camera point opens THIS fixed side window — never a
++   popup floating at a random screen position. */
++.hud-cam-viewer {
++  position: absolute;
++  top: 12px;
++  bottom: 12px;
++  right: 12px;
++  width: min(440px, 94vw);
++  display: flex;
++  flex-direction: column;
++  background: linear-gradient(165deg, rgba(13, 30, 46, 0.97), rgba(5, 12, 20, 0.96));
++  border: 1px solid var(--tac-line);
++  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.7), 0 0 28px rgba(34, 211, 238, 0.28), inset 0 0 26px rgba(34, 211, 238, 0.08);
++  clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px);
++  animation: hudSlideIn 0.28s ease-out;
++  color: var(--tac-text);
++  overflow: hidden;
++}
++@keyframes hudSlideIn {
++  from { opacity: 0; transform: translateX(26px); }
++  to { opacity: 1; transform: none; }
++}
++.hud-cam-viewer-head {
++  display: flex;
++  align-items: flex-start;
++  gap: 0.6rem;
++  padding: 0.8rem 1rem 0.6rem;
++  border-bottom: 1px solid rgba(34, 211, 238, 0.22);
++  background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), transparent 70%);
++}
++.hud-cam-viewer-meta {
++  display: grid;
++  grid-template-columns: 1fr 1fr;
++  gap: 7px 14px;
++  padding: 0.7rem 1rem;
++  border-top: 1px solid rgba(34, 211, 238, 0.18);
++  background: rgba(34, 211, 238, 0.05);
++  font-size: 11px;
++}
++.hud-cam-viewer-meta dt {
++  color: var(--tac-muted);
++  font-size: 9px;
++  font-weight: 700;
++  letter-spacing: 0.08em;
++  text-transform: uppercase;
++}
++.hud-cam-viewer-meta dd {
++  color: var(--tac-text);
++  font-weight: 700;
++  margin-top: 1px;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++@media (max-width: 640px) {
++  .hud-cam-viewer { top: auto; max-height: 74dvh; }
++}

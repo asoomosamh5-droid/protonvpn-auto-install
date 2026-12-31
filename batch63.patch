@@ -1,0 +1,111 @@
+diff --git a/backend/app/api/v1/live.py b/backend/app/api/v1/live.py
+index f2b3fc9..496cc31 100644
+--- a/backend/app/api/v1/live.py
++++ b/backend/app/api/v1/live.py
+@@ -75,6 +75,20 @@ async def resolve_live(
+             follow_redirects=True,
+             headers={"User-Agent": _USER_AGENT, "Accept-Language": "en-US,en;q=0.9"},
+         ) as client:
++            # Batch 63: datacenter IPs often get a consent/robot wall with
++            # no cookies, which silently breaks resolution (24/7 channels
++            # showed "offline"). Warm the cookie jar + accept consent first.
++            try:
++                await client.get("https://www.youtube.com/")
++            except Exception:
++                pass
++            try:
++                await client.get(
++                    "https://consent.youtube.com/complete"
++                    "?continue=https%3A%2F%2Fwww.youtube.com%2F&gl=US&m=1&pc=tc&hl=en&cm=2&optin=1"
++                )
++            except Exception:
++                pass
+             resp = await client.get(
+                 f"https://www.youtube.com/channel/{channel_id}/live"
+             )
+@@ -83,6 +97,15 @@ async def resolve_live(
+                 vid = m.group(1)
+             else:
+                 vid = extract_live_video_id(resp.text)
++            if vid is None:
++                # Fallback: the /streams page lists the live broadcast.
++                try:
++                    streams = await client.get(
++                        f"https://www.youtube.com/channel/{channel_id}/streams"
++                    )
++                    vid = extract_live_video_id(streams.text)
++                except Exception:
++                    vid = None
+     except Exception:
+         vid = None
+     _CACHE[channel_id] = (vid, now + _CACHE_TTL)
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 69444c6..02c6dec 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -119,7 +119,7 @@ export default function DashboardPage() {
+   });
+   const tickerQ = useQuery({
+     queryKey: ["ops-ticker"],
+-    queryFn: () => api.getNews({ page: 1, size: 30, sort: "date_desc" }),  // Batch 61: wider pool for Arabic filter
++    queryFn: () => api.getNews({ page: 1, size: 60, sort: "date_desc" }),  // Batch 63  // Batch 61: wider pool for Arabic filter
+     refetchInterval: 180_000,
+   });
+   const camCountQ = useQuery({
+@@ -129,7 +129,7 @@ export default function DashboardPage() {
+   });
+   const newsQ = useQuery({
+     queryKey: ["ops-news"],
+-    queryFn: () => api.getNews({ page: 1, size: 30, sort: "date_desc" }),  // Batch 61
++    queryFn: () => api.getNews({ page: 1, size: 60, sort: "date_desc" }),  // Batch 63  // Batch 61
+     enabled: panel === "news",
+   });
+   const alertsQ = useQuery({
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index e571f7d..88029ad 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -171,6 +171,15 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   const camerasQ6 = useQuery({ queryKey: ["cameras", "map-p6"], queryFn: () => api.getCameras({ page: 6, size: 100, enabled_only: true }), retry: false });
+   const camerasQ7 = useQuery({ queryKey: ["cameras", "map-p7"], queryFn: () => api.getCameras({ page: 7, size: 100, enabled_only: true }), retry: false });
+   const camerasQ8 = useQuery({ queryKey: ["cameras", "map-p8"], queryFn: () => api.getCameras({ page: 8, size: 100, enabled_only: true }), retry: false });
++  // Batch 63: pages 9-16 — every enabled camera in the DB gets a point.
++  const camerasQ9 = useQuery({ queryKey: ["cameras", "map-p9"], queryFn: () => api.getCameras({ page: 9, size: 100, enabled_only: true }), retry: false });
++  const camerasQ10 = useQuery({ queryKey: ["cameras", "map-p10"], queryFn: () => api.getCameras({ page: 10, size: 100, enabled_only: true }), retry: false });
++  const camerasQ11 = useQuery({ queryKey: ["cameras", "map-p11"], queryFn: () => api.getCameras({ page: 11, size: 100, enabled_only: true }), retry: false });
++  const camerasQ12 = useQuery({ queryKey: ["cameras", "map-p12"], queryFn: () => api.getCameras({ page: 12, size: 100, enabled_only: true }), retry: false });
++  const camerasQ13 = useQuery({ queryKey: ["cameras", "map-p13"], queryFn: () => api.getCameras({ page: 13, size: 100, enabled_only: true }), retry: false });
++  const camerasQ14 = useQuery({ queryKey: ["cameras", "map-p14"], queryFn: () => api.getCameras({ page: 14, size: 100, enabled_only: true }), retry: false });
++  const camerasQ15 = useQuery({ queryKey: ["cameras", "map-p15"], queryFn: () => api.getCameras({ page: 15, size: 100, enabled_only: true }), retry: false });
++  const camerasQ16 = useQuery({ queryKey: ["cameras", "map-p16"], queryFn: () => api.getCameras({ page: 16, size: 100, enabled_only: true }), retry: false });
+   const cameraSourcesQ = useQuery({
+     queryKey: ["cameras-sources"],
+     queryFn: () => api.getCameraSources({ active_only: true }),
+@@ -235,7 +244,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     if (camContentType !== "all" && c.content_type !== camContentType) return false;
+     return true;
+   }
+-  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? []), ...(camerasQ4.data?.items ?? []), ...(camerasQ5.data?.items ?? []), ...(camerasQ6.data?.items ?? []), ...(camerasQ7.data?.items ?? []), ...(camerasQ8.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 61+62: up to 800 points
++  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? []), ...(camerasQ4.data?.items ?? []), ...(camerasQ5.data?.items ?? []), ...(camerasQ6.data?.items ?? []), ...(camerasQ7.data?.items ?? []), ...(camerasQ8.data?.items ?? []), ...(camerasQ9.data?.items ?? []), ...(camerasQ10.data?.items ?? []), ...(camerasQ11.data?.items ?? []), ...(camerasQ12.data?.items ?? []), ...(camerasQ13.data?.items ?? []), ...(camerasQ14.data?.items ?? []), ...(camerasQ15.data?.items ?? []), ...(camerasQ16.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 63  // Batch 61+62: up to 800 points
+   const camSources: CameraSourceItem[] = cameraSourcesQ.data ?? [];
+   const sourceNameById = new Map(camSources.map((s) => [s.id, s.name]));
+   const camPoints: MapPoint[] = camList.filter(camValid).map((c) => ({
+@@ -371,6 +380,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+         img.alt = p.title;
+         img.src = u;
+       }).catch(() => { box.style.display = "none"; });
++      setTimeout(() => { if (!img.complete || img.naturalWidth === 0) box.style.display = "none"; }, 6000);  // Batch 63
+       wrap.appendChild(box);
+       const liveBtn = document.createElement("button");
+       liveBtn.type = "button";
+@@ -578,8 +588,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       const map = new maplibregl.Map({
+         container: mapContainerRef.current,
+         style: styleKindRef.current === "ofm" ? OFM_DARK_STYLE : rasterStyle,
+-        center: compact ? [40, 29] : [35, 32],
+-        zoom: 3,
++        center: compact ? [42, 27] : [35, 32],  // Batch 63: Arabia/Africa framing
++        zoom: compact ? 4 : 3,
+       });
+     map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+     map.on("style.load", () => {

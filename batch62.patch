@@ -1,0 +1,324 @@
+diff --git a/backend/app/api/v1/map.py b/backend/app/api/v1/map.py
+index 12132cb..9c4d8ba 100644
+--- a/backend/app/api/v1/map.py
++++ b/backend/app/api/v1/map.py
+@@ -227,7 +227,7 @@ async def map_news(
+             "event_id": None,
+             "country_id": a.country_id, "category_id": a.category_id,
+             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
+-            "language": a.language, "is_breaking": a.is_breaking,
++            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
+             "threat_score": eff_score, "threat_level": eff_level,
+             "verification_status_record": a.verification_status,
+             "city": loc.city if loc else None, "place_name": loc.place_name if loc else None,
+@@ -331,7 +331,7 @@ async def map_unlocated(
+                 {a.location_id for a in arts if a.location_id})
+             for a in arts:
+                 if not resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id)):
+-                    items.append({"kind": "news", "id": a.id, "title": a.title, "url": a.url,
++                    items.append({"kind": "news", "id": a.id, "title": a.title, "title_ar": a.title_ar, "url": a.url,  # Batch 62
+                                   "time": a.published_at,
+                                   "reason": "no verified city coordinate and no matched country centroid"})
+         if kind in ("all", "events"):
+@@ -391,7 +391,7 @@ async def map_live_news(
+             "event_id": None,
+             "country_id": a.country_id, "category_id": a.category_id,
+             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
+-            "language": a.language, "is_breaking": a.is_breaking,
++            "language": a.language, "is_breaking": a.is_breaking, "title_ar": a.title_ar,  # Batch 62
+             "threat_score": eff_score, "threat_level": eff_level,
+             "verification_status_record": a.verification_status,
+             "city": loc.city if loc else None, "place_name": loc.place_name if loc else None,
+diff --git a/frontend/src/app/cameras/page.tsx b/frontend/src/app/cameras/page.tsx
+index 7d1475a..584afc8 100644
+--- a/frontend/src/app/cameras/page.tsx
++++ b/frontend/src/app/cameras/page.tsx
+@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
+ import { Button } from "@/components/ui/button";
+ import { Card } from "@/components/ui/card";
+ import { PageHeader } from "@/components/ui/page-header";
+-import { AuthedImg } from "@/components/feed/authed-img";
++import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62
+ import { CameraViewer } from "@/components/feed/camera-viewer";
+ import {
+   api,
+@@ -229,8 +229,8 @@ export default function CamerasPage() {
+           {camItems.map((c) => (
+             <div key={c.id} className="surface-card group overflow-hidden transition-colors hover:border-primary/50">
+               <button type="button" onClick={() => setViewing(c)} title={t("cam_watchLive")} className="relative block aspect-video w-full bg-black">
+-                {c.source_url ? (
+-                  <AuthedImg cameraId={c.id} alt="" title={c.name} className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100" />
++                {c.source_url || c.stream_url ? (
++                  <CamThumb cameraId={c.id} streamUrl={c.stream_url} alt={c.name} className="absolute inset-0" />  // Batch 62
+                 ) : (
+                   <span className="flex h-full w-full items-center justify-center gap-1.5 text-[10px] text-muted-foreground"><Video className="h-4 w-4 opacity-40" />{t("noPreview")}</span>
+                 )}
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index b3f98e6..69444c6 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -28,7 +28,7 @@ import { useI18n } from "@/lib/i18n";
+ import { formatDate, formatNumber, timeAgo } from "@/lib/format";
+ import { isShownArabic, scheduleAutoTranslate } from "@/lib/news-ar";  // Batch 60
+ import { CameraViewer } from "@/components/feed/camera-viewer";
+-import { AuthedImg } from "@/components/feed/authed-img";
++import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62
+ 
+ const IntelMap = dynamic(
+   () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
+@@ -144,7 +144,7 @@ export default function DashboardPage() {
+   });
+   const evQ = useQuery({
+     queryKey: ["ops-events"],
+-    queryFn: () => api.getEvents({ page: 1, size: 12 }),
++    queryFn: () => api.getEvents({ page: 1, size: 20, sort: "date_desc" }),  // Batch 62
+     enabled: panel === "events",
+   });
+ 
+@@ -349,12 +349,7 @@ export default function DashboardPage() {
+                     <span className="hud-cam-thumb-fallback">
+                       <Video />
+                     </span>
+-                    <AuthedImg
+-                      cameraId={c.id}
+-                      alt={c.name}
+-                      title={c.name}
+-                      className="absolute inset-0 z-[1] h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
+-                    />
++                    <CamThumb cameraId={c.id} streamUrl={c.stream_url} alt={c.name} className="absolute inset-0 z-[1]" />
+                     {c.stream_url ? (
+                       <span className="hud-live-tag">
+                         <span className="hud-live-dot" style={{ width: 6, height: 6 }} /> LIVE
+diff --git a/frontend/src/components/feed/cam-thumb.tsx b/frontend/src/components/feed/cam-thumb.tsx
+new file mode 100644
+index 0000000..bf23a3e
+--- /dev/null
++++ b/frontend/src/components/feed/cam-thumb.tsx
+@@ -0,0 +1,113 @@
++"use client";
++
++// Batch 62: camera thumbnail with HLS first-frame fallback.
++// Many imported cameras (ARGUS) have no still snapshot — the snapshot
++// proxy fails and the old AuthedImg left an empty black box. When the
++// snapshot fails and the camera has an HLS stream, lazily attach hls.js
++// once the tile nears the viewport and pause on the first frame as a
++// live poster. The wrapper always fills its (positioned) parent.
++
++import { useEffect, useRef, useState } from "react";
++import { Video } from "lucide-react";
++
++import { api } from "@/lib/api";
++
++export function CamThumb({
++  cameraId,
++  streamUrl,
++  alt = "",
++  className = "",
++}: {
++  cameraId: number;
++  streamUrl?: string | null;
++  alt?: string;
++  className?: string;
++}) {
++  const wrapRef = useRef<HTMLDivElement | null>(null);
++  const videoRef = useRef<HTMLVideoElement | null>(null);
++  const [imgUrl, setImgUrl] = useState<string | null>(null);
++  const [failed, setFailed] = useState(false);
++  const [near, setNear] = useState(false);
++
++  useEffect(() => {
++    let alive = true;
++    let url: string | null = null;
++    api
++      .getCameraSnapshot(cameraId)
++      .then((blob) => {
++        if (!alive) return;
++        url = URL.createObjectURL(blob);
++        setImgUrl(url);
++      })
++      .catch(() => {
++        if (alive) setFailed(true);
++      });
++    return () => {
++      alive = false;
++      if (url) URL.revokeObjectURL(url);
++    };
++  }, [cameraId]);
++
++  useEffect(() => {
++    const el = wrapRef.current;
++    if (!el) return;
++    const io = new IntersectionObserver(
++      (es) => {
++        if (es[0]?.isIntersecting) setNear(true);
++      },
++      { rootMargin: "240px" },
++    );
++    io.observe(el);
++    return () => io.disconnect();
++  }, []);
++
++  useEffect(() => {
++    const video = videoRef.current;
++    if (!video || !failed || !streamUrl || !near || imgUrl) return;
++    let cancelled = false;
++    const onData = () => {
++      try {
++        video.currentTime = 0.1;
++      } catch {
++        /* not seekable yet — first frame still paints */
++      }
++    };
++    video.addEventListener("loadeddata", onData);
++    let hls: { destroy: () => void } | null = null;
++    if (video.canPlayType("application/vnd.apple.mpegurl")) {
++      video.src = streamUrl;
++    } else {
++      import("hls.js")
++        .then((mod) => {
++          if (cancelled || !videoRef.current) return;
++          const Hls = mod.default;
++          if (!Hls.isSupported()) return;
++          const player = new Hls();
++          hls = player;
++          player.loadSource(streamUrl);
++          player.attachMedia(videoRef.current);
++        })
++        .catch(() => undefined);
++    }
++    return () => {
++      cancelled = true;
++      video.removeEventListener("loadeddata", onData);
++      hls?.destroy();
++    };
++  }, [failed, streamUrl, near, imgUrl]);
++
++  return (
++    <div ref={wrapRef} className={`relative h-full w-full overflow-hidden bg-[#0a1622] ${className}`}>
++      {imgUrl ? (
++        // eslint-disable-next-line @next/next/no-img-element
++        <img src={imgUrl} alt={alt} className="absolute inset-0 h-full w-full object-cover" />
++      ) : failed && streamUrl ? (
++        <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" muted playsInline preload="metadata" aria-label={alt} />
++      ) : (
++        <div className="absolute inset-0 flex items-center justify-center text-cyan-400/40">
++          <Video className="h-6 w-6" />
++        </div>
++      )}
++    </div>
++  );
++}
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index f50a2d5..e571f7d 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -6,7 +6,7 @@ import maplibregl from "maplibre-gl";
+ import "maplibre-gl/dist/maplibre-gl.css";
+ import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun } from "lucide-react";
+ import { useTheme } from "next-themes";
+-import { AuthedImg } from "@/components/feed/authed-img";  // Batch 60
++import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62 (HLS poster fallback)
+ import { CameraViewer } from "@/components/feed/camera-viewer";  // Batch 60
+ import Link from "next/link";
+ 
+@@ -165,6 +165,12 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   // Batch 61: pages 2-3 so the map carries ~300 camera points, not 100.
+   const camerasQ2 = useQuery({ queryKey: ["cameras", "map-p2"], queryFn: () => api.getCameras({ page: 2, size: 100, enabled_only: true }), retry: false });
+   const camerasQ3 = useQuery({ queryKey: ["cameras", "map-p3"], queryFn: () => api.getCameras({ page: 3, size: 100, enabled_only: true }), retry: false });
++  // Batch 62: pages 4-8 — up to 800 camera points on the map.
++  const camerasQ4 = useQuery({ queryKey: ["cameras", "map-p4"], queryFn: () => api.getCameras({ page: 4, size: 100, enabled_only: true }), retry: false });
++  const camerasQ5 = useQuery({ queryKey: ["cameras", "map-p5"], queryFn: () => api.getCameras({ page: 5, size: 100, enabled_only: true }), retry: false });
++  const camerasQ6 = useQuery({ queryKey: ["cameras", "map-p6"], queryFn: () => api.getCameras({ page: 6, size: 100, enabled_only: true }), retry: false });
++  const camerasQ7 = useQuery({ queryKey: ["cameras", "map-p7"], queryFn: () => api.getCameras({ page: 7, size: 100, enabled_only: true }), retry: false });
++  const camerasQ8 = useQuery({ queryKey: ["cameras", "map-p8"], queryFn: () => api.getCameras({ page: 8, size: 100, enabled_only: true }), retry: false });
+   const cameraSourcesQ = useQuery({
+     queryKey: ["cameras-sources"],
+     queryFn: () => api.getCameraSources({ active_only: true }),
+@@ -229,7 +235,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     if (camContentType !== "all" && c.content_type !== camContentType) return false;
+     return true;
+   }
+-  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 61
++  const camList: CameraItem[] = Array.from(new Map([...(camerasQ.data?.items ?? []), ...(camerasQ2.data?.items ?? []), ...(camerasQ3.data?.items ?? []), ...(camerasQ4.data?.items ?? []), ...(camerasQ5.data?.items ?? []), ...(camerasQ6.data?.items ?? []), ...(camerasQ7.data?.items ?? []), ...(camerasQ8.data?.items ?? [])].map((c) => [c.id, c])).values());  // Batch 61+62: up to 800 points
+   const camSources: CameraSourceItem[] = cameraSourcesQ.data ?? [];
+   const sourceNameById = new Map(camSources.map((s) => [s.id, s.name]));
+   const camPoints: MapPoint[] = camList.filter(camValid).map((c) => ({
+@@ -330,7 +336,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     wrap.appendChild(head);
+     const h = document.createElement("h4");
+     h.style.cssText = "font-size:13px;font-weight:700;line-height:1.4";
+-    h.textContent = p.title;
++    h.textContent = (p as { title_ar?: string | null }).title_ar || p.title;  // Batch 62: Arabic title first
+     wrap.appendChild(h);
+     const meta = document.createElement("p");
+     meta.className = "text-[11px]";
+@@ -974,7 +980,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+           <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={camThumbs.length === 0}>
+             {camThumbs.map(({ cam, x, y }) => (
+               <button key={cam.id} type="button" onClick={() => setViewingCam(cam)} className="hud-cam-float" style={{ left: x, top: y }} title={cam.name}>
+-                <AuthedImg cameraId={cam.id} alt={cam.name} className="hud-cam-float-img" />
++                <CamThumb cameraId={cam.id} streamUrl={cam.stream_url} alt={cam.name} className="hud-cam-float-img" />
+                 {cam.stream_url ? <span className="hud-live-tag">LIVE</span> : null}
+                 <span className="hud-cam-float-name" dir="auto">{cam.name}</span>
+               </button>
+diff --git a/frontend/src/components/feed/live-tv.tsx b/frontend/src/components/feed/live-tv.tsx
+index e23a68a..6c3d446 100644
+--- a/frontend/src/components/feed/live-tv.tsx
++++ b/frontend/src/components/feed/live-tv.tsx
+@@ -45,12 +45,18 @@ export function LiveTv() {
+   const [status, setStatus] = useState<Record<string, LiveState>>({});
+   const play = async (id: string) => {
+     setStatus((p) => ({ ...p, [id]: { state: "loading" } }));
+-    try {
+-      const r = await api.resolveLiveStream(id);
+-      setStatus((p) => ({ ...p, [id]: r.video_id ? { state: "ready", videoId: r.video_id } : { state: "offline" } }));
+-    } catch {
+-      setStatus((p) => ({ ...p, [id]: { state: "offline" } }));
++    // Batch 62: one retry — the first click often lands while the
++    // free-tier backend is still waking, stranding channels offline.
++    for (let attempt = 0; attempt < 2; attempt++) {
++      try {
++        const r = await api.resolveLiveStream(id);
++        setStatus((p) => ({ ...p, [id]: r.video_id ? { state: "ready", videoId: r.video_id } : { state: "offline" } }));
++        return;
++      } catch {
++        if (attempt === 0) await new Promise((r) => setTimeout(r, 2000));
++      }
+     }
++    setStatus((p) => ({ ...p, [id]: { state: "offline" } }));
+   };
+ 
+   return (
+@@ -95,6 +101,13 @@ export function LiveTv() {
+                   {t("live_openOnYouTube")}
+                   <ExternalLink className="h-3.5 w-3.5" />
+                 </a>
++                <button
++                  type="button"
++                  onClick={() => void play(ch.channelId)}
++                  className="inline-flex items-center gap-1.5 border border-cyan-400/50 bg-cyan-400/10 px-3 py-1.5 text-xs font-bold text-cyan-200 transition-colors hover:bg-cyan-400/25"
++                >
++                  {lang === "ar" ? "إعادة المحاولة" : "Retry"}
++                </button>
+               </div>
+             ) : (
+               <button
+diff --git a/frontend/src/theme/tactical.css b/frontend/src/theme/tactical.css
+index df9fe90..894176e 100644
+--- a/frontend/src/theme/tactical.css
++++ b/frontend/src/theme/tactical.css
+@@ -558,10 +558,10 @@ button.hud-list-item:hover {
+ 
+ /* Batch 61: dark HUD styling for MapLibre point popups (default is white) */
+ .maplibregl-popup-content {
+-  background: #081220;
+-  color: var(--tac-text);
+-  border: 1px solid var(--tac-line);
+-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), 0 0 22px rgba(34, 211, 238, 0.18);
++  background: #081220 !important;
++  color: var(--tac-text) !important;
++  border: 1px solid var(--tac-line) !important;
++  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), 0 0 22px rgba(34, 211, 238, 0.18) !important;
+   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+   padding: 0;
+ }

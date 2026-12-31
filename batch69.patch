@@ -1,0 +1,452 @@
+diff --git a/backend/app/ai/analysis.py b/backend/app/ai/analysis.py
+index d56ea01..1209196 100644
+--- a/backend/app/ai/analysis.py
++++ b/backend/app/ai/analysis.py
+@@ -12,7 +12,7 @@ from sqlalchemy import delete, select
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from app.ai.clustering import tokenize
+-from app.ai.providers import AIProvider
++from app.ai.providers import AIProvider, KeylessMTProvider
+ from app.core.logging import get_logger
+ from app.db.models import (ArticleSummary, ArticleTranslation, Claim,
+                            NewsArticle, NewsSource)
+@@ -117,7 +117,12 @@ async def translate_article(session: AsyncSession, article: NewsArticle,
+     user = (
+         f"TITLE:\n{article.title}\n\nSUMMARY:\n{article.summary or ''}\n\nCONTENT:\n{article.content or ''}"
+     )[:8000]
+-    data = await provider.chat_json(system, user)
++    if isinstance(provider, KeylessMTProvider):
++        data = await provider.translate_fields(
++            article.title, article.summary, article.content,
++            source_language, target_language)
++    else:
++        data = await provider.chat_json(system, user)
+ 
+     existing = (await session.execute(select(ArticleTranslation).where(
+         ArticleTranslation.news_article_id == article.id,
+diff --git a/backend/app/ai/jobs.py b/backend/app/ai/jobs.py
+index 3b3aaae..131e885 100644
+--- a/backend/app/ai/jobs.py
++++ b/backend/app/ai/jobs.py
+@@ -21,8 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
+ from app.ai import clustering, extraction, resolution
+ from app.ai.analysis import (extract_claims, looks_arabic, summarize_article,
+                              translate_article)
+-from app.ai.providers import (ProviderError, ProviderNotConfiguredError,
+-                              get_provider)
++from app.ai.providers import (KeylessMTProvider, ProviderError,
++                              ProviderNotConfiguredError, get_provider)
+ from app.core.config import settings
+ from app.core.database import AsyncSessionLocal
+ from app.core.logging import get_logger
+@@ -147,6 +147,8 @@ async def execute_job(session: AsyncSession, job: AIJob) -> dict:
+     """Execute one job inside the caller's session. Raises on failure after
+     persisting job state transitions via the caller's commit in the worker."""
+     provider = get_provider()  # None when nothing configured (lexicon path still runs)
++    if job.job_type == "translation" and provider is None:
++        provider = _resolve_translation_provider()  # Batch 69: keyless MT fallback
+     job.provider = provider.name if provider else None
+     job.model = provider.model if provider else extraction.LEXICON_MODEL
+     job.started_at = _now()
+@@ -290,16 +292,27 @@ def auto_translate_target(language: Optional[str], title: Optional[str] = None,
+     return settings.auto_translate_target_language
+ 
+ 
++def _resolve_translation_provider():
++    """Batch 69: the configured LLM provider when present, else the
++    keyless MT provider (free public endpoints) when enabled."""
++    provider = get_provider()
++    if provider is not None:
++        return provider
++    if settings.auto_translate_keyless:
++        return KeylessMTProvider()
++    return None
++
++
+ async def enqueue_auto_translation(session: AsyncSession, article: NewsArticle) -> bool:
+     """Enqueue an automatic translation job when one is needed and a
+     provider is configured. Idempotent: existing translations and
+     pending/running jobs are respected. Returns True when created."""
+-    if not settings.auto_translate_enabled:
++    if not settings.auto_translate_enabled and not settings.auto_translate_keyless:
+         return False
+     target = auto_translate_target(article.language, article.title, article.summary)
+     if not target:
+         return False
+-    if get_provider() is None:
++    if _resolve_translation_provider() is None:
+         return False
+     existing = (await session.execute(select(ArticleTranslation.id).where(
+         ArticleTranslation.news_article_id == article.id,
+@@ -317,12 +330,14 @@ async def enqueue_pending_translations(limit: Optional[int] = None) -> dict:
+     Breaking stories first; bounded by auto_translate_sweep_limit.
+     No-ops cleanly when no AI provider is configured."""
+     stats = {"considered": 0, "enqueued": 0}
+-    if not settings.auto_translate_enabled:
++    if not settings.auto_translate_enabled and not settings.auto_translate_keyless:
+         return stats
+-    if get_provider() is None:
+-        logger.debug("auto-translation sweep skipped: no AI provider configured")
++    if _resolve_translation_provider() is None:
++        logger.debug("auto-translation sweep skipped: no translation backend configured")
+         return stats
+     cap = max(1, limit or settings.auto_translate_sweep_limit)
++    if settings.auto_translate_keyless:
++        cap = max(cap, 150)  # Batch 69: free-MT throughput for the backlog
+     target = settings.auto_translate_target_language
+     translated_ids = select(ArticleTranslation.news_article_id).where(
+         ArticleTranslation.target_language == target)
+diff --git a/backend/app/ai/providers.py b/backend/app/ai/providers.py
+index 73cb979..5159daa 100644
+--- a/backend/app/ai/providers.py
++++ b/backend/app/ai/providers.py
+@@ -8,6 +8,7 @@ of any fabricated response.
+ 
+ import asyncio
+ import json
++import re
+ from abc import ABC, abstractmethod
+ from typing import Optional
+ 
+@@ -215,6 +216,155 @@ class OllamaProvider(AIProvider):
+         return parse_json_object(content)
+ 
+ 
++def _chunk_for_mt(text: str, limit: int = 450) -> list[str]:
++    """Split text into <=limit-char chunks at word boundaries."""
++    chunks: list[str] = []
++    cur = ""
++    for word in (text or "").split():
++        if cur and len(cur) + 1 + len(word) > limit:
++            chunks.append(cur)
++            cur = word
++        else:
++            cur = f"{cur} {word}" if cur else word
++    if cur:
++        chunks.append(cur)
++    return chunks
++
++
++def _detect_mt_source(text: str) -> str:
++    """Best-effort source-language guess for keyless MT when the
++    article language is missing (script first, then word scoring)."""
++    sample = (text or "")[:600]
++    for code, pattern in (
++        ("ru", r"[\u0400-\u04FF]"),
++        ("zh", r"[\u4E00-\u9FFF]"),
++        ("ja", r"[\u3040-\u30FF]"),
++        ("ko", r"[\uAC00-\uD7AF]"),
++        ("he", r"[\u0590-\u05FF]"),
++        ("el", r"[\u0370-\u03FF]"),
++        ("ar", r"[\u0600-\u06FF]"),
++    ):
++        if re.search(pattern, sample):
++            return code
++    lexicons = {
++        "en": {"the", "and", "of", "to", "after", "over", "amid", "says"},
++        "fr": {"le", "la", "les", "des", "une", "dans", "pour", "avec", "sur"},
++        "es": {"el", "la", "los", "las", "una", "para", "con", "del"},
++        "de": {"der", "die", "das", "und", "ist", "für", "eine", "mit"},
++        "pt": {"o", "a", "os", "as", "uma", "para", "com", "não"},
++        "it": {"il", "lo", "gli", "che", "una", "per", "con"},
++        "tr": {"bir", "ve", "bu", "için", "ile", "sonra"},
++        "id": {"yang", "dan", "di", "untuk", "dengan", "adalah"},
++    }
++    scores = {code: 0 for code in lexicons}
++    for word in re.findall(r"[^\W\d_]+", sample.lower()):
++        for code, words in lexicons.items():
++            if word in words:
++                scores[code] += 1
++    best = max(scores, key=scores.get)
++    return best if scores[best] > 0 else "en"
++
++
++class KeylessMTProvider(AIProvider):
++    """Batch 69: keyless machine translation via public MT endpoints
++    (MyMemory primary, Google translate_a/gtx fallback). Wired ONLY
++    into translation jobs as a fallback when no LLM provider is
++    configured, so Arabic titles fill on the free tier with no API
++    key. analysis.translate_article routes to translate_fields()."""
++
++    name = "keyless-mt"
++    model = "mymemory+google-gtx"
++
++    @property
++    def configured(self) -> bool:
++        return bool(settings.auto_translate_keyless)
++
++    async def health_check(self) -> bool:
++        if not self.configured:
++            return False
++        try:
++            await self._mymemory("test", "en", "ar")
++            return True
++        except Exception:
++            return False
++
++    async def chat(self, messages: list[dict], temperature: float = 0.2) -> str:
++        raise ProviderError("keyless-mt serves translation jobs via translate_fields()")
++
++    async def translate_fields(self, title, summary, content,
++                               source_language, target_language) -> dict:
++        src = (source_language or "").strip().lower()[:2]
++        sample = " ".join(t for t in (title, summary) if t)
++        if len(src) != 2 or src == "und":
++            src = _detect_mt_source(sample)
++        tgt = (target_language or "ar").strip().lower()[:2] or "ar"
++        out = {"title": "", "summary": "", "content": ""}
++        if title:
++            out["title"] = await self._translate(str(title), src, tgt)
++        if summary:
++            out["summary"] = await self._translate(str(summary)[:1500], src, tgt)
++        if content:
++            out["content"] = await self._translate(str(content)[:1500], src, tgt)
++        return out
++
++    async def _translate(self, text: str, src: str, tgt: str) -> str:
++        text = (text or "").strip()
++        if not text:
++            return ""
++        try:
++            return await self._mymemory(text, src if src != tgt else "en", tgt)
++        except Exception as mym_exc:
++            try:
++                return await self._gtx(text, src, tgt)
++            except Exception as gtx_exc:
++                raise ProviderError(
++                    f"keyless-mt failed (mymemory: {mym_exc}; gtx: {gtx_exc})") from gtx_exc
++
++    async def _mymemory(self, text: str, src: str, tgt: str) -> str:
++        src = (src or "en").lower()[:2]
++        if len(src) != 2 or src == tgt:
++            src = "en"
++        timeout = httpx.Timeout(max(settings.ai_timeout_seconds, 1.0))
++        parts: list[str] = []
++        async with httpx.AsyncClient(timeout=timeout) as client:
++            for chunk in _chunk_for_mt(text, 450):
++                resp = await client.get(
++                    "https://api.mymemory.translated.net/get",
++                    params={"q": chunk, "langpair": f"{src}|{tgt}"},
++                    headers={"User-Agent": "ABBAD-Intel/1.0"})
++                if resp.status_code != 200:
++                    raise ProviderError(f"mymemory HTTP {resp.status_code}")
++                try:
++                    data = resp.json()
++                except ValueError as exc:
++                    raise ProviderError("mymemory returned non-JSON body") from exc
++                if data.get("quotaFinished"):
++                    raise ProviderError("mymemory quota finished")
++                translated = ((data.get("responseData") or {}).get("translatedText") or "").strip()
++                if not translated or translated.upper().startswith(
++                        ("INVALID", "MYMEMORY WARNING", "QUERY LENGTH")):
++                    raise ProviderError("mymemory returned no translation")
++                parts.append(translated)
++                await asyncio.sleep(0.1)
++        return " ".join(parts)
++
++    async def _gtx(self, text: str, src: str, tgt: str) -> str:
++        timeout = httpx.Timeout(max(settings.ai_timeout_seconds, 1.0))
++        async with httpx.AsyncClient(timeout=timeout) as client:
++            resp = await client.get(
++                "https://translate.googleapis.com/translate_a/single",
++                params={"client": "gtx", "sl": src or "auto", "tl": tgt,
++                        "dt": "t", "q": text},
++                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"})
++        if resp.status_code != 200:
++            raise ProviderError(f"gtx HTTP {resp.status_code}")
++        try:
++            data = resp.json()
++            return "".join(seg[0] for seg in data[0] if seg and seg[0])
++        except Exception as exc:
++            raise ProviderError("gtx returned unexpected shape") from exc
++
++
+ def get_providers() -> list[AIProvider]:
+     return [OpenAICompatibleProvider(), OllamaProvider()]
+ 
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index 0672d45..dd1b5b9 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -86,6 +86,11 @@ class Settings(BaseSettings):
+     auto_translate_target_language: str = "ar"
+     auto_translate_sweep_limit: int = 15
+     auto_translate_batch_size: int = 25
++    # Batch 69: keyless machine translation (MyMemory primary, Google
++    # gtx fallback) as the translation-job provider when no LLM
++    # provider is configured — no API key needed, so Arabic titles
++    # fill on the free tier instead of the pipeline silently no-oping.
++    auto_translate_keyless: bool = True
+ 
+     # Collection scheduler
+     enable_scheduler: bool = False
+diff --git a/backend/app/services/scheduler.py b/backend/app/services/scheduler.py
+index 04bffe2..f5ce3b1 100644
+--- a/backend/app/services/scheduler.py
++++ b/backend/app/services/scheduler.py
+@@ -102,8 +102,10 @@ async def _loop() -> None:
+                 from app.ai.jobs import process_pending_ai_jobs
+ 
+                 _batch = settings.ai_job_batch_size
+-                if settings.auto_translate_enabled:
++                if settings.auto_translate_enabled or settings.auto_translate_keyless:
+                     _batch = max(_batch, settings.auto_translate_batch_size)
++                    if settings.auto_translate_keyless:
++                        _batch = max(_batch, 80)  # Batch 69: drain translation backlog
+                 ai_results = await process_pending_ai_jobs(max_jobs=_batch)
+                 if ai_results:
+                     logger.info("scheduled AI jobs: %s processed", len(ai_results))
+diff --git a/backend/digitraffic_import.py b/backend/digitraffic_import.py
+index 5d2f97d..2f68ff0 100644
+--- a/backend/digitraffic_import.py
++++ b/backend/digitraffic_import.py
+@@ -19,6 +19,7 @@ Agency, CC BY 4.0 — https://www.digitraffic.fi
+ 
+ from __future__ import annotations
+ 
++import asyncio
+ import logging
+ 
+ try:
+@@ -58,14 +59,27 @@ async def import_digitraffic_cameras(session) -> int:
+             return 0
+ 
+     headers = {
+-        "User-Agent": "ABBAD-Intel/1.0 (open-data consumer)",
++        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
+         "Accept-Encoding": "gzip",  # Digitraffic requires gzip (HTTP 406 otherwise)
++        "Accept": "application/json",
+     }
+-    async with httpx.AsyncClient(timeout=60.0, follow_redirects=True,
+-                                  headers=headers) as client:
+-        resp = await client.get(STATIONS_URL)
+-        resp.raise_for_status()
+-        data = resp.json()
++    data = None
++    last_exc: Exception | None = None
++    for attempt in range(1, 5):  # Batch 69: bounded retries (cold-start/DNS transients)
++        try:
++            async with httpx.AsyncClient(timeout=60.0, follow_redirects=True,
++                                          headers=headers) as client:
++                resp = await client.get(STATIONS_URL)
++                resp.raise_for_status()
++                data = resp.json()
++            break
++        except Exception as exc:
++            last_exc = exc
++            logger.warning("digitraffic fetch attempt %s failed: %s", attempt, exc)
++            if attempt < 4:
++                await asyncio.sleep(20 * attempt)
++    if data is None:
++        raise RuntimeError(f"digitraffic stations fetch failed after retries: {last_exc}")
+ 
+     if src is None:
+         src = CameraSource(
+diff --git a/backend/tests/test_batch7_freetier.py b/backend/tests/test_batch7_freetier.py
+index 26f4c5a..403f59f 100644
+--- a/backend/tests/test_batch7_freetier.py
++++ b/backend/tests/test_batch7_freetier.py
+@@ -42,9 +42,17 @@ def test_auto_translation_enqueue_hard_gated_when_disabled():
+     from app.core.config import settings
+ 
+     assert settings.auto_translate_enabled is False
+-    # Session is never touched when disabled — None proves the gate order.
+-    article = SimpleNamespace(id=1, language="en", title="News", summary="")
+-    assert asyncio.run(enqueue_auto_translation(None, article)) is False
++    # Batch 69: the hard gate now requires BOTH the LLM auto-translate
++    # path and the keyless MT path to be off (keyless defaults on so
++    # Arabic titles fill without an API key).
++    previous = settings.auto_translate_keyless
++    settings.auto_translate_keyless = False
++    try:
++        # Session is never touched when disabled — None proves the gate order.
++        article = SimpleNamespace(id=1, language="en", title="News", summary="")
++        assert asyncio.run(enqueue_auto_translation(None, article)) is False
++    finally:
++        settings.auto_translate_keyless = previous
+ 
+ 
+ def test_database_url_override_retargets_schemes():
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 1c0b7fa..c72276e 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -119,7 +119,7 @@ export default function DashboardPage() {
+   });
+   const tickerQ = useQuery({
+     queryKey: ["ops-ticker"],
+-    queryFn: () => api.getNews({ page: 1, size: 60, sort: "date_desc" }),  // Batch 63  // Batch 61: wider pool for Arabic filter
++    queryFn: () => api.getNews({ page: 1, size: 120, sort: "date_desc" }),  // Batch 69: wider pool so Arabic-titled items fill the strip
+     refetchInterval: 180_000,
+   });
+   const camCountQ = useQuery({
+@@ -129,12 +129,12 @@ export default function DashboardPage() {
+   });
+   const newsQ = useQuery({
+     queryKey: ["ops-news"],
+-    queryFn: () => api.getNews({ page: 1, size: 60, sort: "date_desc" }),  // Batch 63  // Batch 61
++    queryFn: () => api.getNews({ page: 1, size: 120, sort: "date_desc" }),  // Batch 69: wider pool for Arabic-first brief panel
+     enabled: panel === "news",
+   });
+   const alertsQ = useQuery({
+     queryKey: ["ops-alerts"],
+-    queryFn: () => api.getNews({ page: 1, size: 30, is_breaking: true, sort: "date_desc" }),  // Batch 61
++    queryFn: () => api.getNews({ page: 1, size: 80, is_breaking: true, sort: "date_desc" }),  // Batch 69: wider breaking pool for Arabic filter
+     enabled: panel === "alerts",
+   });
+   const camQ = useQuery({
+@@ -150,7 +150,7 @@ export default function DashboardPage() {
+   // Batch 64: events table is often empty — fall back to latest breaking news.
+   const evFallbackQ = useQuery({
+     queryKey: ["ops-events-fallback"],
+-    queryFn: () => api.getNews({ page: 1, size: 15, is_breaking: true, sort: "date_desc" }),
++    queryFn: () => api.getNews({ page: 1, size: 40, is_breaking: true, sort: "date_desc" }),  // Batch 69: wider events-fallback pool
+     enabled: panel === "events" && !(evQ.data?.items.length),
+   });
+ 
+@@ -183,7 +183,7 @@ export default function DashboardPage() {
+   const tickerTitles = useMemo(() => {  // Batch 64: Arabic-first ticker, never blank while data exists
+     const items = tickerQ.data?.items ?? [];
+     const ar = items.filter((a) => isShownArabic(a));
+-    const ordered = lang === "ar" && ar.length >= 5 ? ar : [...ar, ...items.filter((a) => !isShownArabic(a))];
++    const ordered = ar.length >= 3 ? ar : [...ar, ...items.filter((a) => !isShownArabic(a))];  // Batch 69: Arabic-first regardless of i18n toggle
+     return ordered.map((a) => a.title_ar || a.title);
+   }, [tickerQ.data, lang]);
+   // Batch 60: auto-translate untranslated items (shown once stored).
+@@ -218,7 +218,8 @@ export default function DashboardPage() {
+ 
+   const newsRows = (items: NewsArticle[] | undefined, loading: boolean, empty: string) => {
+     const allNews = items ?? [];  // Batch 64: Arabic first, never blank when data exists
+-    const visible = lang === "ar" ? [...allNews.filter((a) => isShownArabic(a)), ...allNews.filter((a) => !isShownArabic(a))] : allNews;
++    const arOnly = allNews.filter((a) => isShownArabic(a));
++    const visible = arOnly.length >= 3 ? arOnly : [...arOnly, ...allNews.filter((a) => !isShownArabic(a))];  // Batch 69: Arabic-only once >=3 translated items
+     if (loading) return <StateText text="جارٍ جلب البيانات المباشرة..." />;
+     if (!visible?.length) return <StateText text={empty} />;
+     return visible.map((a) => (
+diff --git a/frontend/src/components/feed/breaking-ticker.tsx b/frontend/src/components/feed/breaking-ticker.tsx
+index 9a21b7b..3789758 100644
+--- a/frontend/src/components/feed/breaking-ticker.tsx
++++ b/frontend/src/components/feed/breaking-ticker.tsx
+@@ -19,7 +19,7 @@ export function BreakingTicker() {
+     queryKey: ["news", "ticker"],
+     queryFn: async () => {
+       try {
+-        return await api.getNews({ is_breaking: true, size: 25, sort: "date_desc" })  // Batch 61: wider pool;
++        return await api.getNews({ is_breaking: true, size: 60, sort: "date_desc" })  // Batch 69: wider pool for Arabic-titled breaking items;
+       } catch (err) {
+         // التicker واجهة اختيارية: 401 (توكن منتهي/غير صالح) أو أي خطأ Netzwerk
+         // لا يجب أن يُسقط الصفحة. إعادة نتيجة فارغة تخفي الشريط بصمت.
+@@ -51,9 +51,10 @@ export function BreakingTicker() {
+   const [translations, setTranslations] = useState<Map<number, string>>(new Map());
+   // Batch 60: Arabic UI shows only translated / Arabic-script breaking news;
+   // the rest trigger one automatic translation attempt and appear later.
+-  const items = lang === "ar" ? rawItems.filter((a) => translations.has(a.id) || isShownArabic(a)) : rawItems;
++  const arItems = rawItems.filter((a) => translations.has(a.id) || isShownArabic(a));
++  const items = arItems.length >= 3 ? arItems : [...arItems, ...rawItems.filter((a) => !translations.has(a.id) && !isShownArabic(a))];  // Batch 69: Arabic-first on this Arabic-first platform
+   useEffect(() => {
+-    if (lang === "ar" && scheduleAutoTranslate(rawItems, 5) > 0) {
++    if (scheduleAutoTranslate(rawItems, 5) > 0) {  // Batch 69: always attempt (dashboard is Arabic-first)
+       const id = setTimeout(() => void breaking.refetch(), 15000);  // Batch 61: show once stored
+       return () => clearTimeout(id);
+     }

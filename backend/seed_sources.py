@@ -287,6 +287,26 @@ DEFAULT_SOURCES = [
     _youtube_rss("ITV News on YouTube", "UCFQgi22Ht00CpaOQLtvZx2A", "itvnews", language="en"),
     _youtube_rss("CNA on YouTube", "UC83jt4dlz1Gjl58fzQrrKZg", "channelnewsasia", language="en"),
     _youtube_rss("Middle East Eye on YouTube", "UCR0fZh5SBxxMNYdg0VzRFkg", "MiddleEastEye", language="en"),
+    # ---------------- Batch 72: verified channelswave 2 (2026-12-31) ----------------
+    _youtube_rss("Al Qahera News on YouTube", "UCi97xPhaYMe9HAzLCh8CC9g", "alqaheranews", language="ar"),
+    _youtube_rss("CBC Egypt on YouTube", "UCB6sc84dcg6VQGB_d89sx2g", "CBCEgypt", language="ar"),
+    _youtube_rss("MTV Lebanon News on YouTube", "UC9_XmAwE5szLHF76FjMylaw", "mtvlebanonnews", language="ar"),
+    _youtube_rss("Al Jadeed on YouTube", "UC7raIdFUzRZDaMPOpMZ_2PA", "aljadeedtv", language="ar"),
+    _youtube_rss("Alhurra on YouTube", "UCyscVWiJELkATSuU-RF2NLg", "Alhurra", language="ar"),
+    _youtube_rss("TRT Arabi on YouTube", "UC5GvVahlgulCyo4cshSmbcg", "trtarabi", language="ar"),
+    _youtube_rss("RT Arabic on YouTube", "UC5H45mcbuKR3aGRTpOO7Btg", "RT_Arabic", language="ar"),
+    _youtube_rss("Geo News on YouTube", "UC_vt34wimdCzdkrzVejwX9g", "geonews", language="en"),
+    _youtube_rss("SAMAA TV on YouTube", "UCJekW1Vj5fCVEGdye_mBN6Q", "samaatv", language="en"),
+    _youtube_rss("Dunya News on YouTube", "UCG7xCQTxgy93j6r49wl48rw", "dunyanews", language="en"),
+    _youtube_rss("ABP News on YouTube", "UCRWFSbif-RFENbBrSiez1DA", "abpnews", language="en"),
+    _youtube_rss("Zee News on YouTube", "UCIvaYmXn910QMdemBG3v1pQ", "zeenews", language="en"),
+    _youtube_rss("News18 India on YouTube", "UCPP3etACgdUWvizcES1dJ8Q", "news18india", language="en"),
+    _youtube_rss("TRT Haber on YouTube", "UCBgTP2LOFVPmq15W-RH-WXA", "TRTHaber", language="tr"),
+    _youtube_rss("A Haber on YouTube", "UCKQhfw-lzz0uKnE1fY1PsAA", "ahaber", language="tr"),
+    _youtube_rss("CNN TÜRK on YouTube", "UCV6zcRug6Hqp1UX_FdyUeBg", "CNNturk", language="tr"),
+    _youtube_rss("Africanews on YouTube", "UC1_E8NeF5QHY2dtdLRBCCLA", "africanews", language="en"),
+    _youtube_rss("Global News on YouTube", "UChLtXXpo4Ge1ReTEboVvTDg", "GlobalNews", language="en"),
+    _youtube_rss("CTV News on YouTube", "UCi7Zk9baY1tvdlgxIML8MXg", "CTVNews", language="en"),
 ]
 
 SOCIAL_SOURCES = [

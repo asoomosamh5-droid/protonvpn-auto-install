@@ -1,0 +1,295 @@
+diff --git a/frontend/src/app/alerts/page.tsx b/frontend/src/app/alerts/page.tsx
+index f870243..66b3b1f 100644
+--- a/frontend/src/app/alerts/page.tsx
++++ b/frontend/src/app/alerts/page.tsx
+@@ -30,7 +30,7 @@ export default function AlertsPage() {
+         <p className="tac-caption mb-4">
+           {t("dash_flash")}
+         </p>
+-        <div className="flex-1">
++        <div className="tac-map-frame">  {/* Batch 59: definite height, was collapsing */}
+           <AlertsMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
+         </div>
+         <div className="tac-panel tac-panel-height-96 mt-4">
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 747444a..bddf48b 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -6,7 +6,7 @@
+ // clock, side dock, and a bottom headline ticker. Replaces the 31-line stub
+ // left by the previous redesign attempt (fake placeholder text, no data).
+ 
+-import { useEffect, useMemo, useState, type ReactNode } from "react";
++import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";  // Batch 59: useRef for fullscreen
+ import dynamic from "next/dynamic";
+ import Link from "next/link";
+ import { useQuery } from "@tanstack/react-query";
+@@ -14,6 +14,8 @@ import {
+   Activity,
+   CalendarDays,
+   Crosshair,
++  Maximize,
++  Minimize,
+   Newspaper,
+   Radio,
+   ShieldAlert,
+@@ -83,7 +85,7 @@ function PanelShell({
+   children: ReactNode;
+ }) {
+   return (
+-    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] start-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
++    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] end-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
+       <div className="hud-panel-head">
+         {icon}
+         <span>{title}</span>
+@@ -105,6 +107,8 @@ export default function DashboardPage() {
+   const { lang } = useI18n();
+   const [panel, setPanel] = useState<PanelKind>(null);
+   const [viewing, setViewing] = useState<CameraItem | null>(null);
++  const opsRef = useRef<HTMLDivElement>(null);  // Batch 59: fullscreen target
++  const [isFs, setIsFs] = useState(false);
+   const clock = useClock();
+ 
+   const statsQ = useQuery({
+@@ -143,9 +147,27 @@ export default function DashboardPage() {
+     enabled: panel === "events",
+   });
+ 
++  useEffect(() => {
++    const onFs = () => setIsFs(!!document.fullscreenElement);
++    document.addEventListener("fullscreenchange", onFs);
++    return () => document.removeEventListener("fullscreenchange", onFs);
++  }, []);
++  const toggleFs = async () => {
++    try {
++      if (document.fullscreenElement) await document.exitFullscreen();
++      else await opsRef.current?.requestFullscreen();
++    } catch { /* fullscreen unsupported/blocked — ignore */ }
++  };
++
+   useEffect(() => {
+     const onKey = (e: KeyboardEvent) => {
++      if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
+       if (e.key === "Escape") setPanel(null);
++      // Batch 59: number keys 1-4 toggle dock panels
++      if (e.key === "1") setPanel((p) => (p === "news" ? null : "news"));
++      if (e.key === "2") setPanel((p) => (p === "cameras" ? null : "cameras"));
++      if (e.key === "3") setPanel((p) => (p === "events" ? null : "events"));
++      if (e.key === "4") setPanel((p) => (p === "alerts" ? null : "alerts"));
+     };
+     window.addEventListener("keydown", onKey);
+     return () => window.removeEventListener("keydown", onKey);
+@@ -202,7 +224,7 @@ export default function DashboardPage() {
+   };
+ 
+   return (
+-    <div className="hud-ops">
++    <div className="hud-ops" ref={opsRef}>
+       {/* الخريطة الحية — هي لوحة التحكم */}
+       <div className="absolute inset-0 z-0">
+         <IntelMap compact overlayClassName="hud-map-overlay" />
+@@ -250,6 +272,10 @@ export default function DashboardPage() {
+         </div>
+ 
+         <div className="flex items-center gap-2">
++          <button type="button" className="hud-chip" onClick={toggleFs} title="ملء الشاشة">
++            {isFs ? <Minimize /> : <Maximize />}
++            <span className="hidden xl:inline">{isFs ? "خروج" : "ملء الشاشة"}</span>
++          </button>
+           <span className="hud-chip hud-clock" dir="ltr">
+             {clock}
+           </span>
+@@ -262,7 +288,7 @@ export default function DashboardPage() {
+       </div>
+ 
+       {/* الرصيف الجانبي */}
+-      <div className="absolute top-1/2 start-3 z-30 flex -translate-y-1/2 flex-col gap-2">
++      <div className="absolute top-1/2 end-3 z-30 flex -translate-y-1/2 flex-col gap-2"  >
+         {dockBtn("news", "الموجز", <Newspaper />, stats?.latest_24h ?? null)}
+         {dockBtn("cameras", "الكاميرات", <Video />, camCountQ.data?.meta.total ?? null)}
+         {dockBtn("events", "الأحداث", <CalendarDays />, null)}
+diff --git a/frontend/src/app/events/page.tsx b/frontend/src/app/events/page.tsx
+index 1c6749b..a476ebf 100644
+--- a/frontend/src/app/events/page.tsx
++++ b/frontend/src/app/events/page.tsx
+@@ -30,7 +30,7 @@ export default function EventsPage() {
+         <p className="tac-caption mb-4">
+           {t("dash_flash")}
+         </p>
+-        <div className="flex-1">
++        <div className="tac-map-frame">  {/* Batch 59: definite height, was collapsing */}
+           <EventsMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
+         </div>
+         <div className="tac-panel tac-panel-height-96 mt-4">
+diff --git a/frontend/src/app/map/page.tsx b/frontend/src/app/map/page.tsx
+index 75a5970..3716223 100644
+--- a/frontend/src/app/map/page.tsx
++++ b/frontend/src/app/map/page.tsx
+@@ -1,28 +1,8 @@
+-"use client";
+-
+-import { TacticalLayout } from "@/components/tactical-layout";
+-import dynamic from "next/dynamic";
+-
+-/* MapLibre is heavy (~200kB+): load the intelligence map as a separate
+-   client chunk so the route shell renders instantly (Part 29 perf). */
+-const IntelMap = dynamic(
+-  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
+-  {
+-    ssr: false,
+-    loading: () => (
+-      <div className="flex h-[60vh] items-center justify-center rounded-xl border bg-card text-sm text-muted-foreground" role="status">
+-        …
+-      </div>
+-    ),
+-  },
+-);
++import { redirect } from "next/navigation";
+ 
++// Batch 59: the standalone tactical-map page is removed. The single live
++// map now exists only inside the unified ops-center dashboard. Any old
++// link/bookmark to /map lands on the dashboard instead of an empty page.
+ export default function MapPage() {
+-  return (
+-    <TacticalLayout>
+-      <div className="min-h-[60vh]">
+-        <IntelMap compact />
+-      </div>
+-    </TacticalLayout>
+-  );
+-}
+\ No newline at end of file
++  redirect("/dashboard");
++}
+diff --git a/frontend/src/app/news/page.tsx b/frontend/src/app/news/page.tsx
+index a928ca6..17c5faf 100644
+--- a/frontend/src/app/news/page.tsx
++++ b/frontend/src/app/news/page.tsx
+@@ -30,7 +30,7 @@ export default function NewsPage() {
+         <p className="tac-caption mb-4">
+           {t("dash_on_demand")}
+         </p>
+-        <div className="flex-1">
++        <div className="tac-map-frame">  {/* Batch 59: definite height, was collapsing */}
+           <NewsMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
+         </div>
+         <div className="tac-panel tac-panel-height-96 mt-4">
+diff --git a/frontend/src/app/social/page.tsx b/frontend/src/app/social/page.tsx
+index ceedec0..9916569 100644
+--- a/frontend/src/app/social/page.tsx
++++ b/frontend/src/app/social/page.tsx
+@@ -30,7 +30,7 @@ export default function SocialPage() {
+         <p className="tac-caption mb-4">
+           {t("dash_flash")}
+         </p>
+-        <div className="flex-1">
++        <div className="tac-map-frame">  {/* Batch 59: definite height, was collapsing */}
+           <SocialMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
+         </div>
+         <div className="tac-panel tac-panel-height-96 mt-4">
+diff --git a/frontend/src/components/layout/app-shell.tsx b/frontend/src/components/layout/app-shell.tsx
+index dc22d86..f725f3a 100644
+--- a/frontend/src/components/layout/app-shell.tsx
++++ b/frontend/src/components/layout/app-shell.tsx
+@@ -22,7 +22,6 @@ import {
+   LayoutDashboard,
+   LayoutGrid,
+   LogOut,
+-  Map as MapIcon,
+   MapPin,
+   Moon,
+   Network,
+@@ -67,7 +66,7 @@ const PRIMARY: NavItem[] = [
+   // Batch 33: /breaking removed from the sidebar — breaking lives
+   // in the top ticker strip and as a feed filter (breakingOnly).
+   { href: "/live", key: "nav_live_tv", icon: Tv },
+-  { href: "/map", key: "nav_map", icon: MapIcon },
++  // Batch 59: /map tab removed — the live map exists only in the ops dashboard.
+   { href: "/cameras", key: "nav_cameras", icon: Video },
+   { href: "/search", key: "nav_search", icon: Search },
+ ];
+diff --git a/frontend/src/components/tactical-layout.tsx b/frontend/src/components/tactical-layout.tsx
+index 3dfcefc..41b76cc 100644
+--- a/frontend/src/components/tactical-layout.tsx
++++ b/frontend/src/components/tactical-layout.tsx
+@@ -1,6 +1,5 @@
+ "use client";
+ 
+-import Link from "next/link";
+ import React from "react";
+ 
+ import "../theme/tactical.css"; // Batch 58: unified HUD theme (src/theme)
+@@ -16,13 +15,7 @@ export default function TacticalLayout({
+     <div className="tactical-layout">
+       <header className="tactical-header">
+         <div className="tactical-logo">ABBAD INTEL</div>
+-        <nav className="tactical-nav" aria-label="التنقل الرئيسي">
+-          <Link href="/dashboard">مركز العمليات</Link>
+-          <Link href="/news">الموجز</Link>
+-          <Link href="/events">الأحداث</Link>
+-          <Link href="/cameras">الكاميرات</Link>
+-          <Link href="/yemen">اليمن</Link>
+-        </nav>
++        <span className="hud-brand-sub">الخريطة الحية في مركز العمليات</span>
+       </header>
+       <main className="tactical-main">{children}</main>
+       <footer className="tactical-footer">ABBAD INTEL — منصة الرصد الاستخباراتي</footer>
+diff --git a/frontend/src/theme/tactical.css b/frontend/src/theme/tactical.css
+index 38fddc1..d23b1b5 100644
+--- a/frontend/src/theme/tactical.css
++++ b/frontend/src/theme/tactical.css
+@@ -138,8 +138,9 @@ body.tactical-layout {
+   justify-content: space-between;
+   flex-wrap: wrap;
+   gap: 0.6rem;
+-  padding: 0.6rem 0.9rem;
++  padding: 0.6rem 0.9rem 1.4rem;
+   pointer-events: none;
++  background: linear-gradient(180deg, rgba(4, 7, 12, 0.62), transparent);  /* Batch 59: readability */
+ }
+ .hud-topbar > * {
+   pointer-events: auto;
+@@ -422,16 +423,16 @@ button.hud-list-item:hover {
+ }
+ .hud-corner {
+   position: absolute;
+-  width: 26px;
+-  height: 26px;
++  width: 38px;
++  height: 38px;
+   border-color: rgba(34, 211, 238, 0.6);
+   border-style: solid;
+   border-width: 0;
+ }
+-.hud-corner-tl { top: 0; inset-inline-start: 0; border-top-width: 2px; border-inline-start-width: 2px; }
+-.hud-corner-tr { top: 0; inset-inline-end: 0; border-top-width: 2px; border-inline-end-width: 2px; }
+-.hud-corner-bl { bottom: 0; inset-inline-start: 0; border-bottom-width: 2px; border-inline-start-width: 2px; }
+-.hud-corner-br { bottom: 0; inset-inline-end: 0; border-bottom-width: 2px; border-inline-end-width: 2px; }
++.hud-corner-tl { top: 0; inset-inline-start: 0; border-top-width: 3px; border-inline-start-width: 3px; }
++.hud-corner-tr { top: 0; inset-inline-end: 0; border-top-width: 3px; border-inline-end-width: 3px; }
++.hud-corner-bl { bottom: 0; inset-inline-start: 0; border-bottom-width: 3px; border-inline-start-width: 3px; }
++.hud-corner-br { bottom: 0; inset-inline-end: 0; border-bottom-width: 3px; border-inline-end-width: 3px; }
+ 
+ .hud-scan {
+   position: absolute;
+@@ -442,6 +443,20 @@ button.hud-list-item:hover {
+ }
+ .hud-map-overlay {
+   box-shadow: 0 0 22px rgba(34, 211, 238, 0.3);
++  top: 68px !important;  /* Batch 59: sit below the command bar, clear of the brand */
++  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
++}
++
++/* Batch 59: definite height for maps embedded in standalone pages
++   (parents use flex-1/auto height, which collapsed the map to 0px). */
++.tac-map-frame {
++  height: 440px;
++  min-height: 340px;
++}
++@media (min-width: 1280px) {
++  .tac-map-frame {
++    height: 540px;
++  }
+ }
+ 
+ /* Mobile: side panel becomes a bottom sheet above the ticker */

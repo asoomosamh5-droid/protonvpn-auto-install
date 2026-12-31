@@ -1,0 +1,1211 @@
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index 06d0759..747444a 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -1,31 +1,400 @@
+ "use client";
++
++// Batch 58: unified operations center — ONE live map IS the control panel.
++// Full-screen IntelMap with floating HUD panels (brief / cameras / events /
++// breaking alerts) fed by real API data, top command bar with live stats +
++// clock, side dock, and a bottom headline ticker. Replaces the 31-line stub
++// left by the previous redesign attempt (fake placeholder text, no data).
++
++import { useEffect, useMemo, useState, type ReactNode } from "react";
+ import dynamic from "next/dynamic";
+-import { TacticalLayout } from "../../components/tactical-layout";
++import Link from "next/link";
++import { useQuery } from "@tanstack/react-query";
++import {
++  Activity,
++  CalendarDays,
++  Crosshair,
++  Newspaper,
++  Radio,
++  ShieldAlert,
++  Video,
++  X,
++} from "lucide-react";
++
++import { api, type CameraItem, type EventBrief, type NewsArticle } from "@/lib/api";
++import { useI18n } from "@/lib/i18n";
++import { formatDate, formatNumber, timeAgo } from "@/lib/format";
++import { CameraViewer } from "@/components/feed/camera-viewer";
++import { AuthedImg } from "@/components/feed/authed-img";
+ 
+-const IntelMap = dynamic(() => import("../../components/feed/intel-map").then(m => m.IntelMap), {
+-  ssr: false,
+-  loading: () => <div className="flex h-screen items-center justify-center text-amber-500 font-mono text-xl animate-pulse">جاري تهيئة مركز العمليات...</div>
+-});
++const IntelMap = dynamic(
++  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
++  {
++    ssr: false,
++    loading: () => (
++      <div className="flex h-full items-center justify-center font-mono text-xl text-cyan-300 animate-pulse">
++        جاري تهيئة مركز العمليات...
++      </div>
++    ),
++  },
++);
++
++type PanelKind = "news" | "cameras" | "events" | "alerts" | null;
++
++function useClock(): string {
++  const [now, setNow] = useState("");
++  useEffect(() => {
++    const tick = () =>
++      setNow(
++        new Date().toLocaleTimeString("ar-EG", {
++          hour: "2-digit",
++          minute: "2-digit",
++          second: "2-digit",
++          hour12: false,
++        }),
++      );
++    tick();
++    const id = setInterval(tick, 1000);
++    return () => clearInterval(id);
++  }, []);
++  return now;
++}
++
++function threatColor(a: NewsArticle): string {
++  const s = a.threat_score;
++  if (s == null) return "#64748b";
++  if (s >= 75) return "#f87171";
++  if (s >= 50) return "#f59e0b";
++  if (s >= 25) return "#22d3ee";
++  return "#34d399";
++}
++
++function PanelShell({
++  title,
++  icon,
++  onClose,
++  foot,
++  children,
++}: {
++  title: string;
++  icon: ReactNode;
++  onClose: () => void;
++  foot?: ReactNode;
++  children: ReactNode;
++}) {
++  return (
++    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] start-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
++      <div className="hud-panel-head">
++        {icon}
++        <span>{title}</span>
++        <button type="button" className="hud-panel-close" onClick={onClose} aria-label="إغلاق اللوحة">
++          <X />
++        </button>
++      </div>
++      <div className="hud-scroll min-h-0 flex-1">{children}</div>
++      {foot ? <div className="hud-panel-foot">{foot}</div> : null}
++    </section>
++  );
++}
++
++function StateText({ text }: { text: string }) {
++  return <div className="hud-state">{text}</div>;
++}
+ 
+ export default function DashboardPage() {
++  const { lang } = useI18n();
++  const [panel, setPanel] = useState<PanelKind>(null);
++  const [viewing, setViewing] = useState<CameraItem | null>(null);
++  const clock = useClock();
++
++  const statsQ = useQuery({
++    queryKey: ["ops-stats"],
++    queryFn: () => api.getStats(),
++    refetchInterval: 120_000,
++  });
++  const tickerQ = useQuery({
++    queryKey: ["ops-ticker"],
++    queryFn: () => api.getNews({ page: 1, size: 10 }),
++    refetchInterval: 180_000,
++  });
++  const camCountQ = useQuery({
++    queryKey: ["ops-cam-count"],
++    queryFn: () => api.getCameras({ enabled_only: true, page: 1, size: 1 }),
++    staleTime: 300_000,
++  });
++  const newsQ = useQuery({
++    queryKey: ["ops-news"],
++    queryFn: () => api.getNews({ page: 1, size: 14 }),
++    enabled: panel === "news",
++  });
++  const alertsQ = useQuery({
++    queryKey: ["ops-alerts"],
++    queryFn: () => api.getNews({ page: 1, size: 12, is_breaking: true }),
++    enabled: panel === "alerts",
++  });
++  const camQ = useQuery({
++    queryKey: ["ops-cameras"],
++    queryFn: () => api.getCameras({ enabled_only: true, page: 1, size: 12 }),
++    enabled: panel === "cameras",
++  });
++  const evQ = useQuery({
++    queryKey: ["ops-events"],
++    queryFn: () => api.getEvents({ page: 1, size: 12 }),
++    enabled: panel === "events",
++  });
++
++  useEffect(() => {
++    const onKey = (e: KeyboardEvent) => {
++      if (e.key === "Escape") setPanel(null);
++    };
++    window.addEventListener("keydown", onKey);
++    return () => window.removeEventListener("keydown", onKey);
++  }, []);
++
++  const tickerTitles = useMemo(
++    () => (tickerQ.data?.items ?? []).map((a) => a.title_ar || a.title),
++    [tickerQ.data],
++  );
++
++  const stats = statsQ.data;
++  const toggle = (kind: Exclude<PanelKind, null>) =>
++    setPanel((p) => (p === kind ? null : kind));
++
++  const dockBtn = (
++    kind: Exclude<PanelKind, null>,
++    label: string,
++    icon: ReactNode,
++    badge: number | null,
++  ) => (
++    <button
++      type="button"
++      onClick={() => toggle(kind)}
++      className={`hud-dock-btn${panel === kind ? " hud-dock-btn-active" : ""}`}
++      aria-pressed={panel === kind}
++      title={label}
++    >
++      {badge != null && badge > 0 ? (
++        <span className="hud-badge">{formatNumber(badge, lang)}</span>
++      ) : null}
++      {icon}
++      <span>{label}</span>
++    </button>
++  );
++
++  const newsRows = (items: NewsArticle[] | undefined, loading: boolean, empty: string) => {
++    if (loading) return <StateText text="جارٍ جلب البيانات المباشرة..." />;
++    if (!items?.length) return <StateText text={empty} />;
++    return items.map((a) => (
++      <Link key={a.id} href={`/news/${a.id}`} className="hud-list-item">
++        <span className="hud-threat" style={{ background: threatColor(a), color: threatColor(a) }} />
++        <span className="min-w-0 flex-1">
++          <span className="hud-list-title line-clamp-2" dir="auto">
++            {a.title_ar || a.title}
++          </span>
++          <span className="hud-meta block">
++            {a.is_breaking ? <span className="font-bold text-red-300">عاجل · </span> : null}
++            {a.source?.name ?? "—"} · {a.country?.name_ar || a.country?.name_en || "—"} ·{" "}
++            {a.published_at ? timeAgo(a.published_at, lang) : "—"}
++          </span>
++        </span>
++      </Link>
++    ));
++  };
++
+   return (
+-    <TacticalLayout>
+-      <div className="tac-global-container">
+-        {/* الخريطة التفاعلية الحية */}
+-        <div className="tac-map-view">
+-          <IntelMap />
++    <div className="hud-ops">
++      {/* الخريطة الحية — هي لوحة التحكم */}
++      <div className="absolute inset-0 z-0">
++        <IntelMap compact overlayClassName="hud-map-overlay" />
++      </div>
++      <div className="hud-scan" aria-hidden="true" />
++      <div className="hud-frame" aria-hidden="true">
++        <span className="hud-corner hud-corner-tl" />
++        <span className="hud-corner hud-corner-tr" />
++        <span className="hud-corner hud-corner-bl" />
++        <span className="hud-corner hud-corner-br" />
++      </div>
++
++      {/* شريط القيادة العلوي */}
++      <div className="hud-topbar">
++        <div className="hud-brand">
++          <span className="hud-logo">
++            <Crosshair />
++          </span>
++          <span>
++            <span className="hud-brand-title block" dir="ltr">
++              ABBAD INTEL
++            </span>
++            <span className="hud-brand-sub block">مركز العمليات الموحد</span>
++          </span>
++        </div>
++
++        <div className="hidden items-center gap-2 lg:flex">
++          <span className="hud-chip">
++            <span className="hud-live-dot" /> مباشر
++          </span>
++          {stats ? (
++            <>
++              <span className="hud-chip">
++                <Activity /> {formatNumber(stats.latest_24h, lang)} خبر / 24 ساعة
++              </span>
++              <span className="hud-chip hud-chip-alert">
++                <ShieldAlert /> {formatNumber(stats.breaking_articles, lang)} عاجل
++              </span>
++              <span className="hud-chip">
++                <Radio /> {formatNumber(stats.active_sources, lang)}/
++                {formatNumber(stats.total_sources, lang)} مصدر نشط
++              </span>
++            </>
++          ) : null}
++        </div>
++
++        <div className="flex items-center gap-2">
++          <span className="hud-chip hud-clock" dir="ltr">
++            {clock}
++          </span>
++          <span className="hidden items-center gap-2 md:inline-flex">
++            <Link href="/news" className="hud-chip">الموجز</Link>
++            <Link href="/cameras" className="hud-chip">الكاميرات</Link>
++            <Link href="/yemen" className="hud-chip">اليمن</Link>
++          </span>
+         </div>
+-        
+-        {/* لوحة تحكم ذكية تظهر البيانات عند الحاجة */}
+-        <div className="tac-ops-panel">
+-          <div className="tac-panel-header">قناة البيانات المباشرة</div>
+-          <div className="tac-live-data">
+-            {/* هنا ستظهر البيانات الحية التفاعلية */}
+-            <div className="tac-data-node">نظام التتبع: نشط</div>
+-            <div className="tac-data-node">التهديدات: جارٍ المسح</div>
++      </div>
++
++      {/* الرصيف الجانبي */}
++      <div className="absolute top-1/2 start-3 z-30 flex -translate-y-1/2 flex-col gap-2">
++        {dockBtn("news", "الموجز", <Newspaper />, stats?.latest_24h ?? null)}
++        {dockBtn("cameras", "الكاميرات", <Video />, camCountQ.data?.meta.total ?? null)}
++        {dockBtn("events", "الأحداث", <CalendarDays />, null)}
++        {dockBtn("alerts", "عاجل", <ShieldAlert />, stats?.breaking_articles ?? null)}
++      </div>
++
++      {/* لوحات البيانات الحية */}
++      {panel === "news" ? (
++        <PanelShell
++          title="الموجز الاستخباري المباشر"
++          icon={<Newspaper />}
++          onClose={() => setPanel(null)}
++          foot={<Link href="/news">فتح الموجز الكامل ←</Link>}
++        >
++          {newsRows(newsQ.data?.items, newsQ.isLoading, "لا توجد أخبار حالياً.")}
++        </PanelShell>
++      ) : null}
++
++      {panel === "alerts" ? (
++        <PanelShell
++          title="تنبيهات عاجلة"
++          icon={<ShieldAlert />}
++          onClose={() => setPanel(null)}
++          foot={<Link href="/alerts">فتح كل التنبيهات ←</Link>}
++        >
++          {newsRows(alertsQ.data?.items, alertsQ.isLoading, "لا توجد تنبيهات عاجلة الآن.")}
++        </PanelShell>
++      ) : null}
++
++      {panel === "cameras" ? (
++        <PanelShell
++          title="الكاميرات المباشرة"
++          icon={<Video />}
++          onClose={() => setPanel(null)}
++          foot={<Link href="/cameras">فتح كل الكاميرات ←</Link>}
++        >
++          {camQ.isLoading ? (
++            <StateText text="جارٍ جلب الكاميرات..." />
++          ) : !camQ.data?.items.length ? (
++            <StateText text="لا توجد كاميرات مفعّلة حالياً." />
++          ) : (
++            <div className="grid grid-cols-2 gap-2 p-2.5">
++              {camQ.data.items.map((c) => (
++                <button
++                  key={c.id}
++                  type="button"
++                  onClick={() => setViewing(c)}
++                  className="group text-start"
++                  title={c.name}
++                >
++                  <span className="hud-cam-thumb block">
++                    <span className="hud-cam-thumb-fallback">
++                      <Video />
++                    </span>
++                    <AuthedImg
++                      cameraId={c.id}
++                      alt={c.name}
++                      title={c.name}
++                      className="absolute inset-0 z-[1] h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"
++                    />
++                    {c.stream_url ? (
++                      <span className="hud-live-tag">
++                        <span className="hud-live-dot" style={{ width: 6, height: 6 }} /> LIVE
++                      </span>
++                    ) : null}
++                  </span>
++                  <span className="mt-1 block line-clamp-2 text-[0.8rem] font-bold leading-snug text-cyan-50 group-hover:text-cyan-300" dir="auto">
++                    {c.name}
++                  </span>
++                  <span className="hud-meta block">
++                    {c.location_name || c.country_code || "—"}
++                  </span>
++                </button>
++              ))}
++            </div>
++          )}
++        </PanelShell>
++      ) : null}
++
++      {panel === "events" ? (
++        <PanelShell
++          title="أحدث الأحداث"
++          icon={<CalendarDays />}
++          onClose={() => setPanel(null)}
++          foot={<Link href="/events">فتح كل الأحداث ←</Link>}
++        >
++          {evQ.isLoading ? (
++            <StateText text="جارٍ جلب الأحداث..." />
++          ) : !evQ.data?.items.length ? (
++            <StateText text="لا توجد أحداث حالياً." />
++          ) : (
++            evQ.data.items.map((ev: EventBrief) => (
++              <Link key={ev.id} href="/events" className="hud-list-item">
++                <span className="min-w-0 flex-1">
++                  <span className="hud-list-title line-clamp-2" dir="auto">
++                    {ev.title}
++                  </span>
++                  <span className="hud-meta block">
++                    {formatDate(ev.start_at, lang)} · {formatNumber(ev.article_count, lang)} خبر ·{" "}
++                    {ev.is_confirmed ? (
++                      <span className="font-bold text-emerald-300">مؤكد</span>
++                    ) : (
++                      <span className="text-amber-300">قيد التحقق</span>
++                    )}
++                  </span>
++                </span>
++              </Link>
++            ))
++          )}
++        </PanelShell>
++      ) : null}
++
++      {/* شريط العناوين المباشر السفلي */}
++      <div className="hud-ticker">
++        <span className="hud-ticker-label">
++          <span className="hud-live-dot" /> بث مباشر
++        </span>
++        <div className="hud-ticker-viewport" dir="ltr">
++          <div className="hud-ticker-track">
++            {(tickerTitles.length ? [...tickerTitles, ...tickerTitles] : ["في انتظار البيانات المباشرة..."]).map(
++              (s, i) => (
++                <span key={i} dir="auto">
++                  {s}
++                  <span className="hud-ticker-sep">◆</span>
++                </span>
++              ),
++            )}
+           </div>
+         </div>
+       </div>
+-    </TacticalLayout>
++
++      <CameraViewer camera={viewing} onClose={() => setViewing(null)} />
++    </div>
+   );
+ }
+diff --git a/frontend/src/app/layout.tsx b/frontend/src/app/layout.tsx
+index 26c4b19..0f06660 100644
+--- a/frontend/src/app/layout.tsx
++++ b/frontend/src/app/layout.tsx
+@@ -1,14 +1,53 @@
+-"use client";
+-import "./theme/tactical.css";
+ import "./globals.css";
++import "../theme/tactical.css";  // Batch 58: unified tactical HUD theme
+ import type { ReactNode } from "react";
++import localFont from "next/font/local";
++
+ import { AppShell } from "@/components/layout/app-shell";
+ import { Providers } from "@/components/providers";
+ 
++/* Self-hosted fonts (Part 29): Docker build hosts cannot reach Google
++   Fonts (ETIMEDOUT), so Cairo/Inter woff2 files are vendored under
++   src/fonts. Same CSS variables as the previous next/font/google setup. */
++const cairo = localFont({
++  src: [
++    { path: "../fonts/cairo-400-arabic.woff2", weight: "400", style: "normal" },
++    { path: "../fonts/cairo-400-latin.woff2", weight: "400", style: "normal" },
++    { path: "../fonts/cairo-500-arabic.woff2", weight: "500", style: "normal" },
++    { path: "../fonts/cairo-500-latin.woff2", weight: "500", style: "normal" },
++    { path: "../fonts/cairo-600-arabic.woff2", weight: "600", style: "normal" },
++    { path: "../fonts/cairo-600-latin.woff2", weight: "600", style: "normal" },
++    { path: "../fonts/cairo-700-arabic.woff2", weight: "700", style: "normal" },
++    { path: "../fonts/cairo-700-latin.woff2", weight: "700", style: "normal" },
++    { path: "../fonts/cairo-800-arabic.woff2", weight: "800", style: "normal" },
++    { path: "../fonts/cairo-800-latin.woff2", weight: "800", style: "normal" },
++  ],
++  variable: "--font-cairo",
++  display: "swap",
++  fallback: ["Segoe UI", "Tahoma", "system-ui", "sans-serif"],
++});
++
++const inter = localFont({
++  src: [
++    { path: "../fonts/inter-400-latin.woff2", weight: "400", style: "normal" },
++    { path: "../fonts/inter-500-latin.woff2", weight: "500", style: "normal" },
++    { path: "../fonts/inter-600-latin.woff2", weight: "600", style: "normal" },
++    { path: "../fonts/inter-700-latin.woff2", weight: "700", style: "normal" },
++  ],
++  variable: "--font-inter",
++  display: "swap",
++  fallback: ["system-ui", "sans-serif"],
++});
++
++export const metadata = {
++  title: "عبّاد إنتل | ABBAD Intel",
++  description: "منصة الرصد الاستخباراتي — ABBAD Intel",
++};
++
+ export default function RootLayout({ children }: { children: ReactNode }) {
+   return (
+-    <html lang="ar" dir="rtl">
+-      <body className="tactical-layout h-full bg-background text-foreground antialiased">
++    <html lang="ar" dir="rtl" suppressHydrationWarning className={`h-full ${cairo.variable} ${inter.variable}`}>
++      <body className="tactical-layout h-full bg-background text-foreground antialiased font-sans">
+         <Providers>
+           <AppShell>{children}</AppShell>
+         </Providers>
+diff --git a/frontend/src/app/theme/tactical.css b/frontend/src/app/theme/tactical.css
+deleted file mode 100644
+index 13948cd..0000000
+--- a/frontend/src/app/theme/tactical.css
++++ /dev/null
+@@ -1,110 +0,0 @@
+-/* Tactical theme for NEWSINTEL PRO - Military theme styles */
+-:root {
+-  --tac-primary: #1a1a2e;
+-  --tac-secondary: #16213e;
+-  --tac-accent: #e94560;
+-  --tac-success: #0f3460;
+-  --tac-text: #ffffff;
+-  --tac-muted: #a8a8d0;
+-}
+-
+-.tactical-layout {
+-  min-height: 100vh;
+-  background: var(--tac-primary);
+-  color: var(--tac-text);
+-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+-}
+-
+-.tactical-nav {
+-  background: var(--tac-secondary);
+-  padding: 1rem 2rem;
+-  display: flex;
+-  justify-content: space-between;
+-  align-items: center;
+-}
+-
+-.tactical-nav ul {
+-  display: flex;
+-  gap: 1.5rem;
+-  list-style: none;
+-  margin: 0;
+-  padding: 0;
+-}
+-
+-.tactical-nav a {
+-  color: var(--tac-text);
+-  text-decoration: none;
+-  font-weight: 500;
+-  transition: color 0.3s;
+-}
+-
+-.tactical-nav a:hover {
+-  color: var(--tac-accent);
+-}
+-
+-.tactical-header {
+-  background: var(--tac-secondary);
+-  padding: 2rem;
+-  text-align: center;
+-  margin: 1rem 0;
+-}
+-
+-.tactical-header h1 {
+-  color: var(--tac-accent);
+-  font-size: 2rem;
+-  margin: 0;
+-}
+-
+-.tactical-main {
+-  max-width: 1200px;
+-  margin: 0 auto;
+-  padding: 0 1rem;
+-}
+-
+-.tactical-footer {
+-  background: var(--tac-secondary);
+-  padding: 1rem 2rem;
+-  text-align: center;
+-  margin-top: 2rem;
+-  color: var(--tac-muted);
+-  font-size: 0.9rem;
+-}
+-
+-.tactical-logo {
+-  color: var(--tac-accent);
+-  font-size: 1.5rem;
+-  font-weight: bold;
+-  letter-spacing: 1px;
+-}
+-
+-.nav-link {
+-  color: var(--tac-text);
+-  text-decoration: none;
+-  padding: 0.5rem 1rem;
+-  border-radius: 4px;
+-  transition: background 0.3s;
+-}
+-
+-.nav-link:hover {
+-  background: rgba(233, 69, 96, 0.2);
+-  color: var(--tac-accent);
+-}
+-
+-/* Responsive adjustments */
+-@media (max-width: 768px) {
+-  .tactical-nav {
+-    flex-direction: column;
+-    padding: 1rem;
+-  }
+-  
+-  .tactical-nav ul {
+-    margin-top: 1rem;
+-    justify-content: center;
+-    width: 100%;
+-  }
+-  
+-  .tactical-nav li {
+-    width: 100%;
+-    text-align: center;
+-  }
+-}
+\ No newline at end of file
+diff --git a/frontend/src/components/tactical-layout.tsx b/frontend/src/components/tactical-layout.tsx
+index 4fd7c75..3dfcefc 100644
+--- a/frontend/src/components/tactical-layout.tsx
++++ b/frontend/src/components/tactical-layout.tsx
+@@ -1,9 +1,12 @@
+ "use client";
+ 
++import Link from "next/link";
+ import React from "react";
+-import "../theme/tactical.css"; // Batch 57: css lives in src/theme
+ 
+-// Pure tactical layout component - no inline CSS
++import "../theme/tactical.css"; // Batch 58: unified HUD theme (src/theme)
++
++// Batch 58: HUD wrapper for the standalone pages (alerts/events/news/social).
++// Slim command header + footer; page content keeps its own panels.
+ export default function TacticalLayout({
+   children,
+ }: {
+@@ -11,16 +14,20 @@ export default function TacticalLayout({
+ }) {
+   return (
+     <div className="tactical-layout">
+-      {/* Layout structure with CSS classes from tactical.css */}
+       <header className="tactical-header">
+-        <div className="tactical-logo">NEWSINTEL</div>
++        <div className="tactical-logo">ABBAD INTEL</div>
++        <nav className="tactical-nav" aria-label="التنقل الرئيسي">
++          <Link href="/dashboard">مركز العمليات</Link>
++          <Link href="/news">الموجز</Link>
++          <Link href="/events">الأحداث</Link>
++          <Link href="/cameras">الكاميرات</Link>
++          <Link href="/yemen">اليمن</Link>
++        </nav>
+       </header>
+       <main className="tactical-main">{children}</main>
+-      <footer className="tactical-footer">
+-        <div className="tactical-version">v1.0.0</div>
+-      </footer>
++      <footer className="tactical-footer">ABBAD INTEL — منصة الرصد الاستخباراتي</footer>
+     </div>
+   );
+ }
+ 
+-export { TacticalLayout };  // Batch 57: named export for pages
++export { TacticalLayout }; // Batch 57: named export for pages
+diff --git a/frontend/src/theme/tactical.css b/frontend/src/theme/tactical.css
+index 4d07cf7..38fddc1 100644
+--- a/frontend/src/theme/tactical.css
++++ b/frontend/src/theme/tactical.css
+@@ -1,20 +1,543 @@
++/* Batch 58: unified tactical HUD theme (military ops-center reference look).
++   One stylesheet for every interface: deep-navy ops grid background,
++   cyan/teal glow HUD panels with clipped corners, live ticker, dock.
++   Replaces both the old purple theme (app/theme) and the 20-line stub. */
+ :root {
+-  --tac-bg: #050508;
+-  --tac-panel: rgba(15, 15, 20, 0.85);
+-  --tac-accent: #00d4ff;
+-  --tac-text: #e0e0e0;
++  --tac-cyan: #22d3ee;
++  --tac-teal: #2dd4bf;
++  --tac-green: #34d399;
++  --tac-amber: #f59e0b;
++  --tac-red: #f87171;
++  --tac-panel: rgba(8, 18, 28, 0.9);
++  --tac-line: rgba(34, 211, 238, 0.35);
++  --tac-text: #dff3f7;
++  --tac-muted: #7fa3b8;
+ }
+ 
+-.tactical-layout { background: var(--tac-bg); color: var(--tac-text); min-height: 100vh; }
+-.tac-global-container { position: relative; height: 100vh; overflow: hidden; }
+-.tac-map-view { position: absolute; inset: 0; z-index: 1; }
++body.tactical-layout {
++  min-height: 100vh;
++  color: var(--tac-text);
++  background:
++    radial-gradient(1200px 600px at 80% -10%, rgba(34, 211, 238, 0.12), transparent 60%),
++    radial-gradient(900px 500px at 0% 110%, rgba(45, 212, 191, 0.09), transparent 55%),
++    linear-gradient(rgba(34, 211, 238, 0.045) 1px, transparent 1px),
++    linear-gradient(90deg, rgba(34, 211, 238, 0.045) 1px, transparent 1px),
++    #04070c;
++  background-size: auto, auto, 44px 44px, 44px 44px, auto;
++}
++
++.tactical-layout .bg-card {
++  background-color: rgba(10, 22, 34, 0.72);
++}
++.tactical-layout ::selection {
++  background: rgba(34, 211, 238, 0.35);
++  color: #ffffff;
++}
++.tactical-layout *::-webkit-scrollbar {
++  width: 8px;
++  height: 8px;
++}
++.tactical-layout *::-webkit-scrollbar-thumb {
++  background: rgba(34, 211, 238, 0.35);
++  border-radius: 8px;
++}
++.tactical-layout *::-webkit-scrollbar-track {
++  background: rgba(8, 18, 28, 0.6);
++}
++
++/* ---------- Ops-center shell (dashboard) ---------- */
++.hud-ops {
++  position: relative;
++  width: 100%;
++  height: calc(100dvh - 124px);
++  min-height: 560px;
++  overflow: hidden;
++  background: #04070c;
++}
++@media (max-width: 1023px) {
++  .hud-ops {
++    height: calc(100dvh - 168px);
++    min-height: 440px;
++  }
++}
++
++.hud-panel {
++  position: relative;
++  background: linear-gradient(160deg, rgba(13, 30, 46, 0.94), rgba(6, 14, 22, 0.92));
++  border: 1px solid var(--tac-line);
++  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), inset 0 0 24px rgba(34, 211, 238, 0.1);
++  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
++  backdrop-filter: blur(14px);
++  color: var(--tac-text);
++  animation: hudIn 0.22s ease-out;
++}
++@keyframes hudIn {
++  from { opacity: 0; transform: translateY(8px); }
++  to { opacity: 1; transform: none; }
++}
++
++.hud-panel-head {
++  display: flex;
++  align-items: center;
++  gap: 0.55rem;
++  padding: 0.65rem 0.9rem;
++  border-bottom: 1px solid rgba(34, 211, 238, 0.22);
++  background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), transparent 70%);
++  font-weight: 800;
++  font-size: 0.95rem;
++}
++.hud-panel-head svg {
++  width: 18px;
++  height: 18px;
++  color: var(--tac-cyan);
++}
++.hud-panel-close {
++  margin-inline-start: auto;
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  width: 28px;
++  height: 28px;
++  color: var(--tac-muted);
++  border: 1px solid rgba(34, 211, 238, 0.25);
++  background: rgba(8, 18, 28, 0.7);
++  transition: color 0.15s, border-color 0.15s;
++}
++.hud-panel-close:hover {
++  color: #ffffff;
++  border-color: var(--tac-cyan);
++}
++.hud-panel-close svg {
++  width: 15px;
++  height: 15px;
++  color: inherit;
++}
++
++.hud-panel-foot {
++  padding: 0.55rem 0.9rem;
++  border-top: 1px solid rgba(34, 211, 238, 0.22);
++  background: rgba(34, 211, 238, 0.07);
++  font-size: 0.8rem;
++}
++.hud-panel-foot a {
++  color: var(--tac-cyan);
++  font-weight: 700;
++}
++.hud-panel-foot a:hover {
++  text-decoration: underline;
++}
++
++/* ---------- Top command bar ---------- */
++.hud-topbar {
++  position: absolute;
++  top: 0;
++  inset-inline: 0;
++  z-index: 30;
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  flex-wrap: wrap;
++  gap: 0.6rem;
++  padding: 0.6rem 0.9rem;
++  pointer-events: none;
++}
++.hud-topbar > * {
++  pointer-events: auto;
++}
++.hud-brand {
++  display: flex;
++  align-items: center;
++  gap: 0.6rem;
++}
++.hud-logo {
++  width: 38px;
++  height: 38px;
++  flex: none;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  color: #06202b;
++  background: linear-gradient(140deg, #67e8f9, #2dd4bf);
++  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
++  box-shadow: 0 0 18px rgba(45, 212, 191, 0.5);
++}
++.hud-logo svg {
++  width: 22px;
++  height: 22px;
++}
++.hud-brand-title {
++  font-weight: 900;
++  letter-spacing: 0.12em;
++  font-size: 1.02rem;
++  color: #ffffff;
++  line-height: 1.15;
++}
++.hud-brand-sub {
++  font-size: 0.72rem;
++  color: var(--tac-teal);
++  font-weight: 700;
++}
++
++.hud-chip {
++  display: inline-flex;
++  align-items: center;
++  gap: 0.35rem;
++  padding: 0.3rem 0.65rem;
++  border: 1px solid rgba(34, 211, 238, 0.3);
++  background: var(--tac-panel);
++  color: var(--tac-text);
++  font-size: 0.78rem;
++  font-weight: 700;
++  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
++  backdrop-filter: blur(10px);
++  white-space: nowrap;
++}
++a.hud-chip:hover {
++  border-color: var(--tac-cyan);
++  color: var(--tac-cyan);
++}
++.hud-chip svg {
++  width: 14px;
++  height: 14px;
++}
++.hud-chip-alert {
++  color: #fecaca;
++  border-color: rgba(248, 113, 113, 0.45);
++}
++.hud-clock {
++  font-variant-numeric: tabular-nums;
++  color: var(--tac-teal);
++}
+ 
+-.tac-ops-panel {
+-  position: absolute; bottom: 30px; left: 30px; z-index: 10;
+-  width: 400px; background: var(--tac-panel); border: 1px solid var(--tac-accent);
+-  border-radius: 12px; padding: 1.5rem; backdrop-filter: blur(20px);
+-  box-shadow: 0 0 20px rgba(0, 212, 255, 0.2);
++.hud-live-dot {
++  width: 8px;
++  height: 8px;
++  flex: none;
++  border-radius: 50%;
++  background: var(--tac-green);
++  box-shadow: 0 0 10px var(--tac-green);
++  animation: hudBlink 1.6s infinite;
++}
++@keyframes hudBlink {
++  0%, 100% { opacity: 1; }
++  50% { opacity: 0.25; }
+ }
+ 
+-.tac-panel-header { font-size: 1.2rem; font-weight: bold; color: var(--tac-accent); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 2px; }
+-.tac-data-node { padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.1); font-family: 'Courier New', monospace; }
++/* ---------- Side dock ---------- */
++.hud-dock-btn {
++  position: relative;
++  width: 58px;
++  padding: 0.55rem 0.2rem 0.45rem;
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  gap: 3px;
++  color: var(--tac-muted);
++  background: var(--tac-panel);
++  border: 1px solid rgba(34, 211, 238, 0.28);
++  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
++  backdrop-filter: blur(12px);
++  font-size: 0.66rem;
++  font-weight: 700;
++  transition: color 0.15s, background 0.15s, border-color 0.15s;
++}
++.hud-dock-btn svg {
++  width: 21px;
++  height: 21px;
++}
++.hud-dock-btn:hover {
++  color: var(--tac-cyan);
++  border-color: var(--tac-cyan);
++}
++.hud-dock-btn-active {
++  color: #06202b;
++  background: linear-gradient(140deg, #67e8f9, #2dd4bf);
++  border-color: transparent;
++  box-shadow: 0 0 18px rgba(45, 212, 191, 0.45);
++}
++.hud-dock-btn-active:hover {
++  color: #06202b;
++}
++.hud-badge {
++  position: absolute;
++  top: -6px;
++  inset-inline-end: -6px;
++  z-index: 2;
++  min-width: 20px;
++  height: 20px;
++  padding: 0 5px;
++  border-radius: 999px;
++  background: #dc2626;
++  color: #fff;
++  font-size: 11px;
++  font-weight: 800;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  border: 1px solid rgba(255, 255, 255, 0.6);
++}
++
++/* ---------- Lists inside panels ---------- */
++.hud-list-item {
++  display: flex;
++  gap: 0.55rem;
++  width: 100%;
++  text-align: start;
++  padding: 0.55rem 0.75rem;
++  border-bottom: 1px solid rgba(125, 163, 184, 0.14);
++  transition: background 0.15s;
++}
++a.hud-list-item:hover,
++button.hud-list-item:hover {
++  background: rgba(34, 211, 238, 0.09);
++}
++.hud-list-title {
++  font-size: 0.86rem;
++  font-weight: 700;
++  line-height: 1.45;
++  color: var(--tac-text);
++}
++.hud-meta {
++  font-size: 0.72rem;
++  color: var(--tac-muted);
++  margin-top: 2px;
++}
++.hud-threat {
++  width: 9px;
++  height: 9px;
++  flex: none;
++  margin-top: 5px;
++  border-radius: 50%;
++  box-shadow: 0 0 8px currentColor;
++}
++.hud-scroll {
++  overflow-y: auto;
++  scrollbar-gutter: stable;
++}
++.hud-state {
++  padding: 2rem 1rem;
++  text-align: center;
++  color: var(--tac-muted);
++  font-size: 0.85rem;
++}
++
++.hud-cam-thumb {
++  position: relative;
++  aspect-ratio: 16 / 9;
++  overflow: hidden;
++  background: radial-gradient(300px 140px at 50% 0%, rgba(34, 211, 238, 0.18), transparent 70%), #0a1622;
++  border: 1px solid rgba(34, 211, 238, 0.22);
++}
++.hud-cam-thumb-fallback {
++  position: absolute;
++  inset: 0;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  color: rgba(34, 211, 238, 0.4);
++}
++.hud-cam-thumb-fallback svg {
++  width: 30px;
++  height: 30px;
++}
++.hud-live-tag {
++  position: absolute;
++  top: 6px;
++  inset-inline-start: 6px;
++  z-index: 3;
++  display: inline-flex;
++  align-items: center;
++  gap: 4px;
++  padding: 1px 7px;
++  font-size: 10px;
++  font-weight: 900;
++  letter-spacing: 0.08em;
++  color: #fecaca;
++  background: rgba(190, 18, 18, 0.75);
++  border: 1px solid rgba(248, 113, 113, 0.7);
++}
++
++/* ---------- Bottom live ticker ---------- */
++.hud-ticker {
++  position: absolute;
++  inset-inline: 0;
++  bottom: 0;
++  z-index: 30;
++  display: flex;
++  align-items: stretch;
++  height: 34px;
++  background: linear-gradient(90deg, rgba(6, 14, 22, 0.96), rgba(10, 24, 38, 0.92));
++  border-top: 1px solid var(--tac-line);
++  backdrop-filter: blur(12px);
++  overflow: hidden;
++}
++.hud-ticker-label {
++  flex: none;
++  display: flex;
++  align-items: center;
++  gap: 0.4rem;
++  padding: 0 0.8rem;
++  background: rgba(220, 38, 38, 0.18);
++  color: #fecaca;
++  font-weight: 900;
++  font-size: 0.78rem;
++  border-inline-end: 1px solid var(--tac-line);
++  white-space: nowrap;
++}
++.hud-ticker-viewport {
++  flex: 1;
++  overflow: hidden;
++  display: flex;
++  align-items: center;
++}
++.hud-ticker-track {
++  display: flex;
++  gap: 3rem;
++  width: max-content;
++  white-space: nowrap;
++  animation: hudMarquee 70s linear infinite;
++  font-size: 0.82rem;
++  color: var(--tac-text);
++}
++.hud-ticker:hover .hud-ticker-track {
++  animation-play-state: paused;
++}
++@keyframes hudMarquee {
++  from { transform: translateX(0); }
++  to { transform: translateX(-50%); }
++}
++.hud-ticker-sep {
++  color: var(--tac-teal);
++  margin-inline-start: 1.5rem;
++  font-size: 0.65rem;
++}
++
++/* ---------- Frame corners + scan overlay ---------- */
++.hud-frame {
++  position: absolute;
++  inset: 12px;
++  bottom: 44px;
++  z-index: 20;
++  pointer-events: none;
++}
++.hud-corner {
++  position: absolute;
++  width: 26px;
++  height: 26px;
++  border-color: rgba(34, 211, 238, 0.6);
++  border-style: solid;
++  border-width: 0;
++}
++.hud-corner-tl { top: 0; inset-inline-start: 0; border-top-width: 2px; border-inline-start-width: 2px; }
++.hud-corner-tr { top: 0; inset-inline-end: 0; border-top-width: 2px; border-inline-end-width: 2px; }
++.hud-corner-bl { bottom: 0; inset-inline-start: 0; border-bottom-width: 2px; border-inline-start-width: 2px; }
++.hud-corner-br { bottom: 0; inset-inline-end: 0; border-bottom-width: 2px; border-inline-end-width: 2px; }
++
++.hud-scan {
++  position: absolute;
++  inset: 0;
++  z-index: 15;
++  pointer-events: none;
++  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 4px);
++}
++.hud-map-overlay {
++  box-shadow: 0 0 22px rgba(34, 211, 238, 0.3);
++}
++
++/* Mobile: side panel becomes a bottom sheet above the ticker */
++@media (max-width: 768px) {
++  .hud-side-panel {
++    inset-inline-start: 12px !important;
++    inset-inline-end: 12px;
++    width: auto !important;
++    top: auto !important;
++    bottom: 44px;
++    max-height: 54%;
++  }
++  .hud-dock-btn {
++    width: 50px;
++    font-size: 0.6rem;
++  }
++}
++
++/* ---------- Legacy tactical classes (alerts/news/events/social pages) ---------- */
++.tactical-header {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  flex-wrap: wrap;
++  gap: 0.75rem;
++  padding: 0.85rem 1.25rem;
++  border-bottom: 1px solid var(--tac-line);
++  background: linear-gradient(90deg, rgba(34, 211, 238, 0.14), rgba(8, 18, 28, 0.9) 55%);
++  backdrop-filter: blur(12px);
++}
++.tactical-logo {
++  font-weight: 900;
++  letter-spacing: 0.18em;
++  font-size: 1.15rem;
++  color: var(--tac-cyan);
++  text-shadow: 0 0 14px rgba(34, 211, 238, 0.55);
++}
++.tactical-nav {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 0.45rem;
++}
++.tactical-nav a {
++  display: inline-flex;
++  align-items: center;
++  padding: 0.32rem 0.7rem;
++  font-size: 0.82rem;
++  font-weight: 700;
++  color: var(--tac-text);
++  border: 1px solid rgba(34, 211, 238, 0.3);
++  background: rgba(8, 18, 28, 0.85);
++  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
++}
++.tactical-nav a:hover {
++  color: var(--tac-cyan);
++  border-color: var(--tac-cyan);
++}
++.tactical-main {
++  width: 100%;
++  max-width: 1440px;
++  margin-inline: auto;
++  padding: 1rem;
++}
++.tactical-footer {
++  padding: 0.7rem 1.25rem;
++  border-top: 1px solid rgba(34, 211, 238, 0.2);
++  color: var(--tac-muted);
++  font-size: 0.78rem;
++  letter-spacing: 0.06em;
++}
++
++.tac-panel {
++  background: linear-gradient(160deg, rgba(13, 30, 46, 0.94), rgba(6, 14, 22, 0.92));
++  border: 1px solid var(--tac-line);
++  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), inset 0 0 20px rgba(34, 211, 238, 0.07);
++  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
++  color: var(--tac-text);
++}
++.tac-panel-height-96 {
++  height: 24rem;
++}
++.tac-panel-header {
++  display: flex;
++  align-items: center;
++  gap: 0.5rem;
++  padding: 0.6rem 0.9rem;
++  border-bottom: 1px solid rgba(34, 211, 238, 0.22);
++  background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), transparent 70%);
++  font-weight: 800;
++}
++.tac-global-container {
++  position: relative;
++  height: 100%;
++  overflow: hidden;
++}
++.tac-map-view {
++  position: absolute;
++  inset: 0;
++}

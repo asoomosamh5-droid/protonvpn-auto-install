@@ -1,0 +1,721 @@
+diff --git a/frontend/src/app/alerts/page.tsx b/frontend/src/app/alerts/page.tsx
+index 66b3b1f..0aeb1c6 100644
+--- a/frontend/src/app/alerts/page.tsx
++++ b/frontend/src/app/alerts/page.tsx
+@@ -1,61 +1,7 @@
+ "use client";
+ 
+-import { TacticalLayout } from "@/components/tactical-layout";
+-import dynamic from "next/dynamic";
+-import { useState } from "react";
+-import { useI18n } from "@/lib/i18n";
+-
+-const AlertsMap = dynamic(
+-  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
+-  {
+-    ssr: false,
+-    loading: () => (
+-      <div className="flex h-[60vh] items-center justify-center rounded-xl border bg-card text-sm text-muted-foreground" role="status">
+-        …
+-      </div>
+-    ),
+-  },
+-);
++import { AlertsCenter } from "@/components/feed/alerts-center";
+ 
+ export default function AlertsPage() {
+-  const { t } = useI18n();
+-  const [view, setView] = useState<"map" | "list">("map");
+-
+-  return (
+-    <TacticalLayout>
+-      <div className="min-h-screen flex flex-col">
+-        <h1 className="tac-heading-2 text-2xl mb-4">
+-          {t("nav_alerts")}
+-        </h1>
+-        <p className="tac-caption mb-4">
+-          {t("dash_flash")}
+-        </p>
+-        <div className="tac-map-frame">  {/* Batch 59: definite height, was collapsing */}
+-          <AlertsMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
+-        </div>
+-        <div className="tac-panel tac-panel-height-96 mt-4">
+-          <div className="tac-panel-header">
+-            <h2 className="tac-panel-title">قواعد التنبيه</h2>
+-          </div>
+-          <div className="tac-panel-body">
+-            <div className="space-y-2 max-h-64 overflow-y-auto">
+-              {/* Sample alert items in tactical style */}
+-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#ff6b6b" }}>
+-                <span className="tac-badge tac-badge-critical">حرج</span>
+-                <span className="truncate w-48 line-clamp-1" dir="auto">
+-                  حادث على الحدود - مشاركة فورية
+-                </span>
+-              </div>
+-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#00ff88" }}>
+-                <span className="tac-badge tac-badge-medium">متوسط</span>
+-                <span className="truncate w-48 line-clamp-1" dir="auto">
+-                  مناولة ميدانية محددة
+-                </span>
+-              </div>
+-            </div>
+-          </div>
+-        </div>
+-      </div>
+-    </TacticalLayout>
+-  );
+-}
+\ No newline at end of file
++  return <AlertsCenter />;
++}
+diff --git a/frontend/src/app/dashboard/page.tsx b/frontend/src/app/dashboard/page.tsx
+index bddf48b..74cf9e0 100644
+--- a/frontend/src/app/dashboard/page.tsx
++++ b/frontend/src/app/dashboard/page.tsx
+@@ -26,6 +26,7 @@ import {
+ import { api, type CameraItem, type EventBrief, type NewsArticle } from "@/lib/api";
+ import { useI18n } from "@/lib/i18n";
+ import { formatDate, formatNumber, timeAgo } from "@/lib/format";
++import { isShownArabic, scheduleAutoTranslate } from "@/lib/news-ar";  // Batch 60
+ import { CameraViewer } from "@/components/feed/camera-viewer";
+ import { AuthedImg } from "@/components/feed/authed-img";
+ 
+@@ -85,7 +86,7 @@ function PanelShell({
+   children: ReactNode;
+ }) {
+   return (
+-    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] end-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
++    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] left-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
+       <div className="hud-panel-head">
+         {icon}
+         <span>{title}</span>
+@@ -174,9 +175,13 @@ export default function DashboardPage() {
+   }, []);
+ 
+   const tickerTitles = useMemo(
+-    () => (tickerQ.data?.items ?? []).map((a) => a.title_ar || a.title),
+-    [tickerQ.data],
++    () => (tickerQ.data?.items ?? []).filter((a) => lang !== "ar" || isShownArabic(a)).map((a) => a.title_ar || a.title),
++    [tickerQ.data, lang],
+   );
++  // Batch 60: auto-translate untranslated items (shown once stored).
++  useEffect(() => { if (tickerQ.data) scheduleAutoTranslate(tickerQ.data.items, 3); }, [tickerQ.data]);
++  useEffect(() => { if (newsQ.data) scheduleAutoTranslate(newsQ.data.items, 3); }, [newsQ.data]);
++  useEffect(() => { if (alertsQ.data) scheduleAutoTranslate(alertsQ.data.items, 3); }, [alertsQ.data]);
+ 
+   const stats = statsQ.data;
+   const toggle = (kind: Exclude<PanelKind, null>) =>
+@@ -204,9 +209,10 @@ export default function DashboardPage() {
+   );
+ 
+   const newsRows = (items: NewsArticle[] | undefined, loading: boolean, empty: string) => {
++    const visible = lang === "ar" ? (items ?? []).filter((a) => isShownArabic(a)) : items;
+     if (loading) return <StateText text="جارٍ جلب البيانات المباشرة..." />;
+-    if (!items?.length) return <StateText text={empty} />;
+-    return items.map((a) => (
++    if (!visible?.length) return <StateText text={empty} />;
++    return visible.map((a) => (
+       <Link key={a.id} href={`/news/${a.id}`} className="hud-list-item">
+         <span className="hud-threat" style={{ background: threatColor(a), color: threatColor(a) }} />
+         <span className="min-w-0 flex-1">
+@@ -288,7 +294,7 @@ export default function DashboardPage() {
+       </div>
+ 
+       {/* الرصيف الجانبي */}
+-      <div className="absolute top-1/2 end-3 z-30 flex -translate-y-1/2 flex-col gap-2"  >
++      <div className="absolute top-1/2 left-4 z-30 flex -translate-y-1/2 flex-col gap-2"  >
+         {dockBtn("news", "الموجز", <Newspaper />, stats?.latest_24h ?? null)}
+         {dockBtn("cameras", "الكاميرات", <Video />, camCountQ.data?.meta.total ?? null)}
+         {dockBtn("events", "الأحداث", <CalendarDays />, null)}
+diff --git a/frontend/src/app/events/page.tsx b/frontend/src/app/events/page.tsx
+index a476ebf..0c69752 100644
+--- a/frontend/src/app/events/page.tsx
++++ b/frontend/src/app/events/page.tsx
+@@ -1,61 +1,21 @@
+ "use client";
+ 
+-import { TacticalLayout } from "@/components/tactical-layout";
+-import dynamic from "next/dynamic";
+-import { useState } from "react";
+-import { useI18n } from "@/lib/i18n";
++import { Suspense } from "react";
++import { History } from "lucide-react";
+ 
+-const EventsMap = dynamic(
+-  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
+-  {
+-    ssr: false,
+-    loading: () => (
+-      <div className="flex h-[60vh] items-center justify-center rounded-xl border bg-card text-sm text-muted-foreground" role="status">
+-        …
+-      </div>
+-    ),
+-  },
+-);
++import { EventTimeline } from "@/components/feed/event-timeline";
++import { LoadingState } from "@/components/feed/states";
++import { PageHeader } from "@/components/ui/page-header";
++import { useI18n } from "@/lib/i18n";
+ 
+ export default function EventsPage() {
+   const { t } = useI18n();
+-  const [view, setView] = useState<"map" | "list">("map");
+-
+   return (
+-    <TacticalLayout>
+-      <div className="min-h-screen flex flex-col">
+-        <h1 className="tac-heading-2 text-2xl mb-4">
+-          {t("ai_events")}
+-        </h1>
+-        <p className="tac-caption mb-4">
+-          {t("dash_flash")}
+-        </p>
+-        <div className="tac-map-frame">  {/* Batch 59: definite height, was collapsing */}
+-          <EventsMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
+-        </div>
+-        <div className="tac-panel tac-panel-height-96 mt-4">
+-          <div className="tac-panel-header">
+-            <h2 className="tac-panel-title">أحداث حديثة</h2>
+-          </div>
+-          <div className="tac-panel-body">
+-            <div className="space-y-2 max-h-64 overflow-y-auto">
+-              {/* Sample event items in tactical style */}
+-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#ff6b6b" }}>
+-                <span className="tac-badge tac-badge-critical">حرج</span>
+-                <span className="truncate w-48 line-clamp-1" dir="auto">
+-                  حادث على الحدود - مشاركة فورية
+-                </span>
+-              </div>
+-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#ffa366" }}>
+-                <span className="tac-badge tac-badge-high">مرتفع</span>
+-                <span className="truncate w-48 line-clamp-1" dir="auto">
+-                  مناورة عسكرية Joint Drill
+-                </span>
+-              </div>
+-            </div>
+-          </div>
+-        </div>
+-      </div>
+-    </TacticalLayout>
++    <div className="page-shell">
++      <PageHeader icon={History} title={t("nav_events")} subtitle={t("tagline")} />
++      <Suspense fallback={<LoadingState />}>
++        <EventTimeline />
++      </Suspense>
++    </div>
+   );
+-}
+\ No newline at end of file
++}
+diff --git a/frontend/src/app/news/page.tsx b/frontend/src/app/news/page.tsx
+index 17c5faf..40a34f4 100644
+--- a/frontend/src/app/news/page.tsx
++++ b/frontend/src/app/news/page.tsx
+@@ -1,61 +1,21 @@
+ "use client";
+ 
+-import { TacticalLayout } from "@/components/tactical-layout";
+-import dynamic from "next/dynamic";
+-import { useState } from "react";
+-import { useI18n } from "@/lib/i18n";
++import { Suspense } from "react";
++import { Newspaper } from "lucide-react";
+ 
+-const NewsMap = dynamic(
+-  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
+-  {
+-    ssr: false,
+-    loading: () => (
+-      <div className="flex h-[60vh] items-center justify-center rounded-xl border bg-card text-sm text-muted-foreground" role="status">
+-        …
+-      </div>
+-    ),
+-  },
+-);
++import { NewsFeed } from "@/components/feed/news-feed";
++import { LoadingState } from "@/components/feed/states";
++import { PageHeader } from "@/components/ui/page-header";
++import { useI18n } from "@/lib/i18n";
+ 
+ export default function NewsPage() {
+   const { t } = useI18n();
+-  const [view, setView] = useState<"map" | "list">("map");
+-
+   return (
+-    <TacticalLayout>
+-      <div className="min-h-screen flex flex-col">
+-        <h1 className="tac-heading-2 text-2xl mb-4">
+-          {t("nav_news")}
+-        </h1>
+-        <p className="tac-caption mb-4">
+-          {t("dash_on_demand")}
+-        </p>
+-        <div className="tac-map-frame">  {/* Batch 59: definite height, was collapsing */}
+-          <NewsMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
+-        </div>
+-        <div className="tac-panel tac-panel-height-96 mt-4">
+-          <div className="tac-panel-header">
+-            <h2 className="tac-panel-title">{t("dash_on_demand")}</h2>
+-          </div>
+-          <div className="tac-panel-body">
+-            <div className="space-y-2 max-h-64 overflow-y-auto">
+-              {/* Sample news items in tactical style */}
+-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#ff6b6b" }}>
+-                <span className="tac-badge tac-badge-critical">حرج</span>
+-                <span className="truncate w-48 line-clamp-1" dir="auto">
+-                  حادث على الحدود - مشاركة فورية
+-                </span>
+-              </div>
+-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#ffa366" }}>
+-                <span className="tac-badge tac-badge-high">مرتفع</span>
+-                <span className="truncate w-48 line-clamp-1" dir="auto">
+-                  مناورة عسكرية Joint Drill
+-                </span>
+-              </div>
+-            </div>
+-          </div>
+-        </div>
+-      </div>
+-    </TacticalLayout>
++    <div className="page-shell">
++      <PageHeader icon={Newspaper} title={t("nav_news")} subtitle={t("tagline")} />
++      <Suspense fallback={<LoadingState />}>
++        <NewsFeed />
++      </Suspense>
++    </div>
+   );
+-}
+\ No newline at end of file
++}
+diff --git a/frontend/src/app/search/page.tsx b/frontend/src/app/search/page.tsx
+index dd026f8..89aa15c 100644
+--- a/frontend/src/app/search/page.tsx
++++ b/frontend/src/app/search/page.tsx
+@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
+ import { Button } from "@/components/ui/button";
+ import { PageHeader } from "@/components/ui/page-header";
+ import { timeAgo, useDebounced } from "@/lib/format";
++import { isShownArabic } from "@/lib/news-ar";  // Batch 60
+ import { api, type AiSearchItem, type NewsArticle } from "@/lib/api";
+ import { useState, useEffect } from "react";
+ import { useI18n } from "@/lib/i18n";
+diff --git a/frontend/src/app/social/page.tsx b/frontend/src/app/social/page.tsx
+index 9916569..7fef236 100644
+--- a/frontend/src/app/social/page.tsx
++++ b/frontend/src/app/social/page.tsx
+@@ -1,61 +1,13 @@
+ "use client";
+ 
+-import { TacticalLayout } from "@/components/tactical-layout";
+-import dynamic from "next/dynamic";
+-import { useState } from "react";
+-import { useI18n } from "@/lib/i18n";
+-
+-const SocialMap = dynamic(
+-  () => import("@/components/feed/intel-map").then((m) => m.IntelMap),
+-  {
+-    ssr: false,
+-    loading: () => (
+-      <div className="flex h-[60vh] items-center justify-center rounded-xl border bg-card text-sm text-muted-foreground" role="status">
+-        …
+-      </div>
+-    ),
+-  },
+-);
++import { SocialFeed } from "@/components/feed/social-feed";
++import { MonitoringRules } from "@/components/feed/monitoring-rules";
+ 
+ export default function SocialPage() {
+-  const { t } = useI18n();
+-  const [view, setView] = useState<"map" | "list">("map");
+-
+   return (
+-    <TacticalLayout>
+-      <div className="min-h-screen flex flex-col">
+-        <h1 className="tac-heading-2 text-2xl mb-4">
+-          {t("nav_social")}
+-        </h1>
+-        <p className="tac-caption mb-4">
+-          {t("dash_flash")}
+-        </p>
+-        <div className="tac-map-frame">  {/* Batch 59: definite height, was collapsing */}
+-          <SocialMap compact overlayClassName="tac-map-overlay" />  // Batch 57: name/prop fix
+-        </div>
+-        <div className="tac-panel tac-panel-height-96 mt-4">
+-          <div className="tac-panel-header">
+-            <h2 className="tac-panel-title">متابعون حاليون</h2>
+-          </div>
+-          <div className="tac-panel-body">
+-            <div className="space-y-2 max-h-64 overflow-y-auto">
+-              {/* Sample social items in tactical style */}
+-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#ff6b6b" }}>
+-                <span className="tac-badge tac-badge-critical">حرج</span>
+-                <span className="truncate w-48 line-clamp-1" dir="auto">
+-                  حادث على الحدود - مشاركة فورية
+-                </span>
+-              </div>
+-              <div className="tac-panel tac-panel-hover cursor-pointer p-3 rounded border-t-2" style={{ borderColor: "#00ff88" }}>
+-                <span className="tac-badge tac-badge-high">مرتفع</span>
+-                <span className="truncate w-48 line-clamp-1" dir="auto">
+-                  مناورة عسكرية Joint Drill
+-                </span>
+-              </div>
+-            </div>
+-          </div>
+-        </div>
+-      </div>
+-    </TacticalLayout>
++    <div className="space-y-8">
++      <SocialFeed />
++      <MonitoringRules />
++    </div>
+   );
+-}
+\ No newline at end of file
++}
+diff --git a/frontend/src/components/feed/breaking-ticker.tsx b/frontend/src/components/feed/breaking-ticker.tsx
+index 4975d19..1b7b220 100644
+--- a/frontend/src/components/feed/breaking-ticker.tsx
++++ b/frontend/src/components/feed/breaking-ticker.tsx
+@@ -2,11 +2,12 @@
+ 
+ import Link from "next/link";
+ import { useQuery } from "@tanstack/react-query";
+-import { useState } from "react";
++import { useEffect, useState } from "react";  // Batch 60
+ import { Zap, Languages, Loader2 } from "lucide-react";
+ 
+ import { api, getToken, ApiError, clearTokens } from "@/lib/api";
+ import { useI18n } from "@/lib/i18n";
++import { isShownArabic, scheduleAutoTranslate } from "@/lib/news-ar";  // Batch 60
+ 
+ /** Part 22 §9: LIVE breaking-news ticker fed by real breaking articles.
+  *  Renders nothing when there are no breaking items (never invented). */
+@@ -33,7 +34,7 @@ export function BreakingTicker() {
+     retry: false,
+   });
+ 
+-  const items = breaking.data?.items ?? [];
++  const rawItems = breaking.data?.items ?? [];  // Batch 60: filtered after translations state below
+ 
+   const tickerQ = useQuery({
+     queryKey: ["geo-ticker"],
+@@ -48,6 +49,12 @@ export function BreakingTicker() {
+   // items appear/disappear and React throws #310, blanking the shell.
+   const [translating, setTranslating] = useState<Set<number>>(new Set());
+   const [translations, setTranslations] = useState<Map<number, string>>(new Map());
++  // Batch 60: Arabic UI shows only translated / Arabic-script breaking news;
++  // the rest trigger one automatic translation attempt and appear later.
++  const items = lang === "ar" ? rawItems.filter((a) => translations.has(a.id) || isShownArabic(a)) : rawItems;
++  useEffect(() => {
++    if (lang === "ar") scheduleAutoTranslate(rawItems, 3);
++  }, [rawItems, lang]);
+ 
+   const extras = [
+     ...(tickerQ.data?.quakes ?? []).map((q) => ({
+diff --git a/frontend/src/components/feed/camera-viewer.tsx b/frontend/src/components/feed/camera-viewer.tsx
+index 62cd4c4..8f87cd6 100644
+--- a/frontend/src/components/feed/camera-viewer.tsx
++++ b/frontend/src/components/feed/camera-viewer.tsx
+@@ -94,14 +94,15 @@ export function CameraViewer({
+   const useStream = !!camera.stream_url && !videoFailed;
+   return (
+     <div
+-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/90 p-4"
++      className="fixed inset-0 z-[120] bg-black/50"
+       onClick={onClose}
+       role="dialog"
+       aria-modal="true"
+     >
+       <div
+-        className="w-full max-w-5xl border border-border bg-card shadow-[0_0_60px_rgba(0,0,0,0.8)]"
++        className="absolute right-3 bottom-3 w-[min(460px,94vw)] border border-cyan-400/40 bg-[#081220]/95 shadow-[0_0_40px_rgba(34,211,238,0.35)]"
+         onClick={(e) => e.stopPropagation()}
++        style={{ clipPath: "polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px)" }}
+       >
+         <div className="flex items-center justify-between gap-3 px-4 py-3">
+           <div className="flex min-w-0 items-center gap-2.5">
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index 9e8d392..eb7dec7 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -6,6 +6,8 @@ import maplibregl from "maplibre-gl";
+ import "maplibre-gl/dist/maplibre-gl.css";
+ import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun } from "lucide-react";
+ import { useTheme } from "next-themes";
++import { AuthedImg } from "@/components/feed/authed-img";  // Batch 60
++import { CameraViewer } from "@/components/feed/camera-viewer";  // Batch 60
+ import Link from "next/link";
+ 
+ import { Badge } from "@/components/ui/badge";
+@@ -109,6 +111,10 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   const mapContainerRef = useRef<HTMLDivElement | null>(null);
+   const mapRef = useRef<maplibregl.Map | null>(null);
+   const popupRef = useRef<maplibregl.Popup | null>(null);
++  const [viewingCam, setViewingCam] = useState<CameraItem | null>(null);  // Batch 60: side live window
++  const [camThumbs, setCamThumbs] = useState<{ cam: CameraItem; x: number; y: number }[]>([]);  // Batch 60: zoom>=13 previews
++  const camListRef = useRef<CameraItem[]>([]);  // Batch 60: latest cameras for map-move handler
++  const popupUrlsRef = useRef<Set<string>>(new Set());  // Batch 60: snapshot object URLs to revoke
+   // Latest points/popup-builder for the once-registered map click handlers.
+   // Handlers registered inside the per-data-change source recreation below
+   // accumulated across generations: stale closures then won async races
+@@ -241,10 +247,30 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     content_type: c.content_type,
+     camera_type: c.camera_type,
+     status: c.status,
++    stream_url: c.stream_url,  // Batch 60: live HLS for popup viewer
+     provider_camera_id: c.provider_camera_id,
+     source_id: c.source_id,
+     source_name: sourceNameById.get(c.source_id) ?? undefined,
+   } as MapPoint));
++  camListRef.current = camList;  // Batch 60
++  // Batch 60: floating video previews pinned above nearby cameras at deep zoom.
++  function updateCamThumbs() {
++    const map = mapRef.current;
++    if (!map) return;
++    if (map.getZoom() < 13) {
++      setCamThumbs((prev) => (prev.length ? [] : prev));
++      return;
++    }
++    const b = map.getBounds();
++    const c = map.getCenter();
++    const inView = camListRef.current
++      .filter((cc) => cc.latitude != null && cc.longitude != null && cc.longitude >= b.getWest() && cc.longitude <= b.getEast() && cc.latitude >= b.getSouth() && cc.latitude <= b.getNorth())
++      .sort((a2, b2) => ((a2.longitude! - c.lng) ** 2 + (a2.latitude! - c.lat) ** 2) - ((b2.longitude! - c.lng) ** 2 + (b2.latitude! - c.lat) ** 2));
++    setCamThumbs(inView.slice(0, 6).map((cc) => {
++      const pt = map.project([cc.longitude as number, cc.latitude as number]);
++      return { cam: cc, x: pt.x, y: pt.y };
++    }));
++  }
+ 
+   // Batch 50: Use live-updated points state
+   // The points state is now updated via WebSocket subscription and initial fetch,
+@@ -313,6 +339,30 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       ? `${t("map_provenance")}: ${p.coordinate_source}`
+       : p.approx ? t("map_countryNote") : t("map_cityNote");
+     wrap.appendChild(note);
++    if (p.kind === "camera") {
++      // Batch 60: snapshot preview + live-view button inside the point window.
++      const stream = (p as { stream_url?: string | null }).stream_url ?? null;
++      const box = document.createElement("div");
++      box.style.cssText = "position:relative;width:100%;aspect-ratio:16/9;margin-top:6px;background:#0a1622;border:1px solid hsl(var(--primary) / 0.45);overflow:hidden;border-radius:4px";
++      const img = document.createElement("img");
++      img.alt = p.title;
++      img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover";
++      box.appendChild(img);
++      api.getCameraSnapshot(p.id).then((blob) => {
++        const u = URL.createObjectURL(blob);
++        popupUrlsRef.current.add(u);
++        img.src = u;
++      }).catch(() => undefined);
++      wrap.appendChild(box);
++      const liveBtn = document.createElement("button");
++      liveBtn.type = "button";
++      liveBtn.textContent = stream ? "▶ بث مباشر — مشاهدة حية" : "مشاهدة الكاميرا";
++      liveBtn.style.cssText = "width:100%;margin-top:6px;padding:6px 10px;font-size:12px;font-weight:800;color:#06202b;background:linear-gradient(90deg,#22d3ee,#2dd4bf);border:none;border-radius:4px;cursor:pointer";
++      liveBtn.addEventListener("click", () => setViewingCam({
++        id: p.id, name: p.title, source_url: p.url, stream_url: stream, location_name: p.city ?? null,
++      } as CameraItem));
++      wrap.appendChild(liveBtn);
++    }
+     const links = document.createElement("div");
+     links.className = "flex flex-wrap gap-3 pt-1";
+     if (p.kind === "news") {
+@@ -555,6 +605,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       setSatSelected(null);
+     });
+     mapRef.current = map;
++    map.on("moveend", updateCamThumbs);  // Batch 60: refresh floating previews
+     (window as unknown as { __intelMap?: maplibregl.Map }).__intelMap = map;
+     let boundsTimeout: ReturnType<typeof setTimeout> | null = null;
+     const captureBounds = () => {
+@@ -641,6 +692,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+     if (!selected || view !== "map") {
+       popupRef.current?.remove();
+       popupRef.current = null;
++      popupUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));  // Batch 60
++      popupUrlsRef.current.clear();
+       return;
+     }
+     const open = () => {
+@@ -905,6 +958,17 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+               reach it (verified via elementsFromPoint in-browser). */}
+           <div ref={mapContainerRef} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} className="rounded-sm border border-primary/25 overflow-hidden bg-muted" aria-label={t("map_title")} />
+ 
++          {/* Batch 60: deep-zoom floating camera previews (click opens side live window) */}
++          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={camThumbs.length === 0}>
++            {camThumbs.map(({ cam, x, y }) => (
++              <button key={cam.id} type="button" onClick={() => setViewingCam(cam)} className="hud-cam-float" style={{ left: x, top: y }} title={cam.name}>
++                <AuthedImg cameraId={cam.id} alt={cam.name} className="hud-cam-float-img" />
++                {cam.stream_url ? <span className="hud-live-tag">LIVE</span> : null}
++                <span className="hud-cam-float-name" dir="auto">{cam.name}</span>
++              </button>
++            ))}
++          </div>
++
+           {/* Filter overlay bottom-inline-start */}
+           <div className={compact
+             ? `absolute top-3 start-3 z-30 flex w-[188px] flex-col gap-2 rounded-sm border border-cyan-400/25 bg-black/55 p-2.5 backdrop-blur-md ${overlayClassName}`
+@@ -1300,6 +1364,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+           ))}
+         </div>
+       )}
++      {/* Batch 60: side live window for camera points / floating previews */}
++      <CameraViewer camera={viewingCam} onClose={() => setViewingCam(null)} />
+     </div>
+   );
+ }
+\ No newline at end of file
+diff --git a/frontend/src/components/feed/news-card.tsx b/frontend/src/components/feed/news-card.tsx
+index a4137a6..9c9a7f2 100644
+--- a/frontend/src/components/feed/news-card.tsx
++++ b/frontend/src/components/feed/news-card.tsx
+@@ -1,7 +1,8 @@
+ "use client";
+ 
+-import { useState } from "react";
++import { useEffect, useState } from "react";  // Batch 60
+ import Link from "next/link";
++import { isShownArabic, scheduleAutoTranslate } from "@/lib/news-ar";  // Batch 60
+ import { useMutation } from "@tanstack/react-query";
+ import {
+   Bookmark,
+@@ -104,6 +105,10 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
+   // Batch 17: many publisher thumbnails are logos/hotlink-protected —
+   // a failed load collapses to the tidy placeholder instead of a broken box.
+   const [imgOk, setImgOk] = useState(true);
++  // Batch 60: Arabic UI hides untranslated articles; request translation once.
++  useEffect(() => {
++    if (lang === "ar") scheduleAutoTranslate([article], 1);
++  }, [article, lang]);
+   const thumb = article.thumbnail_url && imgOk ? (
+     // eslint-disable-next-line @next/next/no-img-element
+     <img
+@@ -271,6 +276,8 @@ export function NewsCard({ article, layout = "list" }: { article: NewsArticle; l
+   const threatAccent = article.threat_level ? THREAT_ACCENT[article.threat_level.toUpperCase()] : undefined;
+   const cardCls = cn("group surface-card transition-colors duration-150 hover:border-primary/60 border-s-4", article.is_breaking && "border-t-2 border-t-red-500/80", !threatAccent && "border-s-transparent", threatAccent);
+ 
++  if (lang === "ar" && !isShownArabic(article)) return null;  // Batch 60: no untranslated news in Arabic UI
++
+   if (grid) {
+     return (
+       <Card className={cn(cardCls, "flex h-full flex-col overflow-hidden")}>
+diff --git a/frontend/src/components/layout/app-shell.tsx b/frontend/src/components/layout/app-shell.tsx
+index f725f3a..6fc42d3 100644
+--- a/frontend/src/components/layout/app-shell.tsx
++++ b/frontend/src/components/layout/app-shell.tsx
+@@ -138,7 +138,7 @@ function TopbarClock() {
+ }
+ 
+ function SystemHealthDot() {
+-  const health = useQuery({ queryKey: ["top-health"], queryFn: api.getHealth, refetchInterval: 30000, retry: false });
++  const health = useQuery({ queryKey: ["top-health"], queryFn: api.getHealth, refetchInterval: 30000, retry: 1 });  // Batch 60: ride out backend cold-start blips
+   const ok = health.data?.status === "ok" || health.data?.status === "healthy";
+   const level = health.isError ? "FAULT" : ok ? "READY" : "CHECK";
+   const cls = health.isError
+diff --git a/frontend/src/lib/news-ar.ts b/frontend/src/lib/news-ar.ts
+new file mode 100644
+index 0000000..4f58312
+--- /dev/null
++++ b/frontend/src/lib/news-ar.ts
+@@ -0,0 +1,39 @@
++// Batch 60: Arabic-first news display policy.
++// In Arabic UI, an article is only shown when it has a stored Arabic
++// title (title_ar) or its original title is already Arabic script.
++// Untranslated items trigger a one-shot automatic translation request
++// (api.translateArticle) and appear on later refetches once stored.
++
++import { api } from "@/lib/api";
++
++const ARABIC_SCRIPT = /[\u0600-\u06FF]/;
++
++export interface TitleLike {
++  id: number;
++  title: string;
++  title_ar?: string | null;
++}
++
++export function isShownArabic(a: TitleLike): boolean {
++  return Boolean(a.title_ar) || ARABIC_SCRIPT.test(a.title);
++}
++
++export function displayNewsTitle(a: TitleLike): string {
++  return a.title_ar || a.title;
++}
++
++const attempted = new Set<number>();
++
++/** Fire-and-forget auto-translate for the first `limit` untranslated
++ *  items not yet attempted this session. Failures are silent (the item
++ *  simply stays hidden until the pipeline stores a translation). */
++export function scheduleAutoTranslate(items: TitleLike[], limit = 3): void {
++  let fired = 0;
++  for (const a of items) {
++    if (fired >= limit) break;
++    if (isShownArabic(a) || attempted.has(a.id)) continue;
++    attempted.add(a.id);
++    fired += 1;
++    void api.translateArticle(a.id, "ar").catch(() => undefined);
++  }
++}
+diff --git a/frontend/src/theme/tactical.css b/frontend/src/theme/tactical.css
+index d23b1b5..1d6ce26 100644
+--- a/frontend/src/theme/tactical.css
++++ b/frontend/src/theme/tactical.css
+@@ -462,8 +462,8 @@ button.hud-list-item:hover {
+ /* Mobile: side panel becomes a bottom sheet above the ticker */
+ @media (max-width: 768px) {
+   .hud-side-panel {
+-    inset-inline-start: 12px !important;
+-    inset-inline-end: 12px;
++    left: 12px !important;
++    right: 12px;
+     width: auto !important;
+     top: auto !important;
+     bottom: 44px;
+@@ -556,3 +556,45 @@ button.hud-list-item:hover {
+   position: absolute;
+   inset: 0;
+ }
++
++/* Batch 60: deep-zoom floating camera previews pinned above their points
++   (OSIRIS-style). Rendered by IntelMap when zoom >= 13. */
++.hud-cam-float {
++  position: absolute;
++  z-index: 26;
++  width: 154px;
++  padding: 0;
++  text-align: start;
++  pointer-events: auto;
++  background: rgba(6, 14, 22, 0.94);
++  border: 1px solid var(--tac-line);
++  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 16px rgba(34, 211, 238, 0.25);
++  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
++  transform: translate(-50%, -118%);
++}
++.hud-cam-float::after {
++  content: "";
++  position: absolute;
++  left: 50%;
++  bottom: -9px;
++  width: 2px;
++  height: 9px;
++  background: var(--tac-cyan);
++}
++.hud-cam-float-img {
++  display: block;
++  width: 100%;
++  height: 82px;
++  object-fit: cover;
++  background: #0a1622;
++}
++.hud-cam-float-name {
++  display: block;
++  padding: 3px 7px 5px;
++  font-size: 10px;
++  font-weight: 700;
++  color: var(--tac-text);
++  white-space: nowrap;
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
