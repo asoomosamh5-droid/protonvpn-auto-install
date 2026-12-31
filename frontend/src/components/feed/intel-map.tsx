@@ -183,6 +183,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const [camThumbs, setCamThumbs] = useState<{ cam: CameraItem; x: number; y: number }[]>([]);  // Batch 60: zoom>=13 previews
   const [chanThumbs, setChanThumbs] = useState<{ ch: (typeof CHANNEL_POINTS)[number]; x: number; y: number }[]>([]);
   const [newsErr, setNewsErr] = useState("");  // Batch 73: last layer-creation error (ensureAll), shown at HUD front
+  const [mapErr, setMapErr] = useState("");  // Batch 74: last maplibre layer/expression rejection (fires error event, never throws)
   const [newsDebug, setNewsDebug] = useState("NEWS-DIAG …");  // Batch 71  // Batch 67: zoom>=11 channel mini-screens
   const camListRef = useRef<CameraItem[]>([]);  // Batch 60: latest cameras for map-move handler
   // Batch 67: channel click -> the SAME bottom side window as cameras,
@@ -757,7 +758,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         if (typeof zoom === "number" && Number.isFinite(zoom)) map.easeTo({ center, zoom: Math.min(zoom, 16) });
       }).catch(() => undefined);
     });
-    map.on("click", ["points-news-direct", "points-event", "points-social", "points-camera"], (e) => {
+    map.on("click", ["points-news-direct", "points-news", "points-news-low", "points-news-medium", "points-news-high", "points-news-critical", "points-news-breaking", "points-event", "points-social", "points-camera", "points-camera-verified"], (e) => {  // Batch 74: band layers
       const f = e.features?.[0];
       if (!f) return;
       const props = f.properties as { id: number; kind: string };
@@ -960,13 +961,38 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       catch (e) { errs.push(e instanceof Error ? e.message : String(e)); }
     };
     if (!map.getSource("points")) attempt(() => map.addSource("points", { type: "geojson", data: pointsToGeoJSON() }));
+    if (!map.getSource("news-points")) attempt(() => map.addSource("news-points", { type: "geojson", data: newsToGeoJSON(newsPointsRef.current) }));
+    if (!map.getLayer("points-news-direct")) attempt(() => map.addLayer({
+      id: "points-news-direct", type: "circle", source: "news-points",
+      paint: {
+        "circle-color": "#22d3ee",
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 5.5, 12, 9.5],
+        "circle-stroke-color": "#f8fafc", "circle-stroke-width": 1.8, "circle-opacity": 0.97,
+      },
+    }));  // Batch 74: constant paint — match/case expressions were silently rejected by addLayer (error event, no throw)
     if (!map.getLayer("points-news")) attempt(() => map.addLayer({
       id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
-      paint: {
-        "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
-        "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 4.5, 7, 6, 12, 8.5]],
-        "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
-      },
+      paint: { "circle-color": "#22d3ee", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4.5, 12, 8], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95 },
+    }));
+    if (!map.getLayer("points-news-low")) attempt(() => map.addLayer({
+      id: "points-news-low", type: "circle", source: "points", filter: ["all", ["==", ["get", "kind"], "news"], ["==", ["get", "threat_level"], "LOW"]],
+      paint: { "circle-color": "#34d399", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4.5, 12, 8], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95 },
+    }));
+    if (!map.getLayer("points-news-medium")) attempt(() => map.addLayer({
+      id: "points-news-medium", type: "circle", source: "points", filter: ["all", ["==", ["get", "kind"], "news"], ["==", ["get", "threat_level"], "MEDIUM"]],
+      paint: { "circle-color": "#facc15", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4.5, 12, 8], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95 },
+    }));
+    if (!map.getLayer("points-news-high")) attempt(() => map.addLayer({
+      id: "points-news-high", type: "circle", source: "points", filter: ["all", ["==", ["get", "kind"], "news"], ["==", ["get", "threat_level"], "HIGH"]],
+      paint: { "circle-color": "#fb923c", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4.5, 12, 8], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95 },
+    }));
+    if (!map.getLayer("points-news-critical")) attempt(() => map.addLayer({
+      id: "points-news-critical", type: "circle", source: "points", filter: ["all", ["==", ["get", "kind"], "news"], ["==", ["get", "threat_level"], "CRITICAL"]],
+      paint: { "circle-color": "#f87171", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4.5, 12, 8], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95 },
+    }));
+    if (!map.getLayer("points-news-breaking")) attempt(() => map.addLayer({
+      id: "points-news-breaking", type: "circle", source: "points", filter: ["all", ["==", ["get", "kind"], "news"], ["==", ["get", "is_breaking"], "1"]],
+      paint: { "circle-color": "#22d3ee", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 6, 12, 10], "circle-stroke-color": "#f8fafc", "circle-stroke-width": 1.8, "circle-opacity": 0.97 },
     }));
     if (!map.getLayer("points-event")) attempt(() => map.addLayer({
       id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
@@ -978,27 +1004,18 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     }));
     if (!map.getLayer("points-camera")) attempt(() => map.addLayer({
       id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
-      paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.4, 8, 4.5, 14, 6.5],
-        "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#34d399", "#fb923c"],
-        "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
-      },
-    }));
+      paint: { "circle-color": "#fb923c", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.4, 8, 4.5, 14, 6.5], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
+    }));  // Batch 74: unverified cameras (constant paint)
+    if (!map.getLayer("points-camera-verified")) attempt(() => map.addLayer({
+      id: "points-camera-verified", type: "circle", source: "points", filter: ["all", ["==", ["get", "kind"], "camera"], ["==", ["get", "verification_status"], "verified"]],
+      paint: { "circle-color": "#34d399", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.4, 8, 4.5, 14, 6.5], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
+    }));  // Batch 74: verified cameras on top (was a case expression — same silent-rejection risk)
     if (!map.getSource("channels")) attempt(() => map.addSource("channels", { type: "geojson", data: CHANNEL_GEOJSON }));
     if (!map.getLayer("points-channel")) attempt(() => map.addLayer({
       id: "points-channel", type: "circle", source: "channels",
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4, 10, 6, 14, 8],
         "circle-color": "#e879f9", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
-      },
-    }));
-    if (!map.getSource("news-points")) attempt(() => map.addSource("news-points", { type: "geojson", data: newsToGeoJSON(newsPointsRef.current) }));
-    if (!map.getLayer("points-news-direct")) attempt(() => map.addLayer({
-      id: "points-news-direct", type: "circle", source: "news-points",
-      paint: {
-        "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
-        "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 11, ["interpolate", ["linear"], ["zoom"], 2, 5.5, 7, 7, 12, 9.5]],
-        "circle-stroke-color": "#f8fafc", "circle-stroke-width": 1.8, "circle-opacity": 0.97,
       },
     }));
     setNewsErr(errs.length ? `E:${errs.join("|").slice(0, 160)}` : "");
@@ -1046,8 +1063,8 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     const pnOk = !!map?.getLayer("points-news");
     const peOk = !!map?.getLayer("points-event");
     const mn = points.filter((p) => p.kind === "news").length;
-    setNewsDebug(`${newsErr ? newsErr + " " : ""}SRC:${srcOk ? "OK" : "NO"} LAY:${layOk ? "OK" : "NO"} PN:${pnOk ? "OK" : "NO"} PE:${peOk ? "OK" : "NO"} MN:${mn} NEWS:${newsPoints.length} CLI:${clientNewsPoints.length} BE:${newsQ.data?.points?.length ?? 0} IT:${clientNewsQ.data?.items?.length ?? 0} ERR:${clientNewsQ.isError ? 1 : 0}/${newsQ.isError ? 1 : 0}`);
-  }, [newsPoints.length, clientNewsPoints.length, newsQ.data, clientNewsQ.data, clientNewsQ.isError, newsQ.isError, styleEpoch, newsErr, points.length]);
+    setNewsDebug(`${newsErr ? newsErr + " " : ""}${mapErr ? "ME:" + mapErr + " " : ""}SRC:${srcOk ? "OK" : "NO"} LAY:${layOk ? "OK" : "NO"} PN:${pnOk ? "OK" : "NO"} PE:${peOk ? "OK" : "NO"} MN:${mn} NEWS:${newsPoints.length} CLI:${clientNewsPoints.length} BE:${newsQ.data?.points?.length ?? 0} IT:${clientNewsQ.data?.items?.length ?? 0} ERR:${clientNewsQ.isError ? 1 : 0}/${newsQ.isError ? 1 : 0}`);
+  }, [newsPoints.length, clientNewsPoints.length, newsQ.data, clientNewsQ.data, clientNewsQ.isError, newsQ.isError, styleEpoch, newsErr, mapErr, points.length]);
 
   // Batch 73: self-heal every source/layer on load + styledata; push fresh
   // data only when something was actually (re)created in this pass.
@@ -1066,7 +1083,14 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     if (map.isStyleLoaded()) heal();
     else map.once("load", heal);
     map.on("styledata", heal);
-    return () => { map.off("styledata", heal); };
+    const onErr = (e: { error?: Error }) => {  // Batch 74: addLayer rejections arrive here, not via catch
+      const msg = e?.error?.message ?? "";
+      if (/layer|expression|paint|filter|invalid|undeclared/i.test(msg) && !/tile/i.test(msg)) {
+        setMapErr((prev) => (prev === msg ? prev : msg.slice(0, 110)));
+      }
+    };
+    map.on("error", onErr);
+    return () => { map.off("styledata", heal); map.off("error", onErr); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleEpoch]);
 
@@ -1108,17 +1132,23 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     const data = countriesDataRef.current;
     if (!map || !data || !map.isStyleLoaded()) return;
     const addCountries = () => {
-      if (map.getLayer("country-theater-fill") || map.getLayer("country-theater-line")) return;
+      if (map.getLayer("country-theater-fill-yem")) return;  // Batch 74: constant bands (match paints were silently rejected)
       if (!map.getSource("countries")) map.addSource("countries", { type: "geojson", data });
-      const filter = ["in", ["get", "iso"], ["literal", ["YEM", "IRN"]]] as never;
-      map.addLayer({
-        id: "country-theater-fill", type: "fill", source: "countries", filter,
-        paint: { "fill-color": ["match", ["get", "iso"], "YEM", "rgba(245,158,11,0.20)", "IRN", "rgba(239,68,68,0.18)", "rgba(0,0,0,0)"] },
-      }, map.getLayer("points-news") ? "points-news" : undefined);  // Batch 64
-      map.addLayer({
-        id: "country-theater-line", type: "line", source: "countries", filter,
-        paint: { "line-color": ["match", ["get", "iso"], "YEM", "rgba(245,158,11,0.9)", "IRN", "rgba(239,68,68,0.8)", "rgba(0,0,0,0)"], "line-width": 1.5 },
-      }, map.getLayer("points-news") ? "points-news" : undefined);  // Batch 64
+      const _before = map.getLayer("points-news") ? "points-news" : undefined;  // Batch 64
+      const _theater: [string, string, string, string][] = [
+        ["yem", "YEM", "rgba(245,158,11,0.20)", "rgba(245,158,11,0.9)"],
+        ["irn", "IRN", "rgba(239,68,68,0.18)", "rgba(239,68,68,0.8)"],
+      ];
+      for (const [slug, iso, fillCol, lineCol] of _theater) {
+        map.addLayer({
+          id: `country-theater-fill-${slug}`, type: "fill", source: "countries", filter: ["==", ["get", "iso"], iso] as never,
+          paint: { "fill-color": fillCol },
+        }, _before);
+        map.addLayer({
+          id: `country-theater-line-${slug}`, type: "line", source: "countries", filter: ["==", ["get", "iso"], iso] as never,
+          paint: { "line-color": lineCol, "line-width": 1.5 },
+        }, _before);
+      }
     };
     if (map.isStyleLoaded()) addCountries();
     else map.once("load", addCountries);
@@ -1156,42 +1186,28 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       });
     }
     const geojson: GeoJSON.FeatureCollection = { type: "FeatureCollection", features };
+    const SAT_LAYER_IDS = ["satellites-fill", "satellites-line", "satellites-fill-live", "satellites-line-live", "satellites-fill-near_real_time", "satellites-line-near_real_time", "satellites-fill-recent", "satellites-line-recent", "satellites-fill-archive", "satellites-line-archive", "satellites-fill-metadata_only", "satellites-line-metadata_only"];  // Batch 74
     const apply = () => {
       if (map.getSource("satellites")) {
         (map.getSource("satellites") as maplibregl.GeoJSONSource).setData(geojson);
         const vis = showSatellites ? "visible" : "none";
-        if (map.getLayer("satellites-fill")) map.setLayoutProperty("satellites-fill", "visibility", vis);
-        if (map.getLayer("satellites-line")) map.setLayoutProperty("satellites-line", "visibility", vis);
+        for (const _id of SAT_LAYER_IDS) if (map.getLayer(_id)) map.setLayoutProperty(_id, "visibility", vis);
       } else {
         map.addSource("satellites", { type: "geojson", data: geojson });
+        const _bands: [string, string][] = [["live", "#ef4444"], ["near_real_time", "#38bdf8"], ["recent", "#22c55e"], ["archive", "#64748b"], ["metadata_only", "#94a3b8"]];  // Batch 74: match paints silently rejected — constant bands instead
         map.addLayer({
           id: "satellites-fill", type: "fill", source: "satellites",
-          paint: {
-            "fill-color": ["match", ["get", "acquisition_type"],
-              "live", "#ef4444",
-              "near_real_time", "#38bdf8",
-              "recent", "#22c55e",
-              "archive", "#64748b",
-              "metadata_only", "#94a3b8",
-              "#64748b"],
-            "fill-opacity": 0.22,
-          },
+          paint: { "fill-color": "#64748b", "fill-opacity": 0.22 },
         });
         map.addLayer({
           id: "satellites-line", type: "line", source: "satellites",
-          paint: {
-            "line-color": ["match", ["get", "acquisition_type"],
-              "live", "#ef4444",
-              "near_real_time", "#38bdf8",
-              "recent", "#22c55e",
-              "archive", "#64748b",
-              "metadata_only", "#94a3b8",
-              "#64748b"],
-            "line-width": 2,
-            "line-opacity": 0.9,
-          },
+          paint: { "line-color": "#64748b", "line-width": 2, "line-opacity": 0.9 },
         });
-        map.on("click", ["satellites-fill", "satellites-line"], (e: any) => {
+        for (const [t, col] of _bands) {
+          map.addLayer({ id: `satellites-fill-${t}`, type: "fill", source: "satellites", filter: ["==", ["get", "acquisition_type"], t] as never, paint: { "fill-color": col, "fill-opacity": 0.22 } });
+          map.addLayer({ id: `satellites-line-${t}`, type: "line", source: "satellites", filter: ["==", ["get", "acquisition_type"], t] as never, paint: { "line-color": col, "line-width": 2, "line-opacity": 0.9 } });
+        }
+        map.on("click", SAT_LAYER_IDS, (e: any) => {
           const f = e.features?.[0];
           if (!f) return;
           const fid = Number(f.properties?.id);
@@ -1201,8 +1217,10 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
             setSelected(null);
           }
         });
-        map.on("mouseenter", "satellites-fill", () => { map.getCanvas().style.cursor = "pointer"; });
-        map.on("mouseleave", "satellites-fill", () => { map.getCanvas().style.cursor = ""; });
+        for (const _id of SAT_LAYER_IDS) {
+          map.on("mouseenter", _id, () => { map.getCanvas().style.cursor = "pointer"; });
+          map.on("mouseleave", _id, () => { map.getCanvas().style.cursor = ""; });
+        }
       }
     };
     if (map.isStyleLoaded()) apply();

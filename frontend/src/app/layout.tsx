@@ -42,6 +42,10 @@ const inter = localFont({
 export const metadata = {
   title: "عبّاد إنتل | ABBAD Intel",
   description: "منصة الرصد الاستخباراتي — ABBAD Intel",
+  icons: {
+    icon: [{ url: "/logo.svg", type: "image/svg+xml" }, { url: "/favicon.ico", sizes: "any" }],
+    apple: "/logo-180.png",
+  },  // Batch 74: platform emblem
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
