@@ -273,6 +273,8 @@ async def map_news(
     # over up to 10k rows timed out on the free tier, so /map/news
     # returned NOTHING and the map showed no news at all.
     def _append(a, coords, text_city):
+        if not coords or coords.get("latitude") is None or coords.get("longitude") is None:
+            return  # Batch 71: null coordinates poison the frontend GeoJSON source
         eff_score = a.manual_threat_score if a.manual_threat_score is not None else a.threat_score
         eff_level = a.manual_threat_level if a.manual_threat_score is not None else a.threat_level
         loc = locations.get(a.location_id)
