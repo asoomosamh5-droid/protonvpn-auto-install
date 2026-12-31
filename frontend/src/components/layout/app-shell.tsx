@@ -505,12 +505,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex items-center justify-between gap-3 px-4 py-2.5">
             <div className="flex items-center gap-2 md:hidden">
               <Link href="/dashboard" className="flex items-center gap-2" aria-label={t("appName")}>
-                <img src="/logo.svg" alt={t("appName")} className="h-9 w-9 shrink-0" />
+                <img src="/logo.png" alt={t("appName")} className="h-9 w-9 shrink-0" />
                 {/* Batch 74: platform emblem */}
                 <span className="font-bold tracking-tight">{t("appName")}</span>
               </Link>
             </div>
-            <img src="/logo.svg" alt={t("appName")} className="hidden h-10 w-10 shrink-0 md:block" />
+            <img src="/logo.png" alt={t("appName")} className="hidden h-10 w-10 shrink-0 md:block" />
             {/* Batch 74: platform emblem */}
             <div className="hidden min-w-0 flex-col justify-center md:flex">
               <span className="truncate text-[10px] leading-tight text-muted-foreground">

@@ -43,7 +43,7 @@ export const metadata = {
   title: "عبّاد إنتل | ABBAD Intel",
   description: "منصة الرصد الاستخباراتي — ABBAD Intel",
   icons: {
-    icon: [{ url: "/logo.svg", type: "image/svg+xml" }, { url: "/favicon.ico", sizes: "any" }],
+    icon: [{ url: "/logo.png", type: "image/png", sizes: "512x512" }, { url: "/favicon.ico", sizes: "any" }],  // Batch 75: user-selected emblem
     apple: "/logo-180.png",
   },  // Batch 74: platform emblem
 };

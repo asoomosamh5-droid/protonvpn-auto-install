@@ -264,6 +264,13 @@ DEFAULT_SOURCES = [
     _rss("RT English", "https://www.rt.com/rss/", "en"),
     _rss("Yonhap News", "https://en.yna.co.kr/RSS/news.xml", "en"),
     _rss("Stuff (NZ)", "https://www.stuff.co.nz/rss", "en"),
+    _rss("Asharq News", "https://www.asharq.com/rss.xml", "ar"),  # Batch 75
+    _rss("Al Quds Al Arabi", "https://www.alquds.co.uk/feed/", "ar"),  # Batch 75
+    _rss("Al Araby Al Jadeed", "https://www.alaraby.co.uk/feed", "ar"),  # Batch 75
+    _rss("Elaph", "https://www.elaph.com/rss.xml", "ar"),  # Batch 75
+    _rss("Al Quds Newspaper", "https://www.alquds.com/feed", "ar"),  # Batch 75
+    _rss("Hespress", "https://www.hespress.com/feed", "ar"),  # Batch 75
+    _rss("Yemen Monitor", "https://www.yemenmonitor.com/feed/", "ar"),  # Batch 75
     # ---------------- Batch 68: verified world YouTube channels ----------------
     _youtube_rss("CNN on YouTube", "UCupvZG-5ko_eiXAupbDfxWw", "CNN", language="en"),
     _youtube_rss("BBC News on YouTube", "UC16niRr50-MSBwiO3YDb3RA", "BBCNews", language="en"),

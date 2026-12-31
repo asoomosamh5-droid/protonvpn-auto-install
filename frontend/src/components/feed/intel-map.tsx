@@ -412,18 +412,19 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // Batch 67: headline-geo news points (city named in the article's own
   // title/summary) from the working /news list — merged with backend points.
   const clientNewsPoints: MapPoint[] = (clientNewsQ.data?.items ?? []).flatMap((a) => {
-    const text = `${a.title_ar || ""} ${a.title} ${a.summary_ar || ""} ${a.summary ?? ""}`;
+    const titleText = `${a.title_ar || ""} ${a.title}`;  // Batch 75: headline geography first
+    const restText = `${a.summary_ar || ""} ${a.summary ?? ""}`;
     const base = {
       id: a.id, kind: "news", title: a.title, title_ar: a.title_ar, url: a.url,
       time: a.published_at, verification_status: a.verification_status ?? "unknown",
       source_name: a.source?.name ?? null, is_breaking: a.is_breaking,
       threat_level: a.threat_level ?? "", threat_score: a.threat_score,
     };
-    const city = matchCityInText(text);
+    const city = matchCityInText(titleText) ?? matchCityInText(restText);  // Batch 75
     if (city && Number.isFinite(city.lat) && Number.isFinite(city.lng)) {
       return [{ ...base, latitude: city.lat, longitude: city.lng, precision: "city", coordinate_source: "headline-gazetteer", approx: false, city: city.ar, place_name: `${city.ar} (${city.en})` } as unknown as MapPoint];
     }
-    const country = matchCountryInText(text);
+    const country = matchCountryInText(titleText) ?? matchCountryInText(restText);  // Batch 75
     if (!country || !Number.isFinite(country.lat) || !Number.isFinite(country.lng)) return [];
     const h1 = ((a.id * 2654435761) % 1000) / 1000 - 0.5;
     const h2 = ((a.id * 40503 + 7) % 1000) / 1000 - 0.5;
@@ -923,6 +924,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
         properties: {
           id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
           threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
+        title_ar: (p as { title_ar?: string | null }).title_ar ?? "",  // Batch 75: popup Arabic title
           threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
           is_breaking: p.is_breaking ? "1" : "0",
           verification_status: p.verification_status ?? "",
@@ -942,6 +944,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       properties: {
         id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
         threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
+        title_ar: (p as { title_ar?: string | null }).title_ar ?? "",  // Batch 75: popup Arabic title
         threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
         is_breaking: p.is_breaking ? "1" : "0",
         verification_status: p.verification_status ?? "",
