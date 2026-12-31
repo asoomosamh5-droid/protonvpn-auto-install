@@ -191,7 +191,7 @@
     z-index: 2;
   }
   .ticker-track {
-    animation: ticker-scroll 45s linear infinite;
+    animation: ticker-scroll 150s linear infinite;  /* Batch 73: was 45s — unreadably fast (component sets content-scaled duration) */
   }
   .ticker-track:hover {
     animation-play-state: paused;

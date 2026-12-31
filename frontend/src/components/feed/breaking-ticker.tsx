@@ -19,7 +19,7 @@ export function BreakingTicker() {
     queryKey: ["news", "ticker"],
     queryFn: async () => {
       try {
-        return await api.getNews({ is_breaking: true, size: 60, sort: "date_desc" })  // Batch 69: wider pool for Arabic-titled breaking items;
+        return await api.getNews({ is_breaking: true, size: 120, sort: "date_desc" })  // Batch 73: was 60 — wider pool keeps Arabic items flowing  // Batch 69: wider pool for Arabic-titled breaking items;
       } catch (err) {
         // التicker واجهة اختيارية: 401 (توكن منتهي/غير صالح) أو أي خطأ Netzwerk
         // لا يجب أن يُسقط الصفحة. إعادة نتيجة فارغة تخفي الشريط بصمت.
@@ -54,7 +54,7 @@ export function BreakingTicker() {
   const arItems = rawItems.filter((a) => translations.has(a.id) || isShownArabic(a));
   const items = arItems.length >= 3 ? arItems : [...arItems, ...rawItems.filter((a) => !translations.has(a.id) && !isShownArabic(a))];  // Batch 69: Arabic-first on this Arabic-first platform
   useEffect(() => {
-    if (scheduleAutoTranslate(rawItems, 5) > 0) {  // Batch 69: always attempt (dashboard is Arabic-first)
+    if (scheduleAutoTranslate(rawItems, 12) > 0) {  // Batch 73: was 5 attempts; Batch 69: always attempt (dashboard is Arabic-first)
       const id = setTimeout(() => void breaking.refetch(), 15000);  // Batch 61: show once stored
       return () => clearTimeout(id);
     }
@@ -114,6 +114,7 @@ export function BreakingTicker() {
     }
   };
 
+  const tickerDur = `${Math.round(Math.min(240, Math.max(75, (items.length + extras.length) * 5)) / 15) * 15}s`;  // Batch 73: readable speed scales with content (was fixed 45s)
   const doubled = [...items, ...items];
   const doubledExtras = [...extras, ...extras];
   return (
@@ -123,7 +124,7 @@ export function BreakingTicker() {
         {t("nav_breaking")}
       </span>
       <div className="relative flex-1 overflow-hidden">
-        <div className="ticker-track flex w-max items-center gap-8 py-1.5 px-4 whitespace-nowrap">
+        <div className="ticker-track flex w-max items-center gap-8 py-1.5 px-4 whitespace-nowrap" style={{ animationDuration: tickerDur }}>
           {doubled.map((a, i) => {
             const translated = translations.get(a.id);
             const isTranslating = translating.has(a.id);

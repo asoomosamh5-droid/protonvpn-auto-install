@@ -395,7 +395,7 @@ button.hud-list-item:hover {
   gap: 3rem;
   width: max-content;
   white-space: nowrap;
-  animation: hudMarquee 70s linear infinite;
+  animation: hudMarquee 130s linear infinite;  /* Batch 73: was 70s */
   font-size: 0.82rem;
   color: var(--tac-text);
 }

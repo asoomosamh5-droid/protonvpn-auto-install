@@ -182,7 +182,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const [viewingCam, setViewingCam] = useState<CameraItem | null>(null);  // Batch 60: side live window
   const [camThumbs, setCamThumbs] = useState<{ cam: CameraItem; x: number; y: number }[]>([]);  // Batch 60: zoom>=13 previews
   const [chanThumbs, setChanThumbs] = useState<{ ch: (typeof CHANNEL_POINTS)[number]; x: number; y: number }[]>([]);
-  const [newsErr, setNewsErr] = useState("");  // Batch 72: last createNewsLayer error, shown in HUD
+  const [newsErr, setNewsErr] = useState("");  // Batch 73: last layer-creation error (ensureAll), shown at HUD front
   const [newsDebug, setNewsDebug] = useState("NEWS-DIAG …");  // Batch 71  // Batch 67: zoom>=11 channel mini-screens
   const camListRef = useRef<CameraItem[]>([]);  // Batch 60: latest cameras for map-move handler
   // Batch 67: channel click -> the SAME bottom side window as cameras,
@@ -905,20 +905,30 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   // flicker/vanish, and giant cluster bubbles at world zoom hid every
   // individual point (map looked empty). Unclustered dots + setData =
   // persistent dense points, OSIRIS-style.
-  const pointsToGeoJSON = (): GeoJSON.FeatureCollection => ({
-    type: "FeatureCollection",
-    features: points.filter((p) => typeof p.latitude === "number" && typeof p.longitude === "number" && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180).map((p) => ({  // Batch 71: sanitized; news included again
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
-      properties: {
-        id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
-        threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
-        threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
-        is_breaking: p.is_breaking ? "1" : "0",
-        verification_status: p.verification_status ?? "",
-      },
-    })),
-  });
+  const pointsToGeoJSON = (): GeoJSON.FeatureCollection => {
+    const _seen = new Set<string>();  // Batch 73: news guaranteed in the MAIN source too (deduped)
+    const _all: MapPoint[] = [];
+    for (const p of [...points, ...newsPointsRef.current]) {
+      const k = `${p.kind}:${p.id}`;
+      if (_seen.has(k)) continue;
+      _seen.add(k);
+      _all.push(p);
+    }
+    return {
+      type: "FeatureCollection",
+      features: _all.filter((p) => typeof p.latitude === "number" && typeof p.longitude === "number" && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180).map((p) => ({  // Batch 71: sanitized
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
+        properties: {
+          id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
+          threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
+          threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
+          is_breaking: p.is_breaking ? "1" : "0",
+          verification_status: p.verification_status ?? "",
+        },
+      })),
+    };
+  };
 
   // Batch 68: dedicated news GeoJSON (own source + layer, exactly like
   // the channel layer that demonstrably renders) so news points no
@@ -938,71 +948,70 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     })),
   });
 
-  // Batch 71: single creation path for the dedicated news source+layer,
-  // retried from ensure() and from the news setData effect.
-  const createNewsLayer = (map: maplibregl.Map) => {
-    if (!map.getSource("news-points")) {
-      map.addSource("news-points", { type: "geojson", data: newsToGeoJSON(newsPointsRef.current) });
-    }
-    if (!map.getLayer("points-news-direct")) {
-      map.addLayer({
-        id: "points-news-direct", type: "circle", source: "news-points",
-        paint: {
-          "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
-          "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 11, ["interpolate", ["linear"], ["zoom"], 2, 5.5, 7, 7, 12, 9.5]],
-          "circle-stroke-color": "#f8fafc", "circle-stroke-width": 1.8, "circle-opacity": 0.97,
-        },
-      });
-    }
+  // Batch 73: ONE idempotent creation path for every source+layer. Each item
+  // is individually guarded and try/caught, so one failing addLayer can never
+  // abort the rest (the silent failure behind LAY:NO), partial styles
+  // self-heal on every styledata, and real errors surface at the HUD front.
+  const ensureAll = (map: maplibregl.Map): boolean => {
+    const errs: string[] = [];
+    let created = false;
+    const attempt = (fn: () => void) => {
+      try { fn(); created = true; }
+      catch (e) { errs.push(e instanceof Error ? e.message : String(e)); }
+    };
+    if (!map.getSource("points")) attempt(() => map.addSource("points", { type: "geojson", data: pointsToGeoJSON() }));
+    if (!map.getLayer("points-news")) attempt(() => map.addLayer({
+      id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
+      paint: {
+        "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
+        "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 4.5, 7, 6, 12, 8.5]],
+        "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
+      },
+    }));
+    if (!map.getLayer("points-event")) attempt(() => map.addLayer({
+      id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
+      paint: { "circle-color": "#facc15", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.5, 12, 7], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
+    }));
+    if (!map.getLayer("points-social")) attempt(() => map.addLayer({
+      id: "points-social", type: "circle", source: "points", filter: ["==", ["get", "kind"], "social_post"],
+      paint: { "circle-color": KIND_COLORS.social_post, "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.5, 12, 5], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
+    }));
+    if (!map.getLayer("points-camera")) attempt(() => map.addLayer({
+      id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.4, 8, 4.5, 14, 6.5],
+        "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#34d399", "#fb923c"],
+        "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
+      },
+    }));
+    if (!map.getSource("channels")) attempt(() => map.addSource("channels", { type: "geojson", data: CHANNEL_GEOJSON }));
+    if (!map.getLayer("points-channel")) attempt(() => map.addLayer({
+      id: "points-channel", type: "circle", source: "channels",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4, 10, 6, 14, 8],
+        "circle-color": "#e879f9", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
+      },
+    }));
+    if (!map.getSource("news-points")) attempt(() => map.addSource("news-points", { type: "geojson", data: newsToGeoJSON(newsPointsRef.current) }));
+    if (!map.getLayer("points-news-direct")) attempt(() => map.addLayer({
+      id: "points-news-direct", type: "circle", source: "news-points",
+      paint: {
+        "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
+        "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 11, ["interpolate", ["linear"], ["zoom"], 2, 5.5, 7, 7, 12, 9.5]],
+        "circle-stroke-color": "#f8fafc", "circle-stroke-width": 1.8, "circle-opacity": 0.97,
+      },
+    }));
+    setNewsErr(errs.length ? `E:${errs.join("|").slice(0, 160)}` : "");
+    return created;
   };
 
-  // Create source+layers once per style epoch (only when missing).
+  // Create source+layers once per style epoch (ensureAll is idempotent).
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const ensure = () => {
-      if (!map.getSource("points")) {  // Batch 72: was early-return — skipped news/channels when main source existed
-      map.addSource("points", { type: "geojson", data: pointsToGeoJSON() });
-      map.addLayer({
-        id: "points-news", type: "circle", source: "points", filter: ["==", ["get", "kind"], "news"],
-        paint: {
-          "circle-color": ["match", ["get", "threat_level"], "CRITICAL", "#f87171", "HIGH", "#fb923c", "MEDIUM", "#facc15", "LOW", "#34d399", "#22d3ee"],
-          "circle-radius": ["case", ["==", ["get", "is_breaking"], "1"], 9, ["interpolate", ["linear"], ["zoom"], 2, 4.5, 7, 6, 12, 8.5]],
-          "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
-        },
-      });
-      map.addLayer({
-        id: "points-event", type: "circle", source: "points", filter: ["==", ["get", "kind"], "event"],
-        paint: { "circle-color": "#facc15", "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.5, 12, 7], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
-      });
-      map.addLayer({
-        id: "points-social", type: "circle", source: "points", filter: ["==", ["get", "kind"], "social_post"],
-        paint: { "circle-color": KIND_COLORS.social_post, "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 2.5, 12, 5], "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95 },
-      });
-      map.addLayer({
-        id: "points-camera", type: "circle", source: "points", filter: ["==", ["get", "kind"], "camera"],
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 3.4, 8, 4.5, 14, 6.5],
-          "circle-color": ["case", ["==", ["get", "verification_status"], "verified"], "#34d399", "#fb923c"],
-          "circle-stroke-color": "#0b1220", "circle-stroke-width": 1.2, "circle-opacity": 0.95,
-        },
-      });
-      }  // Batch 72 close points-source guard
-      // Batch 65: live-TV channel HQ points layer
-      if (!map.getSource("channels")) {
-        map.addSource("channels", { type: "geojson", data: CHANNEL_GEOJSON });
-        map.addLayer({
-          id: "points-channel", type: "circle", source: "channels",
-          paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 4, 10, 6, 14, 8],
-            "circle-color": "#e879f9", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.4, "circle-opacity": 0.95,
-          },
-        });
-      }
-      try { createNewsLayer(map); } catch (err) { setNewsErr(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`); }  // Batch 72
-    };
-    if (map.isStyleLoaded()) ensure();
-    else map.once("load", ensure);
+    const run = () => { ensureAll(map); };
+    if (map.isStyleLoaded()) run();
+    else map.once("load", run);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleEpoch]);
 
@@ -1020,9 +1029,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (map.isStyleLoaded()) {
-      try { createNewsLayer(map); setNewsErr(""); } catch (err) { setNewsErr(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`); }  // Batch 72
-    }
+    if (map.isStyleLoaded()) ensureAll(map);  // Batch 73
     const src = map.getSource("news-points") as maplibregl.GeoJSONSource | undefined;
     if (src) src.setData(newsToGeoJSON(newsPoints));
     if (map.getLayer("points-news-direct")) {
@@ -1030,35 +1037,36 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     }
   }, [newsPoints.map((p) => p.id).join(","), styleEpoch, showNews]);
 
-  // Batch 71: on-map news-layer diagnostic (visible in screenshots); Batch 72 appends the real creation error
+  // Batch 71: on-map diagnostic (visible in screenshots); Batch 73 prepends
+  // creation errors and reports each main layer + main-source news count.
   useEffect(() => {
     const map = mapRef.current;
     const srcOk = !!map?.getSource("news-points");
     const layOk = !!map?.getLayer("points-news-direct");
-    setNewsDebug(`SRC:${srcOk ? "OK" : "NO"} LAY:${layOk ? "OK" : "NO"} NEWS:${newsPoints.length} CLI:${clientNewsPoints.length} BE:${newsQ.data?.points?.length ?? 0} IT:${clientNewsQ.data?.items?.length ?? 0} ERR:${clientNewsQ.isError ? 1 : 0}/${newsQ.isError ? 1 : 0}${newsErr ? " E:" + newsErr : ""}`);
-  }, [newsPoints.length, clientNewsPoints.length, newsQ.data, clientNewsQ.data, clientNewsQ.isError, newsQ.isError, styleEpoch, newsErr]);
+    const pnOk = !!map?.getLayer("points-news");
+    const peOk = !!map?.getLayer("points-event");
+    const mn = points.filter((p) => p.kind === "news").length;
+    setNewsDebug(`${newsErr ? newsErr + " " : ""}SRC:${srcOk ? "OK" : "NO"} LAY:${layOk ? "OK" : "NO"} PN:${pnOk ? "OK" : "NO"} PE:${peOk ? "OK" : "NO"} MN:${mn} NEWS:${newsPoints.length} CLI:${clientNewsPoints.length} BE:${newsQ.data?.points?.length ?? 0} IT:${clientNewsQ.data?.items?.length ?? 0} ERR:${clientNewsQ.isError ? 1 : 0}/${newsQ.isError ? 1 : 0}`);
+  }, [newsPoints.length, clientNewsPoints.length, newsQ.data, clientNewsQ.data, clientNewsQ.isError, newsQ.isError, styleEpoch, newsErr, points.length]);
 
-  // Batch 72: the news layer must appear even if ensure() raced a style reload —
-  // retry on load + every styledata until source+layer both exist; keep errors visible.
+  // Batch 73: self-heal every source/layer on load + styledata; push fresh
+  // data only when something was actually (re)created in this pass.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const tryCreate = () => {
+    const heal = () => {
       if (!map.getStyle()) return;
-      if (map.getSource("news-points") && map.getLayer("points-news-direct")) { setNewsErr(""); return; }
-      try {
-        createNewsLayer(map);
-        const src = map.getSource("news-points") as maplibregl.GeoJSONSource | undefined;
-        if (src) src.setData(newsToGeoJSON(newsPointsRef.current));
-        setNewsErr("");
-      } catch (err) {
-        setNewsErr(`NEWS-ERR:${err instanceof Error ? err.message : String(err)}`);
-      }
+      const created = ensureAll(map);
+      if (!created) return;
+      const ps = map.getSource("points") as maplibregl.GeoJSONSource | undefined;
+      if (ps) ps.setData(pointsToGeoJSON());
+      const ns = map.getSource("news-points") as maplibregl.GeoJSONSource | undefined;
+      if (ns) ns.setData(newsToGeoJSON(newsPointsRef.current));
     };
-    if (map.isStyleLoaded()) tryCreate();
-    else map.once("load", tryCreate);
-    map.on("styledata", tryCreate);
-    return () => { map.off("styledata", tryCreate); };
+    if (map.isStyleLoaded()) heal();
+    else map.once("load", heal);
+    map.on("styledata", heal);
+    return () => { map.off("styledata", heal); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleEpoch]);
 
@@ -1224,7 +1232,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
 
       {view === "map" ? (
         <div ref={wrapRef} className="relative flex-1 min-h-0">
-          <div dir="ltr" className="pointer-events-none absolute left-1/2 top-2 z-30 -translate-x-1/2 rounded-md bg-[#0b1220]/85 px-2 py-1 font-mono text-[10px] text-cyan-200 backdrop-blur-sm">{newsDebug}</div>
+          <div dir="ltr" className="pointer-events-none absolute left-1/2 top-2 z-30 -translate-x-1/2 rounded-md bg-[#0b1220]/85 px-2 py-1 font-mono text-[11px] whitespace-nowrap text-cyan-200 backdrop-blur-sm">{newsDebug}</div>
           {mapError && (
             <div className="flex flex-col items-center justify-center h-full p-6 rounded-lg border border-destructive/20 bg-destructive/5 text-center">
               <p className="text-destructive font-semibold">{t("map_errorTitle")}</p>
