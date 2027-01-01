@@ -375,6 +375,34 @@ async def ai_chat(payload: ChatRequest, request: Request, user: User = Depends(r
     async with AsyncSessionLocal() as session:
         result = await rag_chat(session, payload.message, provider,
                                 history=[t.model_dump() for t in payload.history])
+        # Batch 82: deterministic platform assistant fills the gaps so
+        # chat always answers about the platform (counts, status, page
+        # guides, Yemen/breaking briefings) even with NO LLM configured.
+        # Exact DB answers win over a generative answer for matched
+        # platform intents; deterministic DB ranking (threat/summary)
+        # and free-form LLM answers are otherwise untouched.
+        try:
+            from app.ai.platform_assistant import answer as _pa_answer
+            _pa_text, _pa_cites, _pa_handled = await _pa_answer(
+                session, payload.message, result.get("citations") or [],
+                llm_configured=provider is not None)
+        except Exception:
+            _pa_text, _pa_cites, _pa_handled = None, [], False
+        if _pa_text and (result.get("answer") is None
+                         or (_pa_handled and result.get("ai_generated"))):
+            _merged = list(result.get("citations") or [])
+            _seen = {(c.get("kind"), c.get("title")) for c in _merged if isinstance(c, dict)}
+            for _c in _pa_cites:
+                _k = (_c.get("kind"), _c.get("title"))
+                if _k not in _seen:
+                    _merged.append(_c)
+                    _seen.add(_k)
+            result = {**result, "status": "ok", "answer": _pa_text,
+                      "citations": _merged, "ai_generated": False,
+                      "platform_assistant": True,
+                      "provider": provider.name if provider else result.get("provider"),
+                      "model": provider.model if provider else result.get("model"),
+                      "note": "platform_assistant_db_grounded"}
         await log_action(session, user_id=user.id, action="ai_chat.ask",
                          resource_type="ai_chat", resource_id=None,
                          details={"status": result.get("status"),

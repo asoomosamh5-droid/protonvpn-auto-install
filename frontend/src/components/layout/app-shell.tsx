@@ -15,14 +15,12 @@ import {
   Database,
   FileJson,
   FileText,
-  Globe,
   Globe2,
   History,
   Images,
   LayoutDashboard,
   LayoutGrid,
   LogOut,
-  MapPin,
   Moon,
   Network,
   Newspaper,
@@ -60,7 +58,6 @@ import { cn } from "@/lib/utils";
 type NavItem = { href: string; key: DictKey; icon: typeof LayoutDashboard };
 
 const PRIMARY: NavItem[] = [
-  { href: "/yemen", key: "nav_yemen", icon: MapPin },
   { href: "/dashboard", key: "nav_dashboard_map", icon: LayoutDashboard },
   { href: "/news", key: "nav_news", icon: Newspaper },
   // Batch 33: /breaking removed from the sidebar — breaking lives
@@ -75,8 +72,6 @@ const MORE_GROUPS: { key: DictKey; items: NavItem[] }[] = [
   {
     key: "nav_more_regions",
     items: [
-      { href: "/middle-east", key: "nav_middleEast", icon: Globe2 },
-      { href: "/world", key: "nav_world", icon: Globe },
       { href: "/social", key: "nav_social", icon: Share2 },
       { href: "/media", key: "nav_media", icon: Images },
       { href: "/satellite", key: "nav_satellite", icon: Satellite },

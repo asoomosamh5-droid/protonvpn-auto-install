@@ -248,7 +248,8 @@ async def _execute_job_by_id(job_id: int) -> str:
             return "failed"
 
 
-async def process_pending_ai_jobs(max_jobs: Optional[int] = None) -> list[dict]:
+async def process_pending_ai_jobs(max_jobs: Optional[int] = None,
+                                  job_types: Optional[list] = None) -> list[dict]:
     """Drain pending AI jobs (called by the scheduler). Bounded batch and
     concurrency from settings; each job runs in its own session."""
     batch = max_jobs or max(1, settings.ai_job_batch_size)
@@ -264,8 +265,12 @@ async def process_pending_ai_jobs(max_jobs: Optional[int] = None) -> list[dict]:
                 job.finished_at = _now()
         if stale:
             await session.commit()
-        jobs = (await session.execute(select(AIJob.id).where(AIJob.status == "pending")
-                                      .order_by(AIJob.created_at).limit(batch))).scalars().all()
+        # Batch 82: optional job-type priority drain (event clustering
+        # runs ahead of the translation backlog so Events populate).
+        _stmt = select(AIJob.id).where(AIJob.status == "pending")
+        if job_types:
+            _stmt = _stmt.where(AIJob.job_type.in_(list(job_types)))
+        jobs = (await session.execute(_stmt.order_by(AIJob.created_at).limit(batch))).scalars().all()
 
     async def _run(job_id: int) -> dict:
         async with semaphore:
@@ -335,6 +340,46 @@ async def enqueue_auto_translation(session: AsyncSession, article: NewsArticle) 
     _job, created = await enqueue_ai_job(
         session, "translation", news_article_id=article.id, target_language=target)
     return created
+
+
+_MAX_PENDING_CLUSTERING = 300  # Batch 82: backpressure like translations
+
+
+async def enqueue_pending_clustering(limit: Optional[int] = None) -> dict:
+    """Batch 82: enqueue event_clustering jobs for recent articles not
+    yet linked to any event. Deterministic (no provider needed) —
+    this is what populates the Events/Timeline pages, which stayed
+    empty because nothing ever enqueued clustering jobs.
+    Stats returned like the translation sweep: {"considered", "enqueued"}.
+    """
+    stats = {"considered": 0, "enqueued": 0}
+    cap = max(1, limit or 120)
+    async with AsyncSessionLocal() as session:
+        pending = (await session.execute(select(func.count(AIJob.id)).where(
+            AIJob.job_type == "event_clustering",
+            AIJob.status.in_(["pending", "running"])))).scalar_one()
+        room = _MAX_PENDING_CLUSTERING - int(pending or 0)
+        if room <= 0:
+            return stats
+        cap = min(cap, room)
+        linked_ids = select(EventSource.news_article_id).where(
+            EventSource.news_article_id.is_not(None))
+        queued_ids = select(AIJob.news_article_id).where(
+            AIJob.job_type == "event_clustering",
+            AIJob.news_article_id.is_not(None),
+            AIJob.status.in_(["pending", "running"]))
+        rows = (await session.execute(
+            select(NewsArticle.id).where(
+                NewsArticle.id.not_in(linked_ids),
+                NewsArticle.id.not_in(queued_ids))
+            .order_by(NewsArticle.created_at.desc()).limit(cap))).scalars().all()
+        stats["considered"] = len(rows)
+        for aid in rows:
+            _job, created = await enqueue_ai_job(session, "event_clustering", news_article_id=aid)
+            if created:
+                stats["enqueued"] += 1
+        await session.commit()
+    return stats
 
 
 async def enqueue_pending_translations(limit: Optional[int] = None) -> dict:

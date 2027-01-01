@@ -258,6 +258,20 @@ async def collect_social(payload: SocialCollectRequest, user: User = Depends(req
     elif payload.platform == "telegram":
         cfg["limit"] = payload.limit
 
+    # Batch 82: credentialed platforms without keys return an honest
+    # not_configured summary instead of a failed collection job
+    # (no job row, no repeated error spam). Keyless source paths
+    # (telegram_web / youtube_rss sources) are unaffected.
+    _status = {e["platform"]: e["configured"] for e in _platform_status()}
+    _need = {"x": "x", "twitter": "x", "reddit": "reddit", "youtube": "youtube",
+             "telegram": "telegram", "meta": "meta", "tiktok": "tiktok"}.get(payload.platform)
+    if _need and not _status.get(_need, False):
+        return {"status": "not_configured", "platform": payload.platform,
+                "inserted": 0, "skipped": 0, "media_inserted": 0,
+                "error": ("منصة " + payload.platform + " تتطلب مفاتيح API رسمية غير مهيأة في الخادم حالياً "
+                          "(تظهر configured=false أعلاه). قنوات تيليغرام/يوتيوب العامة تعمل كمصادر بلا مفتاح. "
+                          "Platform '" + payload.platform + "' requires official API credentials "
+                          "that are not configured on the server.")}
     cls = ConnectorRegistry.get(payload.platform)
     connector = cls(ConnectorConfig(name=payload.platform, type=payload.platform, config=cfg))
     return await collect_with_connector(

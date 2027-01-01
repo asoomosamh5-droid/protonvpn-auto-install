@@ -69,6 +69,9 @@ export function NewsFeed({
   const [verification, setVerification] = useState(() => get("verification_status"));
   const [threatLevel, setThreatLevel] = useState(() => get("threat_level"));
   const [regionClass, setRegionClass] = useState(() => preset?.region_class || get("region_class"));
+  // Batch 82: country_code as state (preset OR ?country_code=YE URL)
+  // so the merged /news hub tabs and deep links both filter Yemen.
+  const [countryCode, setCountryCode] = useState(() => preset?.country_code || get("country_code").toUpperCase());
   const [minThreat, setMinThreat] = useState(() => get("min_threat_score"));
   const [hasGeo, setHasGeo] = useState(() => get("has_geo") === "1");
   const [bookmarksOnly, setBookmarksOnly] = useState(() => get("bookmarks") === "1");
@@ -93,6 +96,7 @@ export function NewsFeed({
 
   // Persist filters in the URL (Part 22 §13: survives navigation/refresh).
   const firstSync = useRef(true);
+  const tabRef = useRef(get("tab"));  // Batch 82: keep the merged-hub ?tab= across filter syncs
   useEffect(() => {
     try { window.localStorage.setItem("abbad-news-view", view); } catch { /* noop */ }
     const params = new URLSearchParams();
@@ -108,6 +112,8 @@ export function NewsFeed({
     if (verification) params.set("verification_status", verification);
     if (threatLevel) params.set("threat_level", threatLevel);
     if (regionClass && regionClass !== preset?.region_class) params.set("region_class", regionClass);
+    if (countryCode) params.set("country_code", countryCode);  // Batch 82
+    if (tabRef.current) params.set("tab", tabRef.current);  // Batch 82
     if (minThreat) params.set("min_threat_score", minThreat);
     if (hasGeo) params.set("has_geo", "1");
     if (bookmarksOnly) params.set("bookmarks", "1");
@@ -123,7 +129,7 @@ export function NewsFeed({
     router.replace(target, { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch, countryId, categoryId, sourceId, language, dateFrom, dateTo, sort,
-      breakingOnly, verification, threatLevel, regionClass, minThreat, hasGeo, bookmarksOnly, view]);
+      breakingOnly, verification, threatLevel, regionClass, minThreat, hasGeo, bookmarksOnly, countryCode, view]);
 
   const baseQuery: NewsQuery = {
     ...preset,
@@ -139,7 +145,7 @@ export function NewsFeed({
     verification_status: verification || undefined,
     threat_level: threatLevel || undefined,
     region_class: preset?.region_class || (regionClass || undefined),
-    country_code: preset?.country_code,
+    country_code: countryCode || undefined,  // Batch 82
     min_threat_score: minThreat ? Number(minThreat) : undefined,
     has_geo: hasGeo || undefined,
     sort,
@@ -162,8 +168,8 @@ export function NewsFeed({
     // Preset-country purity (e.g. the Yemen page): drop any item whose
     // resolved country disagrees with the preset, even when ingest
     // miscategorised the source.
-    if (preset?.country_code) {
-      const code = preset.country_code.toUpperCase();
+    if (countryCode) {  // Batch 82: was preset-only
+      const code = countryCode.toUpperCase();
       return all.filter((a) => {
         if (a.country && a.country.code?.toUpperCase() !== code) return false;
         // Batch 18: drop pre-fix code-substring artifacts (bare 2-letter
@@ -175,7 +181,7 @@ export function NewsFeed({
       });
     }
     return all;
-  }, [news.data, preset?.country_code]);
+  }, [news.data, countryCode]);  // Batch 82
   const totalResults = news.data?.pages[0]?.total ?? 0;
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -197,6 +203,7 @@ export function NewsFeed({
     setLanguage(""); setDateFrom(""); setDateTo(""); setSort(preset?.sort || "date_desc");
     setBreakingOnly(presetBreaking); setVerification(""); setThreatLevel("");
     setRegionClass(preset?.region_class || ""); setMinThreat(""); setHasGeo(false);
+    setCountryCode(preset?.country_code || "");  // Batch 82
     setBookmarksOnly(false);
   };
 
@@ -208,8 +215,8 @@ export function NewsFeed({
       const c = meta.data?.countries.find((x) => String(x.id) === countryId);
       list.push({ label: `${t("country")}: ${lookup(countryId, c ? (lang === "ar" && c.name_ar?.trim() ? c.name_ar : c.name_en) : undefined)}`, clear: () => resetPage(() => setCountryId(""))() });
     }
-    if (preset?.country_code) {
-      list.push({ label: `${t("country")}: ${preset.country_code}`, clear: () => undefined });
+    if (countryCode) {  // Batch 82
+      list.push({ label: `${t("country")}: ${countryCode}`, clear: preset?.country_code ? () => undefined : () => resetPage(() => setCountryCode(""))() });
     }
     if (categoryId) {
       const c = meta.data?.categories.find((x) => String(x.id) === categoryId);
@@ -241,7 +248,7 @@ export function NewsFeed({
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch, countryId, categoryId, sourceId, language, breakingOnly, verification, threatLevel,
-      regionClass, minThreat, hasGeo, bookmarksOnly, dateFrom, dateTo, meta.data, lang, presetBreaking, preset?.country_code, preset?.region_class]);
+      regionClass, minThreat, hasGeo, bookmarksOnly, dateFrom, dateTo, meta.data, lang, presetBreaking, countryCode, preset?.country_code, preset?.region_class]);  // Batch 82: +countryCode
 
   return (
     <div className="space-y-4">

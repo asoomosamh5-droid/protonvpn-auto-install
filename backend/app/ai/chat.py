@@ -326,8 +326,18 @@ async def chat(session: AsyncSession, message: str,
             content = str(turn.get("content") or "")[:1000].strip()
             if content:
                 history_msgs.append({"role": turn["role"], "content": content})
+    # Batch 82: inject a live platform snapshot so a configured LLM can
+    # also answer platform/meta questions accurately (counts, status).
+    _system = CHAT_SYSTEM
+    try:
+        from app.ai.platform_assistant import context_text as _pa_context
+        _ctx = await _pa_context(session)
+        if _ctx:
+            _system = CHAT_SYSTEM + "\n\nLive platform context (from the database, authoritative for platform questions):\n" + _ctx
+    except Exception:
+        pass
     answer = await provider.chat([
-        {"role": "system", "content": CHAT_SYSTEM},
+        {"role": "system", "content": _system},
         *history_msgs,
         {"role": "user", "content": f"Evidence:\n{passages}\n\nQuestion: {message}"},
     ])

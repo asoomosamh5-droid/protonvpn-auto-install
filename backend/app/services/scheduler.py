@@ -99,13 +99,32 @@ async def _loop() -> None:
             except Exception as exc:
                 logger.warning("scheduled auto-translation sweep failed: %s", exc)
             try:
+                from app.ai.jobs import enqueue_pending_clustering
+
+                _clu = await enqueue_pending_clustering(limit=120)  # Batch 82: populate Events/Timeline
+                if _clu.get("enqueued"):
+                    logger.info("event clustering sweep: %s enqueued", _clu["enqueued"])
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("scheduled event clustering sweep failed: %s", exc)
+            try:
                 from app.ai.jobs import process_pending_ai_jobs
+
+                try:  # Batch 82: clustering drains ahead of the translation backlog
+                    _clu_results = await process_pending_ai_jobs(max_jobs=60, job_types=["event_clustering"])
+                    if _clu_results:
+                        logger.info("scheduled event clustering: %s processed", len(_clu_results))
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("event clustering drain failed: %s", exc)
 
                 _batch = settings.ai_job_batch_size
                 if settings.auto_translate_enabled or settings.auto_translate_keyless:
                     _batch = max(_batch, settings.auto_translate_batch_size)
                     if settings.auto_translate_keyless:
-                        _batch = max(_batch, 80)  # Batch 69: drain translation backlog
+                        _batch = max(_batch, 120)  # Batch 69/82: drain translation backlog faster
                 ai_results = await process_pending_ai_jobs(max_jobs=_batch)
                 if ai_results:
                     logger.info("scheduled AI jobs: %s processed", len(ai_results))

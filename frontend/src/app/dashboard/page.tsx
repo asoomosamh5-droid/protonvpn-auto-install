@@ -15,10 +15,13 @@ import {
   CalendarDays,
   Crosshair,
   Maximize,
+  MessagesSquare,
   Minimize,
   Newspaper,
   Radio,
+  Send,
   ShieldAlert,
+  Sparkles,
   Video,
   X,
 } from "lucide-react";
@@ -42,7 +45,8 @@ const IntelMap = dynamic(
   },
 );
 
-type PanelKind = "news" | "cameras" | "events" | "alerts" | null;
+type PanelKind = "news" | "cameras" | "events" | "alerts" | "chat" | null;  // Batch 82: +chat
+type ChatMsg = { role: "user" | "assistant"; content: string; cites?: { kind?: string; title?: string; url?: string | null }[] };  // Batch 82
 
 function useClock(): string {
   const [now, setNow] = useState("");
@@ -86,7 +90,7 @@ function PanelShell({
   children: ReactNode;
 }) {
   return (
-    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[46px] left-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
+    <section className="hud-panel hud-side-panel absolute top-[68px] bottom-[84px] left-[84px] z-40 flex w-[412px] max-w-[calc(100%-100px)] flex-col" aria-label={title}>
       <div className="hud-panel-head">
         {icon}
         <span>{title}</span>
@@ -108,6 +112,32 @@ export default function DashboardPage() {
   const { lang } = useI18n();
   const [panel, setPanel] = useState<PanelKind>(null);
   const [viewing, setViewing] = useState<CameraItem | null>(null);
+  // Batch 82: platform AI assistant chat (button under the ticker)
+  const [chatMsgs, setChatMsgs] = useState<ChatMsg[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatSending, setChatSending] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sc = chatScrollRef.current?.closest(".hud-scroll");
+    if (sc) sc.scrollTop = sc.scrollHeight;
+  }, [chatMsgs, panel, chatSending]);
+  const sendChat = async (raw?: string) => {
+    const q = (raw ?? chatInput).trim();
+    if (!q || chatSending) return;
+    setChatInput("");
+    const history = chatMsgs.slice(-16).map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
+    setChatMsgs((ms) => [...ms, { role: "user", content: q }]);
+    setChatSending(true);
+    try {
+      const r = await api.aiChat(q, history);
+      const answer = r.answer || "لم أجد إجابة موثقة من قاعدة بيانات المنصة لهذا السؤال — جرّب صياغة أخرى، أو اسأل عن أخبار اليمن أو حالة المنصة أو شرح أي صفحة.";
+      setChatMsgs((ms) => [...ms, { role: "assistant", content: answer, cites: (r.citations ?? []) as ChatMsg["cites"] }]);
+    } catch {
+      setChatMsgs((ms) => [...ms, { role: "assistant", content: "تعذّر الاتصال بمساعد المنصة الآن — تحقق من الاتصال ثم حاول مجدداً." }]);
+    } finally {
+      setChatSending(false);
+    }
+  };
   const opsRef = useRef<HTMLDivElement>(null);  // Batch 59: fullscreen target
   const [isFs, setIsFs] = useState(false);
   const clock = useClock();
@@ -175,6 +205,7 @@ export default function DashboardPage() {
       if (e.key === "2") setPanel((p) => (p === "cameras" ? null : "cameras"));
       if (e.key === "3") setPanel((p) => (p === "events" ? null : "events"));
       if (e.key === "4") setPanel((p) => (p === "alerts" ? null : "alerts"));
+      if (e.key === "5") setPanel((p) => (p === "chat" ? null : "chat"));  // Batch 82: AI assistant panel
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -296,28 +327,29 @@ export default function DashboardPage() {
             {clock}
           </span>
           <span className="hidden items-center gap-2 md:inline-flex">
-            <Link href="/news" className="hud-chip">الموجز</Link>
+            <Link href="/news" className="hud-chip">الأخبار</Link>  {/* Batch 82 */}
             <Link href="/cameras" className="hud-chip">الكاميرات</Link>
-            <Link href="/yemen" className="hud-chip">اليمن</Link>
+            <Link href="/news?tab=yemen" className="hud-chip">اليمن</Link>  {/* Batch 82 */}
           </span>
         </div>
       </div>
 
       {/* الرصيف الجانبي */}
       <div className="absolute top-1/2 left-4 z-30 flex -translate-y-1/2 flex-col gap-2"  >
-        {dockBtn("news", "الموجز", <Newspaper />, stats?.latest_24h ?? null)}
+        {dockBtn("news", "الأخبار", <Newspaper />, stats?.latest_24h ?? null)}  {/* Batch 82: dock label renamed */}
         {dockBtn("cameras", "الكاميرات", <Video />, camCountQ.data?.meta.total ?? null)}
         {dockBtn("events", "الأحداث", <CalendarDays />, null)}
         {dockBtn("alerts", "عاجل", <ShieldAlert />, stats?.breaking_articles ?? null)}
+        {dockBtn("chat", "مساعد ذكي", <MessagesSquare />, null)}  {/* Batch 82 */}
       </div>
 
       {/* لوحات البيانات الحية */}
       {panel === "news" ? (
         <PanelShell
-          title="الموجز الاستخباري المباشر"
+          title="الأخبار الاستخباراتية المباشرة"
           icon={<Newspaper />}
           onClose={() => setPanel(null)}
-          foot={<Link href="/news">فتح الموجز الكامل ←</Link>}
+          foot={<Link href="/news">فتح الأخبار الكاملة ←</Link>}
         >
           {newsRows(newsQ.data?.items?.length ? newsQ.data.items : tickerQ.data?.items, newsQ.isLoading && !tickerQ.data, "لا توجد أخبار حالياً.")}
         </PanelShell>
@@ -390,7 +422,7 @@ export default function DashboardPage() {
             <StateText text="جارٍ جلب الأحداث..." />
           ) : !evQ.data?.items.length ? (
             <>
-              <div className="hud-state">أحدث الأحداث العاجلة من الموجز</div>
+              <div className="hud-state">أحدث الأحداث العاجلة من الأخبار</div>
               {newsRows(evFallbackQ.data?.items, evFallbackQ.isLoading, "لا توجد أحداث حالياً.")}
             </>
           ) : (
@@ -415,7 +447,65 @@ export default function DashboardPage() {
         </PanelShell>
       ) : null}
 
+      {panel === "chat" ? (
+        <PanelShell
+          title="مساعد عبّاد الذكي"
+          icon={<MessagesSquare />}
+          onClose={() => setPanel(null)}
+          foot={(
+            <form
+              className="hud-chat-form"
+              onSubmit={(e) => { e.preventDefault(); void sendChat(); }}
+            >
+              <input
+                className="hud-chat-input"
+                dir="auto"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="اسأل عن أي شيء في المنصة… (أخبار اليمن، المصادر، حالة النظام…)"
+                aria-label="سؤال لمساعد المنصة"
+              />
+              <button type="submit" className="hud-chat-send" disabled={chatSending || !chatInput.trim()}>
+                <Send /> <span>إرسال</span>
+              </button>
+            </form>
+          )}
+        >
+          <div className="hud-chat-body" ref={chatScrollRef}>
+            {chatMsgs.length === 0 ? (
+              <div className="hud-chat-msg hud-chat-msg-assistant">
+                {"مرحباً بك في مركز قيادة عبّاد إنتل. أنا مساعد المنصة — أعرف كل أقسامها وأجيب من بياناتها الحية: الأخبار والمصادر والأحداث والكاميرات وحالة النظام. اسألني أي شيء، أو جرّب:"}
+                <div className="hud-chat-chips">
+                  {["ما آخر أخبار اليمن؟", "كم مصدر أخبار لدى المنصة؟", "ما حالة المنصة؟", "كيف أضيف مصدر JSON؟", "أعلى الأخبار تهديداً اليوم"].map((s) => (
+                    <button key={s} type="button" className="hud-chat-chip" onClick={() => void sendChat(s)}>{s}</button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              chatMsgs.map((m, i) => (
+                <div key={i} className={`hud-chat-msg hud-chat-msg-${m.role}`} dir="auto">
+                  <div>{m.content}</div>
+                  {m.cites && m.cites.length > 0 ? (
+                    <div className="hud-chat-cites">
+                      {m.cites.slice(0, 5).map((c, j) => (
+                        c.url ? (
+                          <a key={j} className="hud-chat-cite" href={c.url} target="_blank" rel="noreferrer">◆ {c.title || c.url}</a>
+                        ) : (
+                          <span key={j} className="hud-chat-cite">◆ {c.title || ""}</span>
+                        )
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ))
+            )}
+            {chatSending ? <div className="hud-state">المساعد يفكّر ويتحقق من قاعدة البيانات…</div> : null}
+          </div>
+        </PanelShell>
+      ) : null}
+
       {/* شريط العناوين المباشر السفلي */}
+      <div className="hud-bottom-stack">  {/* Batch 82: ticker + AI chat button */}
       <div className="hud-ticker">
         <span className="hud-ticker-label">
           <span className="hud-live-dot" /> بث مباشر
@@ -432,6 +522,17 @@ export default function DashboardPage() {
             )}
           </div>
         </div>
+      </div>
+
+      <button
+        type="button"
+        className="hud-ai-chat-btn"
+        onClick={() => toggle("chat")}
+        aria-pressed={panel === "chat"}
+        title="مساعد عبّاد الذكي — اسأل عن أي شيء في المنصة"
+      >
+        <MessagesSquare /> <span>مساعد عبّاد الذكي — اسألني عن أي شيء في المنصة</span> <Sparkles />
+      </button>
       </div>
 
       <CameraViewer camera={viewing} onClose={() => setViewing(null)} />

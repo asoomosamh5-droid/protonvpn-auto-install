@@ -359,11 +359,7 @@ button.hud-list-item:hover {
 
 /* ---------- Bottom live ticker ---------- */
 .hud-ticker {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: 30;
-  display: flex;
+  display: flex;  /* Batch 82: positioning moved to .hud-bottom-stack */
   align-items: stretch;
   height: 34px;
   background: linear-gradient(90deg, rgba(6, 14, 22, 0.96), rgba(10, 24, 38, 0.92));
@@ -702,3 +698,23 @@ button.hud-list-item:hover {
 @media (max-width: 640px) {
   .hud-cam-viewer { top: auto; left: 8px; right: 8px; width: auto; max-height: 74dvh; }  /* Batch 67 */
 }
+
+/* Batch 82: bottom stack (ticker + AI chat button) and chat panel */
+.hud-bottom-stack { position: absolute; inset-inline: 0; bottom: 0; z-index: 30; }
+.hud-ai-chat-btn { display: flex; width: 100%; height: 42px; align-items: center; justify-content: center; gap: 10px; border: 0; border-top: 1px solid rgba(255,176,32,.35); background: linear-gradient(90deg, #3a2a08, #5a430c 45%, #3a2a08); color: #ffd98a; font-weight: 800; font-size: 14px; cursor: pointer; letter-spacing: .02em; }
+.hud-ai-chat-btn:hover { background: linear-gradient(90deg, #54400e, #7d5f14 45%, #54400e); color: #ffe9b0; }
+.hud-ai-chat-btn[aria-pressed="true"] { background: #7d5f14; color: #fff3d6; }
+.hud-chat-body { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.hud-chat-msg { border: 1px solid var(--tac-line); border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.hud-chat-msg-user { align-self: flex-end; background: rgba(255,176,32,.12); border-color: rgba(255,176,32,.35); }
+.hud-chat-msg-assistant { align-self: flex-start; background: rgba(255,255,255,.04); }
+.hud-chat-cites { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.hud-chat-cite { font-size: 11px; color: #9fd8ff; text-decoration: none; }
+.hud-chat-cite:hover { text-decoration: underline; }
+.hud-chat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hud-chat-chip { border: 1px solid rgba(255,176,32,.4); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: #ffd98a; background: rgba(255,176,32,.08); cursor: pointer; }
+.hud-chat-chip:hover { background: rgba(255,176,32,.2); }
+.hud-chat-form { display: flex; gap: 8px; width: 100%; }
+.hud-chat-input { flex: 1; background: rgba(0,0,0,.35); border: 1px solid var(--tac-line); border-radius: 8px; padding: 8px 10px; color: inherit; font-size: 13px; }
+.hud-chat-send { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(255,176,32,.5); border-radius: 8px; padding: 8px 12px; background: rgba(255,176,32,.15); color: #ffd98a; cursor: pointer; font-weight: 700; }
+.hud-chat-send:disabled { opacity: .45; cursor: default; }

@@ -209,7 +209,9 @@ def test_ai_process_validation_and_dedup():
 
 
 def test_chat_not_configured_returns_evidence_only(monkeypatch):
-    # With no provider, chat POST (authed) must not fabricate an answer.
+    # Batch 82 contract: with no LLM provider, chat must NOT fabricate a
+    # *model* answer — instead the deterministic platform assistant
+    # answers from live DB data (ai_generated stays False).
     monkeypatch.setattr(settings, "ollama_enabled", False)
     monkeypatch.setattr(settings, "openai_api_key", "")
     monkeypatch.setattr(settings, "ai_provider", "auto")
@@ -220,7 +222,9 @@ def test_chat_not_configured_returns_evidence_only(monkeypatch):
         r = client.post("/api/v1/ai/chat", headers=h, json={"message": f"{MARK} ما الأخبار؟"})
         assert r.status_code == 200, r.text
         d = r.json()
-        assert d["status"] in ("not_configured", "insufficient_information")
-        assert d.get("answer") is None
+        assert d["status"] == "ok"
+        assert d.get("answer")  # platform-assistant DB-grounded text
+        assert d.get("ai_generated") is False
+        assert d.get("platform_assistant") is True
     finally:
         _delete_user(uid)

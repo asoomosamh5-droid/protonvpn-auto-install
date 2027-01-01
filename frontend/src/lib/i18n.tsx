@@ -11,7 +11,7 @@ const dict = {
     appName: "عبّاد إنتل",
     tagline: "منصة الرصد الاستخباراتي",
     nav_dashboard: "لوحة القيادة",
-    nav_news: "الموجز",
+    nav_news: "الأخبار",  // Batch 82: renamed to الأخبار (merged hub)
     nav_breaking: "عاجل",
     nav_sources: "المصادر",
     nav_map: "خريطة تكتيكية",
@@ -650,7 +650,7 @@ const dict = {
     nav_more_system: "القيادة والأنظمة",
     dash_yemen_kicker: "المسرح الأول — اليمن",
     dash_yemen_sub: "آخر التطورات الميدانية والسياسية من اليمن — تُجلب عند الطلب وتُحدَّث باستمرار.",
-    dash_on_demand: "الموجز الاستخباري",
+    dash_on_demand: "الأخبار الاستخباراتية",  // Batch 82
     dash_live_now: "قنوات مباشرة",
     dash_open_tacmap: "فتح الخريطة التكتيكية",
     dash_all_yemen: "كل تغطية اليمن",
@@ -806,7 +806,7 @@ const dict = {
     appName: "ABBAD Intel",
     tagline: "Intelligence Monitoring Platform",
     nav_dashboard: "Dashboard",
-    nav_news: "Intel Feed",
+    nav_news: "News",  // Batch 82
     nav_breaking: "Flash",
     nav_sources: "Sources",
     nav_map: "Tac Map",
@@ -1439,7 +1439,7 @@ const dict = {
     nav_more_system: "Command & Systems",
     dash_yemen_kicker: "Theater 01 — Yemen",
     dash_yemen_sub: "Latest field and political developments from Yemen — fetched on demand and updated continuously.",
-    dash_on_demand: "Intel Feed",
+    dash_on_demand: "News Brief",  // Batch 82
     dash_live_now: "Live Channels",
     dash_open_tacmap: "Open Tac Map",
     dash_all_yemen: "All Yemen Coverage",
