@@ -58,6 +58,8 @@ services:
       - key: TRUST_PROXY_HEADERS
         value: "true"
       # PostgreSQL (from managed DB)
+      - key: FRONTEND_PUBLIC_URL  # Batch 79: backend keep-alive ping target
+        value: "https://newsintel-frontend.onrender.com"
       - key: POSTGRES_HOST
         fromDatabase:
           name: newsintel-db

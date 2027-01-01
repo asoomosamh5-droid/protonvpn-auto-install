@@ -22,6 +22,9 @@ const nextConfig = {
   // instead of the full node_modules — materially lower RAM and faster
   // cold start on Render's 512MB free frontend service.
   output: "standalone",
+  experimental: {
+    instrumentationHook: true,  // Batch 79: self-ping keep-alive (see src/instrumentation.ts)
+  },
   reactStrictMode: true,
   eslint: {
     ignoreDuringBuilds: true,

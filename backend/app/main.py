@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os  # Batch 79: keep-alive self-ping
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Set
 
@@ -90,6 +91,32 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             _app.state.digitraffic_task = asyncio.create_task(_digitraffic_bg())
     except Exception:
         logger.warning("starter camera seed on boot failed; continuing", exc_info=True)
+    # Batch 79: keep-alive self-ping — Render free web services spin down
+    # after 15 minutes without inbound HTTP traffic. Every 9 minutes we
+    # GET our own public /api/v1/health (RENDER_EXTERNAL_URL is injected
+    # by Render; absent locally = no-op), and the frontend URL when
+    # FRONTEND_PUBLIC_URL is set, so neither service ever sleeps.
+    async def _keepalive_bg() -> None:
+        base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+        targets = [f"{base}/api/v1/health"] if base else []
+        frontend_url = os.environ.get("FRONTEND_PUBLIC_URL", "").rstrip("/")
+        if frontend_url:
+            targets.append(f"{frontend_url}/api/v1/health")
+        if not targets:
+            return
+        import httpx
+
+        while True:
+            await asyncio.sleep(540)
+            for url in targets:
+                try:
+                    async with httpx.AsyncClient(timeout=30) as client:
+                        await client.get(url)
+                except Exception:
+                    pass
+
+    _app.state.keepalive_task = asyncio.create_task(_keepalive_bg())
+
     scheduler_started = False
     if settings.enable_scheduler:
         from app.services.scheduler import start_scheduler, stop_scheduler
@@ -98,6 +125,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        _ka_task = getattr(_app.state, "keepalive_task", None)  # Batch 79
+        if _ka_task:
+            _ka_task.cancel()
         if scheduler_started:
             await stop_scheduler()
         # Return pooled connections explicitly at shutdown — otherwise the
