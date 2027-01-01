@@ -313,10 +313,10 @@ async def map_news(
         for a, base_coords in deferred:
             text = " ".join(t for t in (a.title, getattr(a, "title_ar", None), a.summary) if t)[:600]  # Batch 72
             tc, text_city = _text_city_coords(a.title)  # Batch 75: headline geography first (summaries often name other places)
-            coords = tc or _text_country_coords(a.title, country_list)
+            coords = tc or _text_country_coords(a.title, country_list) or base_coords  # Batch 76: stored classifier country beats summary name-drops
             if not coords:
                 tc, text_city = _text_city_coords(text)  # Batch 66: real city named in the text
-                coords = tc or base_coords or _text_country_coords(text, country_list)  # Batch 66
+                coords = tc or _text_country_coords(text, country_list)  # Batch 66
             if not coords:
                 continue
             if verified_only and coords.get("approx"):

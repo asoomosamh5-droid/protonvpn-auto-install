@@ -424,7 +424,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     if (city && Number.isFinite(city.lat) && Number.isFinite(city.lng)) {
       return [{ ...base, latitude: city.lat, longitude: city.lng, precision: "city", coordinate_source: "headline-gazetteer", approx: false, city: city.ar, place_name: `${city.ar} (${city.en})` } as unknown as MapPoint];
     }
-    const country = matchCountryInText(titleText) ?? matchCountryInText(restText);  // Batch 75
+    const country = matchCountryInText(titleText);  // Batch 76: no summary-country fallback (name-drops are usually actors/comparisons, not the story place)
     if (!country || !Number.isFinite(country.lat) || !Number.isFinite(country.lng)) return [];
     const h1 = ((a.id * 2654435761) % 1000) / 1000 - 0.5;
     const h2 = ((a.id * 40503 + 7) % 1000) / 1000 - 0.5;
@@ -448,59 +448,130 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
 
   // Anchored popup window shown at the clicked point itself (DOM built with
   // textContent only — DB titles can never inject markup).
+  // Batch 76: military-HUD redesign — gunmetal body, threat edge bar,
+  // classification strip, Arabic-first title with on-demand auto-translation
+  // while the popup is open (stored translation reused when present).
   const buildPointPopup = (p: MapPoint): HTMLDivElement => {
     const threatColors: Record<string, string> = {
-      CRITICAL: "#d64545", HIGH: "#e07b39", MEDIUM: "#d9a441", LOW: "#9aa578",
+      CRITICAL: "#f87171", HIGH: "#fb923c", MEDIUM: "#facc15", LOW: "#34d399",
     };
+    const tl = typeof p.threat_level === "string" ? p.threat_level : "";
+    const threatCol = threatColors[tl] ?? "#2dd4bf";
+    const tAr = (p as { title_ar?: string | null }).title_ar || "";
+
     const wrap = document.createElement("div");
-    wrap.className = "space-y-1.5 p-3 text-start";
+    wrap.className = "abbad-popup-wrap space-y-2 p-3.5 text-start";
     wrap.dir = "auto";
+    wrap.style.cssText = `position:relative;border-inline-start:3px solid ${threatCol};overflow:hidden;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px),linear-gradient(165deg,rgba(20,38,58,.92),rgba(8,18,32,.96) 55%,rgba(10,22,38,.94))`;
+
+    const strip = document.createElement("div");
+    strip.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(45,212,191,.22);padding-bottom:6px";
+    const stripL = document.createElement("span");
+    stripL.style.cssText = "font-family:ui-monospace,Menlo,monospace;font-size:8.5px;font-weight:700;letter-spacing:.16em;color:rgba(94,234,212,.8)";
+    stripL.textContent = lang === "ar" ? "OSINT // مفتوح المصدر" : "OSINT // UNCLASSIFIED";
+    strip.appendChild(stripL);
+    const stripR = document.createElement("span");
+    stripR.dir = "ltr";
+    stripR.style.cssText = "font-family:ui-monospace,Menlo,monospace;font-size:8.5px;font-weight:700;letter-spacing:.14em;color:rgba(56,189,248,.75);text-align:end";
+    stripR.textContent = tl ? `${tl}${typeof p.threat_score === "number" && p.threat_score >= 0 ? ` · ${p.threat_score}` : ""}` : (p.kind || "").toUpperCase();
+    strip.appendChild(stripR);
+    wrap.appendChild(strip);
+
     const head = document.createElement("div");
-    head.className = "flex flex-wrap items-center gap-1.5 pe-6";
+    head.className = "flex flex-wrap items-center gap-1.5";
     const kind = document.createElement("span");
-    kind.style.cssText = "font-size:10px;font-weight:800;padding:1px 7px;border-radius:3px;border:1px solid hsl(var(--primary) / 0.5);color:hsl(var(--primary))";
+    kind.style.cssText = "font-size:10px;font-weight:800;padding:2px 8px;border-radius:3px;border:1px solid rgba(45,212,191,.55);color:#5eead4;background:rgba(45,212,191,.08)";
     kind.textContent = p.kind === "event" ? t("ai_events") : p.kind === "social_post" ? t("nav_social") : p.kind === "camera" ? t("cam_cameras") : t("nav_news");
     head.appendChild(kind);
-    const tl = typeof p.threat_level === "string" ? p.threat_level : "";
     if (tl) {
       const badge = document.createElement("span");
-      badge.style.cssText = `font-size:10px;font-weight:800;padding:1px 7px;border-radius:3px;color:#14100a;background:${threatColors[tl] ?? "#9aa578"}`;
-      badge.textContent = `${tl}${typeof p.threat_score === "number" ? ` · ${p.threat_score}` : ""}`;
+      badge.style.cssText = `font-size:10px;font-weight:800;padding:2px 8px;border-radius:3px;color:#0b1220;background:${threatCol}`;
+      badge.textContent = tl;
       head.appendChild(badge);
     }
     if (p.kind !== "camera") {
       const prec = document.createElement("span");
-      prec.style.cssText = "font-size:10px;padding:1px 7px;border-radius:3px;border:1px solid hsl(var(--border));color:hsl(var(--muted-foreground))";
+      const pcol = p.approx ? "#fbbf24" : "#34d399";
+      prec.style.cssText = `font-size:10px;font-weight:700;padding:2px 8px;border-radius:3px;border:1px solid ${pcol}66;color:${pcol};background:${pcol}14`;
       prec.textContent = p.approx ? t("map_approx") : t("map_verifiedCity");
       head.appendChild(prec);
     }
     wrap.appendChild(head);
+
     const h = document.createElement("h4");
-    h.style.cssText = "font-size:13px;font-weight:700;line-height:1.4";
-    h.textContent = (p as { title_ar?: string | null }).title_ar || p.title;  // Batch 62: Arabic title first
+    h.style.cssText = "font-size:14.5px;font-weight:800;line-height:1.5;color:#f0f7ff";
+    h.textContent = tAr || p.title;  // Batch 62: Arabic title first
     wrap.appendChild(h);
-    const meta = document.createElement("p");
-    meta.className = "text-[11px]";
-    meta.style.color = "hsl(var(--muted-foreground))";
-    meta.textContent = [p.source_name ?? "", p.time ? formatDate(p.time, lang) : ""].filter(Boolean).join(" · ");
-    wrap.appendChild(meta);
-    const coords = document.createElement("p");
-    coords.className = "font-mono text-[10px] tabular-nums";
-    coords.style.color = "hsl(var(--primary))";
-    coords.textContent = `${p.latitude.toFixed(4)}°, ${p.longitude.toFixed(4)}°`;
-    wrap.appendChild(coords);
+    const origLine = document.createElement("p");
+    origLine.style.cssText = "font-size:11px;line-height:1.45;color:rgba(165,199,230,.72);display:none";
+    origLine.textContent = p.title;
+    wrap.appendChild(origLine);
+    if (tAr && tAr !== p.title) origLine.style.display = "";
+    if (lang === "ar" && p.kind === "news" && !tAr) {
+      const trState = document.createElement("span");
+      trState.className = "animate-pulse";
+      trState.style.cssText = "display:inline-block;font-family:ui-monospace,Menlo,monospace;font-size:9.5px;font-weight:700;letter-spacing:.08em;color:#5eead4";
+      trState.textContent = "جارٍ ترجمة العنوان…";
+      wrap.appendChild(trState);
+      void (async () => {
+        try {
+          let tr: string | null = null;
+          const ex = await api.getTranslation(p.id, "ar");
+          if (ex.available && ex.translated_title) tr = ex.translated_title;
+          if (!tr) {
+            await api.translateArticle(p.id, "ar").catch(() => undefined);
+            for (let i = 0; i < 15 && !tr; i++) {
+              await new Promise((r) => setTimeout(r, 2000));
+              const g = await api.getTranslation(p.id, "ar");
+              if (g.available && g.translated_title) tr = g.translated_title;
+            }
+          }
+          if (tr && wrap.isConnected) {
+            h.textContent = tr;
+            if (tr !== p.title) origLine.style.display = "";
+          }
+        } catch { /* keep the original title */ }
+        finally { trState.remove(); }
+      })();
+    }
+
+    const div = document.createElement("div");
+    div.style.cssText = "height:1px;background:linear-gradient(90deg,transparent,rgba(45,212,191,.5),transparent)";
+    wrap.appendChild(div);
+
+    const metaRow = document.createElement("div");
+    metaRow.className = "flex flex-wrap items-center gap-1.5";
+    if (p.source_name) {
+      const sc = document.createElement("span");
+      sc.style.cssText = "font-size:10px;font-weight:700;padding:2px 8px;border-radius:3px;border:1px solid rgba(125,211,252,.35);color:#7dd3fc;background:rgba(56,189,248,.08)";
+      sc.textContent = p.source_name;
+      metaRow.appendChild(sc);
+    }
+    if (p.time) {
+      const tm = document.createElement("span");
+      tm.style.cssText = "font-size:10.5px;color:rgba(180,205,230,.85)";
+      tm.textContent = formatDate(p.time, lang);
+      metaRow.appendChild(tm);
+    }
+    const coords = document.createElement("span");
+    coords.dir = "ltr";
+    coords.style.cssText = "margin-inline-start:auto;font-family:ui-monospace,Menlo,monospace;font-size:10px;font-weight:700;color:#5eead4;border:1px solid rgba(45,212,191,.4);background:rgba(45,212,191,.07);padding:2px 7px;border-radius:3px;white-space:nowrap";
+    coords.textContent = `${Math.abs(p.latitude).toFixed(4)}° ${p.latitude >= 0 ? "N" : "S"} · ${Math.abs(p.longitude).toFixed(4)}° ${p.longitude >= 0 ? "E" : "W"}`;
+    metaRow.appendChild(coords);
+    wrap.appendChild(metaRow);
+
     const note = document.createElement("p");
-    note.className = "text-[10px] leading-snug";
-    note.style.color = "hsl(var(--muted-foreground))";
+    note.style.cssText = "font-size:10px;line-height:1.5;color:rgba(160,190,220,.78)";
     note.textContent = p.kind === "camera"
       ? `${t("map_provenance")}: ${p.coordinate_source}`
       : p.approx ? t("map_countryNote") : t("map_cityNote");
     wrap.appendChild(note);
+
     if (p.kind === "camera") {
       // Batch 60: snapshot preview + live-view button inside the point window.
       const stream = (p as { stream_url?: string | null }).stream_url ?? null;
       const box = document.createElement("div");
-      box.style.cssText = "position:relative;width:100%;aspect-ratio:16/9;margin-top:6px;background:#0a1622;border:1px solid hsl(var(--primary) / 0.45);overflow:hidden;border-radius:4px";
+      box.style.cssText = "position:relative;width:100%;aspect-ratio:16/9;margin-top:6px;background:#0a1622;border:1px solid rgba(45,212,191,.5);overflow:hidden;border-radius:8px";
       const img = document.createElement("img");
       img.alt = "";
       img.onerror = () => { box.style.display = "none"; };  // Batch 61: no snapshot -> no empty box
@@ -517,19 +588,19 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       const liveBtn = document.createElement("button");
       liveBtn.type = "button";
       liveBtn.textContent = stream ? "▶ بث مباشر — مشاهدة حية" : "مشاهدة الكاميرا";
-      liveBtn.style.cssText = "width:100%;margin-top:6px;padding:6px 10px;font-size:12px;font-weight:800;color:#06202b;background:linear-gradient(90deg,#22d3ee,#2dd4bf);border:none;border-radius:4px;cursor:pointer";
+      liveBtn.style.cssText = "width:100%;margin-top:6px;padding:7px 10px;font-size:12px;font-weight:800;color:#06202b;background:linear-gradient(90deg,#22d3ee,#2dd4bf);border:none;border-radius:8px;cursor:pointer;box-shadow:0 4px 14px rgba(45,212,191,.25)";
       liveBtn.addEventListener("click", () => setViewingCam({
         id: p.id, name: p.title, source_url: p.url, stream_url: stream, location_name: p.city ?? null,
       } as CameraItem));
       wrap.appendChild(liveBtn);
     }
+
     const links = document.createElement("div");
-    links.className = "flex flex-wrap gap-3 pt-1";
+    links.className = "flex flex-wrap items-center gap-2 pt-0.5";
     if (p.kind === "news") {
       const a = document.createElement("a");
       a.href = `/news/${p.id}`;
-      a.className = "text-[12px] font-bold hover:underline";
-      a.style.color = "hsl(var(--primary))";
+      a.style.cssText = "display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:#04222b;background:linear-gradient(90deg,#2dd4bf,#22d3ee);padding:6px 12px;border-radius:6px;text-decoration:none;box-shadow:0 4px 14px rgba(45,212,191,.25)";
       a.textContent = t("map_openArticle");
       links.appendChild(a);
     }
@@ -538,14 +609,14 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       a.href = p.url;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
-      a.className = "text-[12px] hover:underline";
-      a.style.color = "hsl(var(--primary))";
-      a.textContent = t("originalLink");
+      a.style.cssText = "display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#5eead4;border:1px solid rgba(45,212,191,.45);padding:6px 12px;border-radius:6px;text-decoration:none;background:rgba(45,212,191,.06)";
+      a.textContent = `${t("originalLink")} ↗`;
       links.appendChild(a);
     }
     if (links.childNodes.length) wrap.appendChild(links);
     return wrap;
   };
+
   pointsRef.current = points;
   newsPointsRef.current = newsPoints;
   popupBuilderRef.current = buildPointPopup;
@@ -888,7 +959,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     }
     const open = () => {
       popupRef.current?.remove();
-      const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: false, maxWidth: "340px", offset: 16 })
+      const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: false, maxWidth: "360px", offset: 16 })  // Batch 76
         .setLngLat([selected.longitude, selected.latitude])
         .setDOMContent(buildPointPopup(selected))
         .addTo(map);
