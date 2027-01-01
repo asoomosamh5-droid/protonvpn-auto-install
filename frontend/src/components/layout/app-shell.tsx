@@ -9,15 +9,12 @@ import {
   BellRing,
   Bookmark,
   BrainCircuit,
-  CalendarDays,
   ClipboardList,
   Crosshair,
   Database,
   FileJson,
   FileText,
   Globe2,
-  History,
-  Images,
   LayoutDashboard,
   LayoutGrid,
   LogOut,
@@ -25,7 +22,6 @@ import {
   Network,
   Newspaper,
   Radio,
-  Satellite,
   Search,
   Settings,
   ShieldAlert,
@@ -68,15 +64,9 @@ const PRIMARY: NavItem[] = [
 ];
 
 const MORE_GROUPS: { key: DictKey; items: NavItem[] }[] = [
-  {
-    key: "nav_more_regions",
-    items: [
-      { href: "/media", key: "nav_media", icon: Images },
-      { href: "/satellite", key: "nav_satellite", icon: Satellite },
-      { href: "/events", key: "nav_events", icon: CalendarDays },
-      { href: "/timeline", key: "nav_timeline", icon: History },
-    ],
-  },
+  // Batch 84: regions group removed from the sidebar — media merged
+  // into the /news hub tabs; satellite/events/timeline pages stay
+  // reachable (dashboard panels, search, direct URLs).
   {
     key: "nav_more_analysis",
     items: [

@@ -1,7 +1,7 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { MediaGallery } from "@/components/feed/media-gallery";
-
-export default function MediaPage() {
-  return <MediaGallery />;
+// Batch 84: media center merged into the /news hub ("الأخبار")
+// as the «المركز الإعلامي» tab. Old links keep working.
+export default function Page() {
+  redirect("/news?tab=media");
 }

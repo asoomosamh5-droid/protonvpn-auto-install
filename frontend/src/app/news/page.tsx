@@ -9,17 +9,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Globe, Globe2, MapPin, Newspaper, Share2 } from "lucide-react";  // Batch 83: +Share2
+import { Globe, Globe2, Images, MapPin, Newspaper, Share2 } from "lucide-react";  // Batch 83/84: +Share2 +Images
 
 import { NewsFeed } from "@/components/feed/news-feed";
 import { MonitoringRules } from "@/components/feed/monitoring-rules";  // Batch 83: social tab
 import { SocialFeed } from "@/components/feed/social-feed";  // Batch 83: social monitoring merged here
+import { MediaGallery } from "@/components/feed/media-gallery";  // Batch 84: media center merged here
 import { LoadingState } from "@/components/feed/states";
 import { PageHeader } from "@/components/ui/page-header";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-type NewsTab = "all" | "yemen" | "middle-east" | "world" | "social";  // Batch 83: +social
+type NewsTab = "all" | "yemen" | "middle-east" | "world" | "social" | "media";  // Batch 83/84: +social +media
 
 function NewsWithTabs() {
   const { t } = useI18n();
@@ -29,7 +30,7 @@ function NewsWithTabs() {
   const sort = sp.get("sort") || "";
   const raw = sp.get("tab") || "";
   const tab: NewsTab =
-    raw === "yemen" || raw === "middle-east" || raw === "world" || raw === "social" ? raw  // Batch 83: +social
+    raw === "yemen" || raw === "middle-east" || raw === "world" || raw === "social" || raw === "media" ? raw  // Batch 83/84
     : cc === "YE" ? "yemen"
     : rc === "middle_east" ? "middle-east"
     : sort === "fetched_desc" ? "world"
@@ -45,6 +46,7 @@ function NewsWithTabs() {
     { id: "middle-east", label: t("nav_middleEast"), href: "/news?tab=middle-east", icon: Globe2 },
     { id: "world", label: t("nav_world"), href: "/news?tab=world", icon: Globe },
     { id: "social", label: t("nav_social"), href: "/news?tab=social", icon: Share2 },  // Batch 83
+    { id: "media", label: t("nav_media"), href: "/news?tab=media", icon: Images },  // Batch 84
   ];
   return (
     <>
@@ -68,7 +70,9 @@ function NewsWithTabs() {
           </Link>
         ))}
       </div>
-      {tab === "social" ? (
+      {tab === "media" ? (  // Batch 84: media center tab
+        <MediaGallery />
+      ) : tab === "social" ? (
         <div className="space-y-8">
           <SocialFeed />
           <MonitoringRules />

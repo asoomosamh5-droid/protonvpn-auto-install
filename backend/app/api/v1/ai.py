@@ -370,8 +370,17 @@ class ChatRequest(BaseModel):
 
 
 @router.post("/chat")
-async def ai_chat(payload: ChatRequest, request: Request, user: User = Depends(require_permission("ai:use"))):
-    provider = get_provider()
+# Batch 84: chat is READ-ONLY Q&A over platform data — gated by
+# ai:read (every approved account) instead of ai:use, whose
+# absence on VIEWER accounts 403-broke the dashboard assistant
+# while the rest of the platform worked. Owner directive:
+# the assistant must always answer. Write/costly AI actions
+# (summarize/translate/analyze) keep the ai:use gate.
+async def ai_chat(payload: ChatRequest, request: Request, user: User = Depends(require_permission("ai:read"))):
+    try:  # Batch 84: provider resolution must never break chat
+        provider = get_provider()
+    except Exception:
+        provider = None
     async with AsyncSessionLocal() as session:
         try:
             result = await rag_chat(session, payload.message, provider,
@@ -412,12 +421,15 @@ async def ai_chat(payload: ChatRequest, request: Request, user: User = Depends(r
                       "provider": provider.name if provider else result.get("provider"),
                       "model": provider.model if provider else result.get("model"),
                       "note": "platform_assistant_db_grounded"}
-        await log_action(session, user_id=user.id, action="ai_chat.ask",
-                         resource_type="ai_chat", resource_id=None,
-                         details={"status": result.get("status"),
-                                  "evidence": len(result.get("citations", []))},
-                         user_agent=request.headers.get("user-agent"))
-        await session.commit()
+        try:  # Batch 84: audit failure must never break the chat answer
+            await log_action(session, user_id=user.id, action="ai_chat.ask",
+                             resource_type="ai_chat", resource_id=None,
+                             details={"status": result.get("status"),
+                                      "evidence": len(result.get("citations", []))},
+                             user_agent=request.headers.get("user-agent"))
+            await session.commit()
+        except Exception:
+            await session.rollback()
     return result
 
 
