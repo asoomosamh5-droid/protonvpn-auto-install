@@ -29,6 +29,7 @@ export function useLiveFeed(): LiveStatus {
   const [status, setStatus] = useState<LiveStatus>("connecting");
   const queryClient = useQueryClient();
   const retryRef = useRef(1000);
+  const failedRef = useRef(0);  // Batch 78: consecutive failures since last open
 
   useEffect(() => {
     let socket: WebSocket | null = null;
@@ -37,12 +38,14 @@ export function useLiveFeed(): LiveStatus {
 
     const connect = () => {
       if (closed) return;
-      setStatus("connecting");
+      // Batch 78: do not flip back to "connecting" at each attempt start —
+      // status is decided on close/open so the badge stops strobing.
       const token = getToken();
       const qs = token ? `?token=${encodeURIComponent(token)}` : "";
       socket = new WebSocket(`${getWsUrl()}${qs}`);
       socket.onopen = () => {
         retryRef.current = 1000;
+        failedRef.current = 0;  // Batch 78
         setStatus("live");
       };
       socket.onmessage = () => {
@@ -59,7 +62,11 @@ export function useLiveFeed(): LiveStatus {
       socket.onerror = () => socket?.close();
       socket.onclose = () => {
         if (closed) return;
-        setStatus("disconnected");
+        failedRef.current += 1;  // Batch 78
+        // Stay "connecting" through the first reconnect attempts (backend
+        // waking/restarting drops the socket every cycle); only declare
+        // "disconnected" after 3 consecutive failures without an open.
+        setStatus(failedRef.current >= 3 ? "disconnected" : "connecting");
         timer = setTimeout(connect, retryRef.current);
         retryRef.current = Math.min(retryRef.current * 2, 30000);
       };

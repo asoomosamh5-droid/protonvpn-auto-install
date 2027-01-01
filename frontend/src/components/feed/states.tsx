@@ -1,6 +1,8 @@
 "use client";
 
-import { SearchX, ShieldAlert } from "lucide-react";
+import { useEffect, useRef } from "react";
+
+import { SearchX, ShieldAlert } from "lucide-react";  // Batch 78: auto-retry
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -27,11 +29,20 @@ export function LoadingState({ rows = 5 }: { rows?: number }) {
 
 export function ErrorState({ onRetry }: { onRetry?: () => void }) {
   const { t } = useI18n();
+  // Batch 78: auto-retry every 6s while mounted. The usual cause is the
+  // free-tier backend waking from sleep or restarting — the page must
+  // recover by itself instead of waiting for a manual button press.
+  const retryRef = useRef(onRetry);
+  retryRef.current = onRetry;
+  useEffect(() => {
+    const id = window.setInterval(() => retryRef.current?.(), 6000);
+    return () => window.clearInterval(id);
+  }, []);
   return (
     <Card className="surface-card p-8 text-center space-y-3">
       <ShieldAlert className="mx-auto h-8 w-8 text-destructive/70" aria-hidden="true" />
       <p className="text-destructive font-semibold">{t("errorTitle")}</p>
-      <p className="text-sm text-muted-foreground">{t("loading")}</p>
+      <p className="text-sm text-muted-foreground animate-pulse">{t("errorReconnecting")}</p>  {/* Batch 78 */}
       {onRetry && (
         <Button variant="outline" onClick={onRetry}>
           {t("retry")}

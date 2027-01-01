@@ -67,34 +67,51 @@ export function clearTokens(): void {
   setToken(null, null);
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<RefreshOutcome> | null = null;  // Batch 78: tri-state refresh
 
 /** Silent access-token rotation (Part 22): exchange the stored refresh
  *  token for a fresh pair. The access token keeps its remember-me tier;
  *  the rotated refresh token is stored in sessionStorage only and the
  *  presented one is consumed server-side (one-time rotation). */
-export function refreshAccessToken(): Promise<boolean> {
+export type RefreshOutcome = "ok" | "rejected" | "transient";
+
+/** Batch 78: tri-state refresh. "transient" = network error / timeout /
+ *  5xx while the free-tier backend sleeps or restarts — the session must
+ *  survive that (previously any failed refresh wiped the tokens and the
+ *  platform appeared to "disconnect suddenly" mid-session). Only a
+ *  definitive 401/403 from the refresh endpoint means session death. */
+export function refreshAccessTokenDetailed(): Promise<RefreshOutcome> {
   if (refreshInFlight) return refreshInFlight;
-  refreshInFlight = (async () => {
+  refreshInFlight = (async (): Promise<RefreshOutcome> => {
+    const refresh = getRefreshToken();
+    if (!refresh) return "rejected";
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30000);
     try {
-      const refresh = getRefreshToken();
-      if (!refresh) return false;
       const res = await fetch(`${API_BASE}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: refresh }),
+        signal: ctrl.signal,
       });
-      if (!res.ok) return false;
-      const tokens = (await res.json()) as { access_token: string; refresh_token: string };
-      setToken(tokens.access_token, tokens.refresh_token, accessTokenRemembered());
-      return true;
+      if (res.ok) {
+        const tokens = (await res.json()) as { access_token: string; refresh_token: string };
+        setToken(tokens.access_token, tokens.refresh_token, accessTokenRemembered());
+        return "ok";
+      }
+      return res.status === 401 || res.status === 403 ? "rejected" : "transient";
     } catch {
-      return false;
+      return "transient";
     } finally {
+      clearTimeout(timer);
       refreshInFlight = null;
     }
   })();
   return refreshInFlight;
+}
+
+export async function refreshAccessToken(): Promise<boolean> {
+  return (await refreshAccessTokenDetailed()) === "ok";
 }
 
 function notifySessionExpired(): void {
@@ -112,20 +129,86 @@ export class ApiError extends Error {
   }
 }
 
+/* -------- Batch 78: ride out free-tier backend sleep / restarts --------
+ * Render free web services sleep after ~15 min idle; waking takes
+ * 30-60s+. Previously: no fetch timeout, no retry at this layer, and
+ * React Query gave up after 1 retry → instant dead-end error screens
+ * ("غير متصل / FAULT / حدث خطأ") while the user's internet was fine.
+ * Now idempotent requests retry internally with backoff, and every
+ * fetch has a hard timeout so a hung wake-up cannot freeze the UI. */
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const callerSignal = init.signal;
+  const onCallerAbort = () => ctrl.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) ctrl.abort();
+    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } catch (e) {
+    if (callerSignal?.aborted) throw e; // genuine cancellation (unmount) — never retry
+    if (ctrl.signal.aborted) throw new ApiError(0, "Request timed out");
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    if (callerSignal) callerSignal.removeEventListener("abort", onCallerAbort);
+  }
+}
+
+/** True for failures that usually heal themselves: timeouts, network
+ *  errors, and gateway/availability statuses while a backend wakes. */
+export function isTransientApiError(error: unknown): boolean {
+  if (error instanceof ApiError) return [0, 408, 425, 429, 500, 502, 503, 504].includes(error.status);
+  return error instanceof TypeError; // fetch network failure
+}
+
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+
+async function fetchTransientRetry(url: string, init: RequestInit, idempotent: boolean): Promise<Response> {
+  const maxAttempts = idempotent ? 3 : 1;
+  const timeoutMs = idempotent ? 25000 : 45000;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const res = await fetchWithTimeout(url, init, timeoutMs);
+      if (!TRANSIENT_STATUSES.has(res.status) || attempt === maxAttempts - 1) return res;
+      lastError = new ApiError(res.status, res.statusText);
+    } catch (e) {
+      if (init.signal?.aborted) throw e;
+      if ((e instanceof ApiError && e.status === 0) || e instanceof TypeError) lastError = e;
+      else throw e;
+      if (attempt === maxAttempts - 1) throw lastError;
+    }
+    await sleep(attempt === 0 ? 2000 : 5000);
+  }
+  throw lastError ?? new ApiError(503, "Service unavailable");
+}
+
 const AUTH_ENTRY = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/password-reset"];
 
 async function request<T>(path: string, init: RequestInit = {}, auth = false): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const token = getToken();
   if ((auth || token) && token) headers.Authorization = `Bearer ${token}`;
-  const merged = { ...init, headers: { ...headers, ...(init.headers as object) } };
-  let res = await fetch(`${API_BASE}${path}`, merged);
+  const method = (init.method ?? "GET").toUpperCase();
+  const idempotent = method === "GET" || method === "HEAD";
+  const buildInit = (): RequestInit => ({ ...init, headers: { ...headers, ...(init.headers as object) } });
+  let res = await fetchTransientRetry(`${API_BASE}${path}`, buildInit(), idempotent);  // Batch 78
   if (res.status === 401 && token && !AUTH_ENTRY.some((p) => path.startsWith(p))) {
-    if (await refreshAccessToken()) {
+    const outcome = await refreshAccessTokenDetailed();  // Batch 78: tri-state
+    if (outcome === "ok") {
       headers.Authorization = `Bearer ${getToken()}`;
-      res = await fetch(`${API_BASE}${path}`, { ...init, headers: { ...headers, ...(init.headers as object) } });
-    } else {
+      res = await fetchTransientRetry(`${API_BASE}${path}`, buildInit(), idempotent);
+    } else if (outcome === "rejected") {
       notifySessionExpired();
+    } else {
+      // Backend asleep/restarting: keep the session, let React Query retry.
+      throw new ApiError(503, "Backend unreachable (waking up); session preserved");
     }
   }
   if (!res.ok) {

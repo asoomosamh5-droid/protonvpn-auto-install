@@ -138,17 +138,20 @@ function TopbarClock() {
 }
 
 function SystemHealthDot() {
-  const health = useQuery({ queryKey: ["top-health"], queryFn: api.getHealth, refetchInterval: 30000, retry: 1 });  // Batch 60: ride out backend cold-start blips
+  const health = useQuery({ queryKey: ["top-health"], queryFn: api.getHealth, refetchInterval: 30000 });  // Batch 78: global smart retry rides out cold starts
   const ok = health.data?.status === "ok" || health.data?.status === "healthy";
-  const level = health.isError ? "FAULT" : ok ? "READY" : "CHECK";
-  const cls = health.isError
+  // Batch 78: FAULT only after 3+ consecutive failures — one failed poll
+  // while the free backend wakes must not scream FAULT (CHECK/amber instead).
+  const fault = health.isError && health.failureCount >= 3;
+  const level = fault ? "FAULT" : ok && !health.isError ? "READY" : "CHECK";
+  const cls = fault
     ? "border-red-600/40 bg-red-600/10 text-red-700 dark:border-red-400/50 dark:bg-red-400/10 dark:text-red-300"
     : ok
       ? "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:border-emerald-400/50 dark:bg-emerald-400/10 dark:text-emerald-300"
       : "border-amber-600/40 bg-amber-600/10 text-amber-700 dark:border-amber-400/50 dark:bg-amber-400/10 dark:text-amber-300";
   return (
     <Link href="/system-health" title={health.data?.status ?? ""} className={cn("inline-flex items-center gap-1.5 border px-2 py-1 font-mono text-[9px] font-bold tracking-[0.25em]", cls)}>
-      <span className={cn("h-1.5 w-1.5 rounded-full", health.isError ? "bg-red-500" : ok ? "bg-emerald-400 shadow-[0_0_8px_hsl(150,62%,48%/0.8)]" : "bg-amber-400 animate-pulse")} />
+      <span className={cn("h-1.5 w-1.5 rounded-full", fault ? "bg-red-500" : ok && !health.isError ? "bg-emerald-400 shadow-[0_0_8px_hsl(150,62%,48%/0.8)]" : "bg-amber-400 animate-pulse")} />  {/* Batch 78 */}
       <span className="hidden sm:inline" dir="ltr">{level}</span>
     </Link>
   );

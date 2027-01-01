@@ -5,13 +5,26 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 
 import { LanguageProvider } from "@/lib/i18n";
+import { ApiError, isTransientApiError } from "@/lib/api";  // Batch 78
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 },
+          queries: {
+            staleTime: 30_000,
+            refetchOnWindowFocus: false,
+            refetchOnReconnect: true,
+            // Batch 78: ride out free-tier cold starts/restarts with backoff
+            // instead of dying after 1 retry; never retry hard 4xx.
+            retry: (failureCount: number, error: unknown) => {
+              if (error instanceof ApiError && error.status >= 400 && error.status < 500 && ![408, 425, 429].includes(error.status)) return false;
+              if (isTransientApiError(error)) return failureCount < 3;
+              return failureCount < 2;
+            },
+            retryDelay: (attemptIndex: number) => Math.min(2000 * 2 ** attemptIndex, 12000),
+          },
         },
       }),
   );
