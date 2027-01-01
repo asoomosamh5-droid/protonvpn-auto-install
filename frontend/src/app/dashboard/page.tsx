@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 
-import { api, type CameraItem, type EventBrief, type NewsArticle } from "@/lib/api";
+import { ApiError, api, type CameraItem, type EventBrief, type NewsArticle } from "@/lib/api";  // Batch 83: ApiError for precise chat errors
 import { useI18n } from "@/lib/i18n";
 import { formatDate, formatNumber, timeAgo } from "@/lib/format";
 import { isShownArabic, scheduleAutoTranslate } from "@/lib/news-ar";  // Batch 60
@@ -129,11 +129,27 @@ export default function DashboardPage() {
     setChatMsgs((ms) => [...ms, { role: "user", content: q }]);
     setChatSending(true);
     try {
-      const r = await api.aiChat(q, history);
+      let r;
+      try {
+        r = await api.aiChat(q, history);
+      } catch (e1) {
+        // Batch 83: one retry on transient failures (cold backend);
+        // auth/permission errors surface at once with their reason.
+        if (e1 instanceof ApiError && (e1.status === 401 || e1.status === 403)) throw e1;
+        await new Promise((res) => setTimeout(res, 1800));
+        r = await api.aiChat(q, history);
+      }
       const answer = r.answer || "لم أجد إجابة موثقة من قاعدة بيانات المنصة لهذا السؤال — جرّب صياغة أخرى، أو اسأل عن أخبار اليمن أو حالة المنصة أو شرح أي صفحة.";
       setChatMsgs((ms) => [...ms, { role: "assistant", content: answer, cites: (r.citations ?? []) as ChatMsg["cites"] }]);
-    } catch {
-      setChatMsgs((ms) => [...ms, { role: "assistant", content: "تعذّر الاتصال بمساعد المنصة الآن — تحقق من الاتصال ثم حاول مجدداً." }]);
+    } catch (e) {
+      const detail = e instanceof ApiError
+        ? (e.status === 403
+            ? "صلاحية الذكاء الاصطناعي (ai:use) غير مفعّلة لهذا الحساب. الحل: من «إدارة المستخدمين» امنح حسابك دور «محلل» أو «محرر» أو «أدمن» ثم أعد المحاولة."
+            : e.status === 401
+              ? "انتهت الجلسة — سجّل الدخول مجدداً ثم اسأل."
+              : `خطأ من الخادم (${e.status}): ${e.message || "غير معروف"}`)
+        : "تعذّر الاتصال بمساعد المنصة الآن — تحقق من الاتصال ثم حاول مجدداً.";
+      setChatMsgs((ms) => [...ms, { role: "assistant", content: detail }]);
     } finally {
       setChatSending(false);
     }

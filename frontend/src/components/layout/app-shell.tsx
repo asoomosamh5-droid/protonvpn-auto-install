@@ -28,7 +28,6 @@ import {
   Satellite,
   Search,
   Settings,
-  Share2,
   ShieldAlert,
   Sun,
   Tv,
@@ -72,7 +71,6 @@ const MORE_GROUPS: { key: DictKey; items: NavItem[] }[] = [
   {
     key: "nav_more_regions",
     items: [
-      { href: "/social", key: "nav_social", icon: Share2 },
       { href: "/media", key: "nav_media", icon: Images },
       { href: "/satellite", key: "nav_satellite", icon: Satellite },
       { href: "/events", key: "nav_events", icon: CalendarDays },

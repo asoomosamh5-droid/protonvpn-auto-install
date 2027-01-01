@@ -1,13 +1,7 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { SocialFeed } from "@/components/feed/social-feed";
-import { MonitoringRules } from "@/components/feed/monitoring-rules";
-
-export default function SocialPage() {
-  return (
-    <div className="space-y-8">
-      <SocialFeed />
-      <MonitoringRules />
-    </div>
-  );
+// Batch 83: social monitoring merged into the /news hub ("الأخبار")
+// as the «مراقبة التواصل الاجتماعي» tab. Old links keep working.
+export default function Page() {
+  redirect("/news?tab=social");
 }

@@ -9,15 +9,17 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Globe, Globe2, MapPin, Newspaper } from "lucide-react";
+import { Globe, Globe2, MapPin, Newspaper, Share2 } from "lucide-react";  // Batch 83: +Share2
 
 import { NewsFeed } from "@/components/feed/news-feed";
+import { MonitoringRules } from "@/components/feed/monitoring-rules";  // Batch 83: social tab
+import { SocialFeed } from "@/components/feed/social-feed";  // Batch 83: social monitoring merged here
 import { LoadingState } from "@/components/feed/states";
 import { PageHeader } from "@/components/ui/page-header";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-type NewsTab = "all" | "yemen" | "middle-east" | "world";
+type NewsTab = "all" | "yemen" | "middle-east" | "world" | "social";  // Batch 83: +social
 
 function NewsWithTabs() {
   const { t } = useI18n();
@@ -27,7 +29,7 @@ function NewsWithTabs() {
   const sort = sp.get("sort") || "";
   const raw = sp.get("tab") || "";
   const tab: NewsTab =
-    raw === "yemen" || raw === "middle-east" || raw === "world" ? raw
+    raw === "yemen" || raw === "middle-east" || raw === "world" || raw === "social" ? raw  // Batch 83: +social
     : cc === "YE" ? "yemen"
     : rc === "middle_east" ? "middle-east"
     : sort === "fetched_desc" ? "world"
@@ -42,6 +44,7 @@ function NewsWithTabs() {
     { id: "yemen", label: t("nav_yemen"), href: "/news?tab=yemen", icon: MapPin },
     { id: "middle-east", label: t("nav_middleEast"), href: "/news?tab=middle-east", icon: Globe2 },
     { id: "world", label: t("nav_world"), href: "/news?tab=world", icon: Globe },
+    { id: "social", label: t("nav_social"), href: "/news?tab=social", icon: Share2 },  // Batch 83
   ];
   return (
     <>
@@ -65,7 +68,14 @@ function NewsWithTabs() {
           </Link>
         ))}
       </div>
-      <NewsFeed key={tab} preset={preset} />
+      {tab === "social" ? (
+        <div className="space-y-8">
+          <SocialFeed />
+          <MonitoringRules />
+        </div>
+      ) : (
+        <NewsFeed key={tab} preset={preset} />
+      )}
     </>
   );
 }

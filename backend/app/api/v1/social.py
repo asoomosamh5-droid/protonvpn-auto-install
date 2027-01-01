@@ -132,6 +132,10 @@ async def social_jobs(limit: int = Query(20, ge=1, le=100)):
                 CollectionJob.monitoring_rule_id.is_not(None),
                 NewsSource.type.in_(SOCIAL_SOURCE_TYPES),
             ))
+            .where(or_(  # Batch 83: hide historical not-configured failure spam
+                CollectionJob.error_message.is_(None),
+                ~CollectionJob.error_message.ilike("%ConnectorNotConfiguredError%"),
+            ))
             .order_by(CollectionJob.created_at.desc())
             .limit(limit)
         )

@@ -373,8 +373,17 @@ class ChatRequest(BaseModel):
 async def ai_chat(payload: ChatRequest, request: Request, user: User = Depends(require_permission("ai:use"))):
     provider = get_provider()
     async with AsyncSessionLocal() as session:
-        result = await rag_chat(session, payload.message, provider,
-                                history=[t.model_dump() for t in payload.history])
+        try:
+            result = await rag_chat(session, payload.message, provider,
+                                    history=[t.model_dump() for t in payload.history])
+        except Exception:
+            # Batch 83: a retrieval failure must never 500 the chat —
+            # the platform assistant below still answers grounded
+            # platform questions (counts/status/guides/breaking).
+            result = {"status": "insufficient_information", "answer": None,
+                      "citations": [], "evidence_found": False,
+                      "ai_generated": False, "provider": None, "model": None,
+                      "note": "retrieval_error_fallback"}
         # Batch 82: deterministic platform assistant fills the gaps so
         # chat always answers about the platform (counts, status, page
         # guides, Yemen/breaking briefings) even with NO LLM configured.
