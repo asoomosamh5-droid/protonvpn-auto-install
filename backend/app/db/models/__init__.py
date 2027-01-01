@@ -45,6 +45,18 @@ class User(Base, TimestampMixin):
     audit_logs = relationship("AuditLog", back_populates="user")
 
 
+class EmailVerificationCode(Base, TimestampMixin):
+    """Batch 85: hashed 6-digit registration verification code (one
+    row per email; replaced on re-request, deleted on use/expiry)."""
+    __tablename__ = "email_verification_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
 class Role(Base):
     __tablename__ = "roles"
 

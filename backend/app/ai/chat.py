@@ -123,7 +123,7 @@ def _eff_threat_level(article) -> Optional[str]:
 
 
 async def retrieve_evidence(session: AsyncSession, message: str, limit: int = 8) -> list[dict]:
-    tokens = [t for t in tokenize(message) if len(t) >= 3][:12]
+    tokens = [t for t in tokenize(message) if len(t) >= 3][:8]  # Batch 85: bounded fan-out (was 12)
     evidence: list[dict] = []
     window = parse_temporal_window(message)
     cutoff = None

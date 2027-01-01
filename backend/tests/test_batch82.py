@@ -105,42 +105,80 @@ def test_context_text_uses_counts(fake_counts):
     assert "5528" in ctx or "5,528" in ctx.replace(",", "") or "5000" in ctx
 
 
-def test_chat_endpoint_integration_if_db_available():
-    """Real endpoint check; skips when no Postgres is reachable
-    (sandbox without a server), runs in CI/dev with a DB."""
+@pytest.fixture(scope="module")
+def db_client():
+    """Single-loop client (like uvicorn) with boot seeds/scheduler
+    neutered — a bare TestClient spawns a fresh event loop per
+    request, stranding pooled asyncpg connections (harness artifact
+    that 503s the auth gate intermittently). Skips without a DB."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    import argus_import
+    import seed_sources
+    import app.services.scheduler as scheduler_mod
+    from app.core.config import settings as _settings
+
     try:
-        from fastapi.testclient import TestClient
-        from sqlalchemy import delete, select
+        from sqlalchemy import create_engine
 
-        from app.core.config import settings
-        from app.core.database import AsyncSessionLocal
-        from app.core.security import create_access_token, get_password_hash
-        from app.db.models import User
-        from app.main import app
-
-        settings.ollama_enabled = False
-        settings.openai_api_key = ""
-        settings.ai_provider = "auto"
-        email = f"b82-{uuid.uuid4().hex[:8]}@example.com"
-
-        async def _mk():
-            async with AsyncSessionLocal() as s:
-                u = User(email=email, hashed_password=get_password_hash("b82-pass-123"),
-                         is_active=True, account_status="active")
-                s.add(u)
-                await s.commit()
-                await s.refresh(u)
-                return u.id
-
-        uid = asyncio.new_event_loop().run_until_complete(_mk())
+        eng = create_engine(_settings.sync_database_url)
+        with eng.connect():
+            pass
+        eng.dispose()
     except Exception:
         pytest.skip("no reachable test database in this environment")
 
+    saved = (seed_sources._seed_cameras, seed_sources._seed_managed_sources,
+             argus_import.import_argus_cameras, scheduler_mod.start_scheduler)
+
+    async def _noop(*a, **k):
+        return 0
+
+    seed_sources._seed_cameras = _noop
+    seed_sources._seed_managed_sources = _noop
+    argus_import.import_argus_cameras = _noop
+    scheduler_mod.start_scheduler = lambda: None
     try:
-        client = TestClient(app, raise_server_exceptions=False)
+        with TestClient(app, raise_server_exceptions=False) as c:
+            yield c
+    finally:
+        (seed_sources._seed_cameras, seed_sources._seed_managed_sources,
+         argus_import.import_argus_cameras, scheduler_mod.start_scheduler) = saved
+
+
+def test_chat_endpoint_integration_if_db_available(db_client, monkeypatch):
+    """Real endpoint check against a reachable Postgres."""
+    from app.core.config import settings
+    from app.core.security import create_access_token, get_password_hash
+    from sqlalchemy import delete
+
+    from app.db.models import User
+
+    monkeypatch.setattr(settings, "ollama_enabled", False)
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(settings, "ai_provider", "auto")
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    eng = create_engine(settings.sync_database_url)
+    Session = sessionmaker(bind=eng)
+    email = f"b82-{uuid.uuid4().hex[:8]}@example.com"
+    s = Session()
+    try:
+        u = User(email=email, hashed_password=get_password_hash("b82-pass-123"),
+                 is_active=True, account_status="active", is_superuser=True)
+        s.add(u)
+        s.commit()
+        uid = u.id
+    finally:
+        s.close()
+    try:
         h = {"Authorization": f"Bearer {create_access_token({'sub': str(uid)})}"}
-        r = client.post("/api/v1/ai/chat", headers=h,
-                        json={"message": "كم مصدر أخبار لدى المنصة؟"})
+        r = db_client.post("/api/v1/ai/chat", headers=h,
+                           json={"message": "كم مصدر أخبار لدى المنصة؟"})
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["status"] == "ok"
@@ -148,8 +186,10 @@ def test_chat_endpoint_integration_if_db_available():
         assert d.get("ai_generated") is False
         assert d.get("answer")
     finally:
-        async def _del():
-            async with AsyncSessionLocal() as s:
-                await s.execute(delete(User).where(User.id == uid))
-                await s.commit()
-        asyncio.new_event_loop().run_until_complete(_del())
+        s = Session()
+        try:
+            s.execute(delete(User).where(User.id == uid))
+            s.commit()
+        finally:
+            s.close()
+            eng.dispose()

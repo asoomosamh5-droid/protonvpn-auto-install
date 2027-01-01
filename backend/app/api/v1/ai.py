@@ -5,7 +5,7 @@ request handlers). Status exposes provider/model/health only — never keys.
 """
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone  # Batch 85: +timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy import text as sql_text
 
-from app.ai.chat import chat as rag_chat, retrieve_evidence
+from app.ai.chat import chat as rag_chat, detect_intent, retrieve_evidence  # Batch 85: +detect_intent
 from app.ai.jobs import JOB_TYPES, enqueue_ai_job
 from app.ai.providers import KeylessMTProvider, ProviderNotConfiguredError, get_provider, get_providers  # Batch 81
 from app.api.deps import get_current_user, require_permission
@@ -382,45 +382,79 @@ async def ai_chat(payload: ChatRequest, request: Request, user: User = Depends(r
     except Exception:
         provider = None
     async with AsyncSessionLocal() as session:
+        # Batch 85: platform intents answer FIRST from cheap indexed
+        # count queries (sub-second even on a huge production DB).
+        # The pre-B85 order ran full evidence retrieval first — up to
+        # a dozen tokenised LIKE scans across news/social/entities —
+        # which on the production database blew past the client's 45s
+        # timeout on EVERY message, surfacing as a generic connection
+        # error while the rest of the platform worked (verified by a
+        # live local-Postgres diagnosis). Retrieval now runs only for
+        # free-form questions, under a hard 12s budget, and the
+        # deterministic platform assistant still backstops failures.
+        _intent = None
         try:
-            result = await rag_chat(session, payload.message, provider,
-                                    history=[t.model_dump() for t in payload.history])
+            _intent = detect_intent(payload.message)
         except Exception:
-            # Batch 83: a retrieval failure must never 500 the chat —
-            # the platform assistant below still answers grounded
-            # platform questions (counts/status/guides/breaking).
-            result = {"status": "insufficient_information", "answer": None,
-                      "citations": [], "evidence_found": False,
-                      "ai_generated": False, "provider": None, "model": None,
-                      "note": "retrieval_error_fallback"}
-        # Batch 82: deterministic platform assistant fills the gaps so
-        # chat always answers about the platform (counts, status, page
-        # guides, Yemen/breaking briefings) even with NO LLM configured.
-        # Exact DB answers win over a generative answer for matched
-        # platform intents; deterministic DB ranking (threat/summary)
-        # and free-form LLM answers are otherwise untouched.
-        try:
-            from app.ai.platform_assistant import answer as _pa_answer
-            _pa_text, _pa_cites, _pa_handled = await _pa_answer(
-                session, payload.message, result.get("citations") or [],
-                llm_configured=provider is not None)
-        except Exception:
-            _pa_text, _pa_cites, _pa_handled = None, [], False
-        if _pa_text and (result.get("answer") is None
-                         or (_pa_handled and result.get("ai_generated"))):
-            _merged = list(result.get("citations") or [])
-            _seen = {(c.get("kind"), c.get("title")) for c in _merged if isinstance(c, dict)}
-            for _c in _pa_cites:
-                _k = (_c.get("kind"), _c.get("title"))
-                if _k not in _seen:
-                    _merged.append(_c)
-                    _seen.add(_k)
-            result = {**result, "status": "ok", "answer": _pa_text,
-                      "citations": _merged, "ai_generated": False,
-                      "platform_assistant": True,
-                      "provider": provider.name if provider else result.get("provider"),
-                      "model": provider.model if provider else result.get("model"),
-                      "note": "platform_assistant_db_grounded"}
+            pass
+        _pa_text, _pa_cites, _pa_handled = None, [], False
+        if _intent not in ("threat", "summary"):
+            try:
+                from app.ai.platform_assistant import answer as _pa_answer
+                _pa_text, _pa_cites, _pa_handled = await _pa_answer(
+                    session, payload.message, [],
+                    llm_configured=provider is not None)
+            except Exception:
+                _pa_text, _pa_cites, _pa_handled = None, [], False
+        if _pa_handled and _pa_text:
+            result = {"status": "ok", "answer": _pa_text,
+                      "citations": list(_pa_cites),
+                      "evidence_found": bool(_pa_cites),
+                      "ai_generated": False,
+                      "provider": provider.name if provider else None,
+                      "model": provider.model if provider else None,
+                      "platform_assistant": True, "intent": _intent,
+                      "window_hours": None, "window_label": None,
+                      "window_yemen": None,
+                      "generated_at": datetime.now(timezone.utc).isoformat(),
+                      "note": "platform_assistant_fastpath"}
+        else:
+            try:
+                result = await asyncio.wait_for(
+                    rag_chat(session, payload.message, provider,
+                             history=[t.model_dump() for t in payload.history]),
+                    timeout=12)
+            except Exception:
+                try:
+                    await session.rollback()
+                except Exception:
+                    pass
+                result = {"status": "insufficient_information", "answer": None,
+                          "citations": [], "evidence_found": False,
+                          "ai_generated": False, "provider": None, "model": None,
+                          "note": "retrieval_error_fallback"}
+            try:
+                from app.ai.platform_assistant import answer as _pa_answer
+                _pa2_text, _pa2_cites, _pa2_handled = await _pa_answer(
+                    session, payload.message, result.get("citations") or [],
+                    llm_configured=provider is not None)
+            except Exception:
+                _pa2_text, _pa2_cites, _pa2_handled = None, [], False
+            if _pa2_text and (result.get("answer") is None
+                             or (_pa2_handled and result.get("ai_generated"))):
+                _merged = list(result.get("citations") or [])
+                _seen = {(c.get("kind"), c.get("title")) for c in _merged if isinstance(c, dict)}
+                for _c in _pa2_cites:
+                    _k = (_c.get("kind"), _c.get("title"))
+                    if _k not in _seen:
+                        _merged.append(_c)
+                        _seen.add(_k)
+                result = {**result, "status": "ok", "answer": _pa2_text,
+                          "citations": _merged, "ai_generated": False,
+                          "platform_assistant": True,
+                          "provider": provider.name if provider else result.get("provider"),
+                          "model": provider.model if provider else result.get("model"),
+                          "note": "platform_assistant_db_grounded"}
         try:  # Batch 84: audit failure must never break the chat answer
             await log_action(session, user_id=user.id, action="ai_chat.ask",
                              resource_type="ai_chat", resource_id=None,

@@ -890,6 +890,14 @@ export const api = {
   },
   register: (input: { email: string; username?: string | null; full_name?: string | null; password: string }) =>
     request<UserRead>("/auth/register", { method: "POST", body: JSON.stringify(input) }),
+  // Batch 85: real-email verification-code registration flow
+  authPolicy: () =>
+    request<{ verification_required: boolean; mail_configured: boolean }>("/auth/registration-policy"),
+  requestRegisterCode: (email: string) =>
+    request<{ status: string; verification_required: boolean }>(
+      "/auth/register/request-code", { method: "POST", body: JSON.stringify({ email }) }),
+  registerVerify: (input: { email: string; code: string; username?: string | null; full_name?: string | null; password: string }) =>
+    request<UserRead>("/auth/register/verify", { method: "POST", body: JSON.stringify(input) }),
   logout: async () => {
     // Present the refresh token so the server revokes the session for
     // real (critical fix 5) instead of relying on client-side discard.

@@ -1,8 +1,12 @@
-from datetime import datetime, timezone
+import asyncio  # Batch 85
+import hashlib  # Batch 85
+import hmac  # Batch 85
+import secrets  # Batch 85
+from datetime import datetime, timedelta, timezone  # Batch 85: +timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr, Field  # Batch 85: +EmailStr/Field
 from sqlalchemy import func, or_, select
 
 from app.api import deps
@@ -24,7 +28,8 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
 )
-from app.db.models import AuditLog, Role, User, UserRoleAssociation
+from app.db.models import (AuditLog, EmailVerificationCode, Role, User,  # Batch 85: +EmailVerificationCode
+                           UserRoleAssociation)
 from app.schemas.auth import (
     ChangePasswordRequest,
     PasswordResetConfirm,
@@ -35,6 +40,7 @@ from app.schemas.auth import (
     UserRead,
 )
 from app.services.audit import log_action
+from app.services.mailer import mail_configured, send_email  # Batch 85
 
 
 logger = get_logger(__name__)
@@ -47,6 +53,41 @@ VALID_STATUSES = {"pending", "active", "rejected", "suspended"}
 _DUMMY_HASH = get_password_hash("timing-equalization-dummy")
 _LOCK_THRESHOLD = 10            # failed attempts ...
 _LOCK_WINDOW_SECONDS = 900      # ... within 15 minutes -> locked out
+
+# Batch 85: real-email verification codes for registration.
+_CODE_TTL_SECONDS = 900          # codes live 15 minutes
+_CODE_MAX_ATTEMPTS = 5           # wrong guesses before the code is burned
+_DISPOSABLE_EMAIL_DOMAINS = {
+    "mailinator.com", "guerrillamail.com", "guerrillamailblock.com",
+    "10minutemail.com", "10minutemail.net", "tempmail.org", "temp-mail.org",
+    "throwaway.email", "yopmail.com", "sharklasers.com", "grr.la",
+    "dispostable.com", "fakeinbox.com", "mintemail.com", "mohmal.com",
+    "maildrop.cc", "spamgourmet.com", "deadaddress.com", "nobulk.com",
+    "mailnesia.com", "trashmail.com", "getnada.com", "crazymailing.com",
+}
+
+
+def _code_hash(email: str, code: str) -> str:
+    return hashlib.sha256(f"{email.strip().lower()}:{code}".encode()).hexdigest()
+
+
+async def _validate_deliverable_email(email: str) -> Optional[str]:
+    """Batch 85: return an error detail or None when acceptable.
+    Syntax is already enforced by EmailStr. Disposable domains are
+    always rejected; deliverability (MX) is enforced when SMTP is
+    configured (best-effort DNS otherwise, so the platform never
+    hard-fails registrations on a DNS outage when mail is off)."""
+    domain = email.rsplit("@", 1)[-1].strip().lower()
+    if domain in _DISPOSABLE_EMAIL_DOMAINS:
+        return "Disposable email addresses are not allowed — please use a real email address."
+    if mail_configured():
+        try:
+            from email_validator import validate_email
+
+            await asyncio.to_thread(validate_email, email, check_deliverability=True)
+        except Exception:
+            return "This email domain does not accept mail — please use a real email address."
+    return None
 
 
 async def _audit(session, user_id, action, resource_type=None, resource_id=None,
@@ -156,45 +197,162 @@ async def _revoke_all_best_effort(user_id: int) -> None:
         logger.exception("refresh session revocation failed user_id=%s", user_id)
 
 
-@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-async def register(user_in: UserCreate, request: Request):
-    """Part 22: public registration lands in PENDING APPROVAL with the
-    least-privilege VIEWER role; it cannot log in until an admin approves."""
+class RegisterCodeRequest(BaseModel):
+    email: EmailStr
+
+
+class RegisterVerifyRequest(UserCreate):
+    code: str = Field(..., min_length=4, max_length=12)
+
+
+@router.get("/registration-policy")
+async def registration_policy():
+    """Batch 85: public — whether email verification codes are required
+    (SMTP configured). The register page adapts its two-step flow."""
+    configured = mail_configured()
+    return {"verification_required": configured, "mail_configured": configured}
+
+
+@router.post("/register/request-code")
+async def register_request_code(payload: RegisterCodeRequest, request: Request):
+    """Batch 85: email a 6-digit verification code to a real address.
+    Generic-ish responses avoid account enumeration beyond what the
+    legacy register endpoint already reveals (409)."""
+    email = str(payload.email).strip().lower()
+    err = await _validate_deliverable_email(email)
+    if err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=err)
+    if not mail_configured():
+        return {"status": "mail_not_configured", "verification_required": False,
+                "mail_configured": False}
     async with AsyncSessionLocal() as session:
-        existing = await session.execute(select(User).where(User.email == user_in.email))
+        existing = await session.execute(select(User).where(User.email == email))
         if existing.scalar_one_or_none():
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="An account with this email already exists",
             )
-        if user_in.username:
-            dup = await session.execute(select(User).where(User.username == user_in.username))
-            if dup.scalar_one_or_none():
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="An account with this username already exists",
-                )
-        user = User(
-            email=user_in.email,
-            username=user_in.username,
-            full_name=user_in.full_name,
-            hashed_password=get_password_hash(user_in.password),
-            account_status="pending",
-            is_active=False,
-        )
-        session.add(user)
-        await session.flush()
-        role = (await session.execute(select(Role).where(
-            Role.name == "VIEWER"))).scalar_one_or_none()
-        if role is not None:
-            session.add(UserRoleAssociation(user_id=user.id, role_id=role.id,
-                                            is_primary=True))
-        await _audit(session, user.id, "auth.register", "user", user.id,
-                     {"email": user_in.email, "username": user_in.username,
-                      "status": "pending"}, request)
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        expires = datetime.now(timezone.utc) + timedelta(seconds=_CODE_TTL_SECONDS)
+        row = (await session.execute(select(EmailVerificationCode).where(
+            EmailVerificationCode.email == email))).scalar_one_or_none()
+        if row is None:
+            row = EmailVerificationCode(email=email, code_hash=_code_hash(email, code),
+                                        expires_at=expires, attempts=0)
+            session.add(row)
+        else:
+            row.code_hash = _code_hash(email, code)
+            row.expires_at = expires
+            row.attempts = 0
+        await _audit(session, None, "auth.register_code_requested", "user", None,
+                     {"email": email}, request)
+        await session.commit()
+    sent = await send_email(
+        email,
+        "رمز التحقق — عبّاد إنتل | Verification code — ABBAD INTEL",
+        f"رمز التحقق الخاص بك هو: {code}\nصالح لمدة 15 دقيقة. لا تشاركه مع أحد.\n\n"
+        f"Your verification code is: {code}\nValid for 15 minutes. Do not share it.",
+    )
+    if not sent:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Could not send the verification email — try again later.")
+    return {"status": "code_sent", "verification_required": True,
+            "mail_configured": True, "expires_in_seconds": _CODE_TTL_SECONDS}
+
+
+@router.post("/register/verify", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+async def register_verify(payload: RegisterVerifyRequest, request: Request):
+    """Batch 85: consume the emailed code, then create the account in
+    PENDING APPROVAL (admin approval still gates first login)."""
+    if not mail_configured():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Email verification is not enabled on this server.")
+    email = str(payload.email).strip().lower()
+    err = await _validate_deliverable_email(email)
+    if err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=err)
+    async with AsyncSessionLocal() as session:
+        row = (await session.execute(select(EmailVerificationCode).where(
+            EmailVerificationCode.email == email))).scalar_one_or_none()
+        now = datetime.now(timezone.utc)
+        if row is None or row.expires_at < now:
+            if row is not None:
+                await session.delete(row)
+                await session.commit()
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Invalid or expired verification code — request a new one.")
+        if not hmac.compare_digest(row.code_hash, _code_hash(email, payload.code.strip())):
+            row.attempts += 1
+            if row.attempts >= _CODE_MAX_ATTEMPTS:
+                await session.delete(row)
+                await session.commit()
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                    detail="Too many wrong attempts — request a new code.")
+            await session.commit()
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Invalid verification code.")
+        await session.delete(row)
+        user = await _create_pending_user(session, payload, request)
         await session.commit()
         await session.refresh(user)
-        return _user_read(user, ["VIEWER"] if role is not None else [])
+        return _user_read(user, await _role_names(session, user.id))
+
+
+async def _create_pending_user(session, user_in: UserCreate, request: Request) -> User:
+    """Batch 85: shared pending-account creation (legacy register +
+    verified-code register). Caller owns commit/rollback."""
+    existing = await session.execute(select(User).where(User.email == user_in.email))
+    if existing.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists",
+        )
+    if user_in.username:
+        dup = await session.execute(select(User).where(User.username == user_in.username))
+        if dup.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this username already exists",
+            )
+    user = User(
+        email=user_in.email,
+        username=user_in.username,
+        full_name=user_in.full_name,
+        hashed_password=get_password_hash(user_in.password),
+        account_status="pending",
+        is_active=False,
+    )
+    session.add(user)
+    await session.flush()
+    role = (await session.execute(select(Role).where(
+        Role.name == "VIEWER"))).scalar_one_or_none()
+    if role is not None:
+        session.add(UserRoleAssociation(user_id=user.id, role_id=role.id,
+                                        is_primary=True))
+    await _audit(session, user.id, "auth.register", "user", user.id,
+                 {"email": user_in.email, "username": user_in.username,
+                  "status": "pending"}, request)
+    return user
+
+
+@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+async def register(user_in: UserCreate, request: Request):
+    """Part 22 + Batch 85: public registration lands in PENDING APPROVAL
+    with the least-privilege VIEWER role; it cannot log in until an
+    admin approves. When SMTP is configured, direct registration is
+    refused — the emailed-code flow (/register/request-code +
+    /register/verify) must be used so only real inboxes sign up."""
+    if mail_configured():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Email verification required — request a verification code first.")
+    async with AsyncSessionLocal() as session:
+        err = await _validate_deliverable_email(str(user_in.email))
+        if err:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=err)
+        user = await _create_pending_user(session, user_in, request)
+        await session.commit()
+        await session.refresh(user)
+        return _user_read(user, await _role_names(session, user.id))
 
 
 @router.post("/login", response_model=Token)

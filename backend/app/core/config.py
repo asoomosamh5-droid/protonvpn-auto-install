@@ -63,6 +63,17 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     meta_access_token: str = ""
     tiktok_access_token: str = ""
+    # Batch 85: SMTP for registration verification codes. When unset,
+    # registration falls back to admin-approval-only (strict syntax +
+    # disposable-domain checks); set SMTP_HOST/PORT/USERNAME/PASSWORD/
+    # FROM (Gmail app password or Resend/SendGrid SMTP) to require
+    # real-email verification codes before account creation.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_tls: bool = True
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
