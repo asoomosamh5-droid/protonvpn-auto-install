@@ -118,7 +118,7 @@ DEFAULT_SOURCES = [
     # ---------------- Yemen ----------------
     _rss("Yemen Post", "https://yemenpost.net/rss", "en"),
     _rss("Al Masdar", "https://almasdaronline.com/rss", "en"),
-    _rss("Aden Al Ghad", "https://adenalghad.com/rss", "ar"),
+    _rss("Aden Al Ghad", "https://www.adngad.net/feed", "ar"),  # Batch 80: canonical domain (adenalghad.com dead)
     # ---------------- Sudan & Horn of Africa ----------------
     _rss("Sudan Tribune", "https://sudantribune.com/rss", "en"),
     _rss("Radio Tamazuj", "https://radiotamazuj.org/rss", "en"),
@@ -213,11 +213,110 @@ DEFAULT_SOURCES = [
     _rss("Philippine Daily Inquirer", "https://newsinfo.inquirer.net/rss", "en"),
     _rss("Antara", "https://www.antaranews.com/feed", "id"),
     _rss("Kompas", "https://nasional.kompas.com/rss", "id"),
+    # ---------------- Batch 80: Yemen surge + world additions (probed live) ----------------
+    _rss("Al Mashhad Yemen", "https://www.almashhad.news/feed", "ar"),  # Batch 80
+    _rss("Sahafah 24", "https://sah24.co/rss.php", "ar"),  # Batch 80
+    _rss("Alsahwa Yemen", "https://alsahwa-yemen.net/rss", "ar"),  # Batch 80
+    _rss("News Yemen", "https://www.newsyemen.net/feed", "en"),  # Batch 80
+    _rss("Khabar Agency Yemen", "https://www.khabaragency.net/rss.xml", "ar"),  # Batch 80
+    _rss("Yemenat", "https://yemenat.net/feed", "ar"),  # Batch 80
+    _rss("Belqees News", "https://belqees.tv/rss", "ar"),  # Batch 80
+    _rss("Yemen Future", "https://yemenfuture.net/rss.xml", "ar"),  # Batch 80
+    _rss("Al-Ayyam Yemen", "https://alayyam.info/rss/news.xml", "ar"),  # Batch 80
+    _rss("Al Mawqea Post", "https://almawqeapost.com/rss.php", "ar"),  # Batch 80
+    _rss("Iraq News Agency INA", "https://ina.iq/rss.xml", "ar"),  # Batch 80
+    _rss("SANA Syria", "https://sana.sy/feed/", "ar"),  # Batch 80
+    _rss("MAP Morocco Arabic", "https://mapnews.ma/ar/rss", "ar"),  # Batch 80
+    _rss("The Hill", "https://thehill.com/feed/", "en"),  # Batch 80
+    _rss("Axios", "https://api.axios.com/feed/", "en"),  # Batch 80
+    _rss("ABC News Top Stories", "https://abcnews.go.com/abcnews/topstories", "en"),  # Batch 80
+    _rss("Times of India Top Stories", "https://timesofindia.indiatimes.com/rssfeedstopstories.cms", "en"),  # Batch 80
+    _rss("Sydney Morning Herald World", "https://www.smh.com.au/rss/world.xml", "en"),  # Batch 80
+    _rss("CBC World", "https://www.cbc.ca/webfeed/rss/rss-world", "en"),  # Batch 80
+    _rss("Corriere della Sera", "https://www.corriere.it/rss/homepage.xml", "it"),  # Batch 80
+    _rss("Anadolu English", "https://www.aa.com.tr/en/rss", "en"),  # Batch 80
+    _rss("Anadolu Arabic", "https://www.aa.com.tr/ar/rss", "ar"),  # Batch 80
+    _rss("BBC Persian", "https://feeds.bbci.co.uk/persian/rss.xml", "fa"),  # Batch 80
+    _rss("BBC Hindi", "https://feeds.bbci.co.uk/hindi/rss.xml", "hi"),  # Batch 80
+    _rss("BBC Mundo", "https://feeds.bbci.co.uk/mundo/rss.xml", "es"),  # Batch 80
+    _rss("BBC Russian", "https://feeds.bbci.co.uk/russian/rss.xml", "ru"),  # Batch 80
+    _rss("BBC Ukrainian", "https://feeds.bbci.co.uk/ukrainian/rss.xml", "uk"),  # Batch 80
+    _rss("G1 Brazil", "https://g1.globo.com/rss/g1/", "pt"),  # Batch 80
+    _rss("Arab News Pakistan", "https://www.arabnews.pk/rss.xml", "en"),  # Batch 80
+    _rss("The Express Tribune", "https://tribune.com.pk/news/feed/", "en"),  # Batch 80
+    _rss("El País", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/us/portada", "es"),  # Batch 80
+    _rss("Der Spiegel International", "https://www.spiegel.de/international/index.rss", "en"),  # Batch 80
+    _rss("Clarín", "https://www.clarin.com/rss/lo-ultimo/", "es"),  # Batch 80
+    _rss("La Nación", "https://www.lanacion.com.ar/arc/outboundfeeds/rss/", "es"),  # Batch 80
+    _rss("ANSA", "https://ansa.it/rss.xml", "it"),  # Batch 80
+    _rss("ICRC", "https://www.icrc.org/en/rss/general", "en"),  # Batch 80
+    _rss("GN Yemen AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Marib", "https://news.google.com/rss/search?q=%D9%85%D8%A3%D8%B1%D8%A8&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Hadramut", "https://news.google.com/rss/search?q=%D8%AD%D8%B6%D8%B1%D9%85%D9%88%D8%AA&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Sanaa", "https://news.google.com/rss/search?q=%D8%B5%D9%86%D8%B9%D8%A7%D8%A1&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Taiz", "https://news.google.com/rss/search?q=%D8%AA%D8%B9%D8%B2&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Houthis AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%AD%D9%88%D8%AB%D9%8A%D9%88%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Yemen War", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%AD%D8%B1%D8%A8+%D9%81%D9%8A+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Aden", "https://news.google.com/rss/search?q=%D8%B9%D8%AF%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Hodeidah", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%AD%D8%AF%D9%8A%D8%AF%D8%A9&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Lahij", "https://news.google.com/rss/search?q=%D9%84%D8%AD%D8%AC&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Mahra", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%85%D9%87%D8%B1%D8%A9&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Abyan", "https://news.google.com/rss/search?q=%D8%A3%D8%A8%D9%8A%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Shabwa", "https://news.google.com/rss/search?q=%D8%B4%D8%A8%D9%88%D8%A9&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Yemen Economy", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF+%D8%A7%D9%84%D9%8A%D9%85%D9%86%D9%8A&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Socotra", "https://news.google.com/rss/search?q=%D8%B3%D9%82%D8%B7%D8%B1%D9%89&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Red Sea AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%A8%D8%AD%D8%B1+%D8%A7%D9%84%D8%A3%D8%AD%D9%85%D8%B1&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Saudi AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9&hl=ar&gl=SA&ceid=SA%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Gaza", "https://news.google.com/rss/search?q=%D8%BA%D8%B2%D8%A9&hl=ar&gl=PS&ceid=PS%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Iran Israel AR", "https://news.google.com/rss/search?q=%D8%A5%D9%8A%D8%B1%D8%A7%D9%86+%D8%A5%D8%B3%D8%B1%D8%A7%D8%A6%D9%8A%D9%84&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Yemen EN", "https://news.google.com/rss/search?q=Yemen&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Houthis EN", "https://news.google.com/rss/search?q=Houthis&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Lebanon AR", "https://news.google.com/rss/search?q=%D9%84%D8%A8%D9%86%D8%A7%D9%86&hl=ar&gl=LB&ceid=LB%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Syria AR", "https://news.google.com/rss/search?q=%D8%B3%D9%88%D8%B1%D9%8A%D8%A7&hl=ar&gl=SY&ceid=SY%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Iraq AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82&hl=ar&gl=IQ&ceid=IQ%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Middle East EN", "https://news.google.com/rss/search?q=Middle+East&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Gaza EN", "https://news.google.com/rss/search?q=Gaza&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN World EN", "https://news.google.com/rss/search?q=world+news&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Red Sea EN", "https://news.google.com/rss/search?q=Red+Sea+shipping&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Ukraine EN", "https://news.google.com/rss/search?q=Ukraine&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Sudan EN", "https://news.google.com/rss/search?q=Sudan&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Hajjah", "https://news.google.com/rss/search?q=%D8%AD%D8%AC%D8%A9+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Saada", "https://news.google.com/rss/search?q=%D8%B5%D8%B9%D8%AF%D8%A9&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Ibb", "https://news.google.com/rss/search?q=%D8%A5%D8%A8+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Dhamar", "https://news.google.com/rss/search?q=%D8%B0%D9%85%D8%A7%D8%B1&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Amran", "https://news.google.com/rss/search?q=%D8%B9%D9%85%D8%B1%D8%A7%D9%86+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Jawf", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%AC%D9%88%D9%81+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Bayda", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%A8%D9%8A%D8%B6%D8%A7%D8%A1+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Mahwit", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%85%D8%AD%D9%88%D9%8A%D8%AA&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Aden Port", "https://news.google.com/rss/search?q=%D9%85%D9%8A%D9%86%D8%A7%D8%A1+%D8%B9%D8%AF%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Raymah", "https://news.google.com/rss/search?q=%D8%B1%D9%8A%D9%85%D8%A9+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN PLC Yemen", "https://news.google.com/rss/search?q=%D9%85%D8%AC%D9%84%D8%B3+%D8%A7%D9%84%D9%82%D9%8A%D8%A7%D8%AF%D8%A9+%D8%A7%D9%84%D8%B1%D8%A6%D8%A7%D8%B3%D9%8A&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Sanaa Airport", "https://news.google.com/rss/search?q=%D9%85%D8%B7%D8%A7%D8%B1+%D8%B5%D9%86%D8%B9%D8%A7%D8%A1&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Yemeni Rial", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D9%84+%D8%A7%D9%84%D9%8A%D9%85%D9%86%D9%8A&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Dhale", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B6%D8%A7%D9%84%D8%B9&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Aid Yemen", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%85%D8%B3%D8%A7%D8%B9%D8%AF%D8%A7%D8%AA+%D8%A7%D9%84%D8%A5%D9%86%D8%B3%D8%A7%D9%86%D9%8A%D8%A9+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN UN Yemen", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%A3%D9%85%D9%85+%D8%A7%D9%84%D9%85%D8%AA%D8%AD%D8%AF%D8%A9+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Hodeidah EN", "https://news.google.com/rss/search?q=Hodeidah&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Aden EN", "https://news.google.com/rss/search?q=Aden+Yemen&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Marib EN", "https://news.google.com/rss/search?q=Marib+Yemen&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Sanaa EN", "https://news.google.com/rss/search?q=Sanaa+Yemen&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Taiz EN", "https://news.google.com/rss/search?q=Taiz+Yemen&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Socotra EN", "https://news.google.com/rss/search?q=Socotra&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=1800),  # Batch 80
+    _rss("GN Peace Yemen", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85+%D9%81%D9%8A+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
+    _rss("GN Yemen Oil", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%86%D9%81%D8%B7+%D8%A7%D9%84%D9%8A%D9%85%D9%86%D9%8A&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=1800),  # Batch 80
     # ---------------- Social: public Telegram channels (no key) ----------------
     # Verified live 2026-12-26: public preview pages with same-day posts.
     _telegram_web("Al Arabiya on Telegram", "alarabiya"),
     _telegram_web("Al Hadath on Telegram", "alhadath"),
     _telegram_web("Asharq News on Telegram", "asharqnews"),
+    _telegram_web("Mareb Press on Telegram", "marebpress"),  # Batch 80
+    _telegram_web("Al Masdar Online on Telegram", "almasdaronline"),  # Batch 80
+    _telegram_web("Yemen Net on Telegram", "ALYMENET"),  # Batch 80
+    _telegram_web("Yemen TV Channel on Telegram", "alyemenchannel"),  # Batch 80
+    _telegram_web("Al Mawqea Post on Telegram", "almawqeapost"),  # Batch 80
+    _telegram_web("Yemen News Network on Telegram", "NWSYEME"),  # Batch 80
+    _telegram_web("Al Mayadeen on Telegram", "AlMayadeenChannel"),  # Batch 80
+    _telegram_web("France 24 Arabic on Telegram", "France24_Arabic"),  # Batch 80
     # ---------------- Social: public YouTube channels (no key) ----------------
     # Channel ids verified against each feed's published title 2026-12-26.
     _youtube_rss("Al Jazeera Net on YouTube", "UC7nv41HpN5wqwjC2EQykymQ", "AJArabic"),
@@ -314,6 +413,13 @@ DEFAULT_SOURCES = [
     _youtube_rss("Africanews on YouTube", "UC1_E8NeF5QHY2dtdLRBCCLA", "africanews", language="en"),
     _youtube_rss("Global News on YouTube", "UChLtXXpo4Ge1ReTEboVvTDg", "GlobalNews", language="en"),
     _youtube_rss("CTV News on YouTube", "UCi7Zk9baY1tvdlgxIML8MXg", "CTVNews", language="en"),
+    _youtube_rss("Suhail TV on YouTube", "UCWyEchuXMg1izJ4_ChyeySw", "SuhailTV", language="ar"),  # Batch 80
+    _youtube_rss("Belqees TV on YouTube", "UCxA_zZwALQMmVMSZyLKC-Nw", "BelqeesTV", language="ar"),  # Batch 80
+    _youtube_rss("Yemen Shabab TV on YouTube", "UCmOlikX7Mtlpdkg0EVt5Y_g", "YemenShababTV", language="ar"),  # Batch 80
+    _youtube_rss("Al Mahriah TV on YouTube", "UCuP3I0KTQqLR0z9GT6mls9w", "AlMahriahTV", language="ar"),  # Batch 80
+    _youtube_rss("Al Janoub Al Youm on YouTube", "UCujif4m1zaqxAmyAF90kjHQ", "AlJanoubAlYoum", language="ar"),  # Batch 80
+    _youtube_rss("Socotra Online on YouTube", "UCVuHJS-peeIvROkfqtULFgg", "socotraonline", language="ar"),  # Batch 80
+    _youtube_rss("Yemen Window on YouTube", "UCiYXfeCzi8qIW7cb2pyZ67g", "YemenWindow", language="ar"),  # Batch 80
 ]
 
 SOCIAL_SOURCES = [
