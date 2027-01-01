@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
-import { CheckCircle2, Radio, UserPlus } from "lucide-react";
+import { CheckCircle2, UserPlus } from "lucide-react";  // Batch 77
 
 import { PasswordField, authInputCls, authLabelCls } from "@/components/feed/password-input";
 import { Button } from "@/components/ui/button";
@@ -37,9 +37,10 @@ export default function RegisterPage() {
     <div className="flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-md p-6 space-y-4">
         <div className="text-center space-y-1">
-          <div className="flex items-center justify-center gap-2">
-            <Radio className="h-6 w-6 text-primary" />
-            <h1 className="text-xl font-bold">{t("appName")}</h1>
+          <div className="flex flex-col items-center justify-center gap-1.5">
+            <img src="/logo.png" alt="عبّاد إنتل — ABBAD INTEL" className="h-16 w-16 object-contain drop-shadow-[0_0_14px_rgba(45,212,191,0.35)]" />
+            <h1 className="text-xl font-black tracking-tight" dir="rtl">عبّاد إنتل</h1>
+            <p className="font-mono text-[9px] font-bold tracking-[0.35em] text-teal-300/90" dir="ltr">ABBAD INTEL</p>
           </div>
           <p className="text-sm text-muted-foreground">{t("auth_registerTitle")}</p>
         </div>

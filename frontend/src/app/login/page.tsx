@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LogIn, Radio } from "lucide-react";
+import { LogIn } from "lucide-react";  // Batch 77: emblem replaces Radio icon
 
 import { PasswordField, authInputCls, authLabelCls } from "@/components/feed/password-input";
 import { Button } from "@/components/ui/button";
@@ -50,11 +50,10 @@ function LoginForm() {
       <Card className="w-full max-w-md border-primary/25 p-6 space-y-4 shadow-2xl shadow-black/50">
         <div className="text-center space-y-2">
           <div className="flex justify-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/40 shadow-lg shadow-primary/25">
-              <Radio className="h-7 w-7 text-primary-foreground" />
-            </span>
+            <img src="/logo.png" alt="عبّاد إنتل — ABBAD INTEL" className="h-24 w-24 object-contain drop-shadow-[0_0_18px_rgba(45,212,191,0.35)]" />  {/* Batch 77: platform emblem */}
           </div>
-          <h1 className="text-xl font-bold tracking-tight">{t("appName")}</h1>
+          <h1 className="text-2xl font-black tracking-tight" dir="rtl">عبّاد إنتل</h1>
+          <p className="font-mono text-[11px] font-bold tracking-[0.35em] text-teal-300/90" dir="ltr">ABBAD INTEL</p>
           <p className="text-sm text-muted-foreground">{t("tagline")}</p>
           <p className="text-sm font-medium text-primary">{t("auth_loginTitle")}</p>
         </div>
