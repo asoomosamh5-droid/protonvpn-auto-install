@@ -125,7 +125,7 @@ function SystemHealthDot() {
   const ok = health.data?.status === "ok" || health.data?.status === "healthy";
   // Batch 78: FAULT only after 3+ consecutive failures — one failed poll
   // while the free backend wakes must not scream FAULT (CHECK/amber instead).
-  const fault = health.isError && health.failureCount >= 3;
+  const fault = health.isError && health.failureCount >= 6;  // Batch 86: was 3 — twitchy during redeploys/load spikes
   const level = fault ? "FAULT" : ok && !health.isError ? "READY" : "CHECK";
   const cls = fault
     ? "border-red-600/40 bg-red-600/10 text-red-700 dark:border-red-400/50 dark:bg-red-400/10 dark:text-red-300"

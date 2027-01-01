@@ -123,9 +123,11 @@ function notifySessionExpired(): void {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  retryAfter?: number;  // Batch 86: Retry-After seconds (429)
+  constructor(status: number, message: string, retryAfter?: number) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -217,7 +219,8 @@ async function request<T>(path: string, init: RequestInit = {}, auth = false): P
       const body = await res.json();
       detail = typeof body?.detail === "string" ? body.detail : JSON.stringify(body?.detail ?? body);
     } catch { /* keep statusText */ }
-    throw new ApiError(res.status, detail);
+    const ra = Number(res.headers.get("retry-after") || "");
+    throw new ApiError(res.status, detail, Number.isFinite(ra) && ra > 0 ? ra : undefined);  // Batch 86
   }
   try {
     return await res.json() as Promise<T>;

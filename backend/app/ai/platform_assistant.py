@@ -176,7 +176,7 @@ async def answer(session: AsyncSession, message: str, evidence: list,
     extra: list[dict] = []
     try:
         # Greeting / help (short messages only, so «السلام في اليمن» news asks survive)
-        greet = ["مرحبا", "أهلا", "اهلا", "هلا", "hello", "hey", "مساعدة", "ساعدني",
+        greet = ["مرحبا", "أهلا", "اهلا", "هلا", "سلام", "السلام عليكم", "صباح الخير", "مساء الخير", "هاي", "hello", "hey", "مساعدة", "ساعدني",  # Batch 86: +سلام family
                  "ماذا تستطيع", "ما الذي يمكنك", "من أنت", "من انت", "who are you", "help"]
         if len(msg.strip()) <= 45 and any(g in low or g in msg for g in greet):
             text = _pick(ar,

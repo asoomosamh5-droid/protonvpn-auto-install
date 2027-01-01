@@ -135,7 +135,7 @@ export default function DashboardPage() {
       } catch (e1) {
         // Batch 83: one retry on transient failures (cold backend);
         // auth/permission errors surface at once with their reason.
-        if (e1 instanceof ApiError && (e1.status === 401 || e1.status === 403)) throw e1;
+        if (e1 instanceof ApiError && (e1.status === 401 || e1.status === 403 || e1.status === 429)) throw e1;  // Batch 86: never retry a 429
         await new Promise((res) => setTimeout(res, 1800));
         r = await api.aiChat(q, history);
       }
@@ -147,6 +147,8 @@ export default function DashboardPage() {
             ? "صلاحية الذكاء الاصطناعي (ai:use) غير مفعّلة لهذا الحساب. الحل: من «إدارة المستخدمين» امنح حسابك دور «محلل» أو «محرر» أو «أدمن» ثم أعد المحاولة."
             : e.status === 401
               ? "انتهت الجلسة — سجّل الدخول مجدداً ثم اسأل."
+              : e.status === 429
+                ? `تجاوزتَ حدّ الطلبات مؤقتاً — انتظر ${e.retryAfter ?? 60} ثانية ثم أعد الإرسال.`  // Batch 86
               : `خطأ من الخادم (${e.status}): ${e.message || "غير معروف"}`)
         : "تعذّر الاتصال بمساعد المنصة الآن — تحقق من الاتصال ثم حاول مجدداً.";
       setChatMsgs((ms) => [...ms, { role: "assistant", content: detail }]);

@@ -139,7 +139,8 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_login_per_minute: int = 10
     rate_limit_register_per_hour: int = 20
-    rate_limit_expensive_per_minute: int = 30
+    rate_limit_expensive_per_minute: int = 120  # Batch 86: was 30 — auto-translate fan-out starved chat (429)
+    rate_limit_chat_per_minute: int = 120  # Batch 86: dedicated chat bucket
     rate_limit_default_per_minute: int = 600
 
     @staticmethod
