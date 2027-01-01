@@ -15,7 +15,7 @@ from sqlalchemy import text as sql_text
 
 from app.ai.chat import chat as rag_chat, retrieve_evidence
 from app.ai.jobs import JOB_TYPES, enqueue_ai_job
-from app.ai.providers import ProviderNotConfiguredError, get_provider, get_providers
+from app.ai.providers import KeylessMTProvider, ProviderNotConfiguredError, get_provider, get_providers  # Batch 81
 from app.api.deps import get_current_user, require_permission
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
@@ -48,6 +48,21 @@ async def ai_status(health: bool = False):
                 entry["healthy"] = False
         providers.append(entry)
 
+    # Batch 81: on the free tier the ACTIVE translation provider is the
+    # keyless MT — report it honestly instead of "NOT CONFIGURED".
+    active_name = active.name if active else None
+    if active_name is None and settings.auto_translate_keyless:
+        keyless = KeylessMTProvider()
+        keyless_entry = {"name": keyless.name, "configured": True, "model": keyless.model,
+                         "active": True, "healthy": None}
+        if health:
+            try:
+                keyless_entry["healthy"] = bool(await keyless.health_check())
+            except Exception:
+                keyless_entry["healthy"] = False
+        providers.append(keyless_entry)
+        active_name = keyless.name
+
     semantic_available = False
     semantic_reason = "pgvector extension is not installed in this PostgreSQL database"
     async with AsyncSessionLocal() as session:
@@ -62,10 +77,10 @@ async def ai_status(health: bool = False):
 
     return {
         "selection": settings.ai_provider,
-        "active_provider": active.name if active else None,
-        "active_model": active.model if active else None,
-        "configured": active is not None,
-        "status": "configured" if active else "NOT CONFIGURED",
+        "active_provider": active_name,  # Batch 81
+        "active_model": active.model if active else ("mymemory+google-gtx" if active_name == "keyless-mt" else None),  # Batch 81
+        "configured": active_name is not None,  # Batch 81
+        "status": "configured" if active_name else "NOT CONFIGURED",  # Batch 81
         "providers": providers,
         "timeout_seconds": settings.ai_timeout_seconds,
         "max_tokens": settings.ai_max_tokens,

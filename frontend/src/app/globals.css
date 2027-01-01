@@ -332,3 +332,7 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.25; }
 }
+
+/* Batch 81: branded loading splash progress bar */
+.abbad-splash-bar { width: 0; animation: abbad-splash-bar 1.15s cubic-bezier(.22,.8,.36,1) forwards; }
+@keyframes abbad-splash-bar { from { width: 0%; } to { width: 100%; } }

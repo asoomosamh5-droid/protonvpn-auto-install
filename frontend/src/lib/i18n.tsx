@@ -644,6 +644,7 @@ const dict = {
     storage_cutoff: "يُحذف الأقدم من",
     storage_retentionOff: "تنظيف المساحة معطّل (RETENTION_MAX_AGE_DAYS=0) — قد تمتلئ القاعدة المجانية بمرور الوقت",
     nav_more: "المزيد",
+    nav_sec_main: "القائمة الرئيسية",  // Batch 81
     nav_more_regions: "مسارح العمليات",
     nav_more_analysis: "التحليل والاستهداف",
     nav_more_system: "القيادة والأنظمة",
@@ -1432,6 +1433,7 @@ const dict = {
     storage_cutoff: "purges older than",
     storage_retentionOff: "Storage cleanup is disabled (RETENTION_MAX_AGE_DAYS=0) — the free database may fill up over time",
     nav_more: "More",
+    nav_sec_main: "Main Menu",  // Batch 81
     nav_more_regions: "Theaters",
     nav_more_analysis: "Analysis & Targeting",
     nav_more_system: "Command & Systems",

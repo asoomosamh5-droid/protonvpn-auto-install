@@ -74,7 +74,8 @@ async def enqueue_ai_job(session: AsyncSession, job_type: str, *,
                 max_attempts=settings.ai_max_attempts)
     session.add(job)
     await session.flush()
-    await log_action(session, user_id=requested_by, action=f"ai_job.enqueue.{job_type}",
+    if requested_by is not None:  # Batch 81: system enqueues must not flood the audit log (36k rows seen in prod)
+        await log_action(session, user_id=requested_by, action=f"ai_job.enqueue.{job_type}",
                      resource_type="ai_job", resource_id=job.id,
                      details={"news_article_id": news_article_id,
                               "social_post_id": social_post_id,
@@ -303,6 +304,16 @@ def _resolve_translation_provider():
     return None
 
 
+_MAX_PENDING_TRANSLATIONS = 300  # Batch 81: producer/consumer backpressure
+
+
+async def _pending_translation_count(session: AsyncSession) -> int:
+    result = await session.execute(select(func.count(AIJob.id)).where(
+        AIJob.job_type == "translation",
+        AIJob.status.in_(["pending", "running"])))
+    return result.scalar_one()
+
+
 async def enqueue_auto_translation(session: AsyncSession, article: NewsArticle) -> bool:
     """Enqueue an automatic translation job when one is needed and a
     provider is configured. Idempotent: existing translations and
@@ -314,6 +325,8 @@ async def enqueue_auto_translation(session: AsyncSession, article: NewsArticle) 
         return False
     if _resolve_translation_provider() is None:
         return False
+    if await _pending_translation_count(session) >= _MAX_PENDING_TRANSLATIONS:
+        return False  # Batch 81: backlog cap — drain first, enqueue later
     existing = (await session.execute(select(ArticleTranslation.id).where(
         ArticleTranslation.news_article_id == article.id,
         ArticleTranslation.target_language == target))).scalars().first()
@@ -347,6 +360,8 @@ async def enqueue_pending_translations(limit: Optional[int] = None) -> dict:
         AIJob.status.in_(["pending", "running"]),
         AIJob.news_article_id.is_not(None))
     async with AsyncSessionLocal() as session:
+        if await _pending_translation_count(session) >= _MAX_PENDING_TRANSLATIONS:
+            return stats  # Batch 81: backlog cap — producer was outrunning the 80/cycle drain
         stmt = (select(NewsArticle)
                 .where(~NewsArticle.id.in_(translated_ids),
                        ~NewsArticle.id.in_(queued_ids),

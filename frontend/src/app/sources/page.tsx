@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";  // Batch 81
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, LogIn, LogOut, Pencil, Play, Plus, Power, Trash2 } from "lucide-react";
+import { ChevronDown, LogIn, LogOut, Pencil, Play, Plus, Power, Search, Trash2 } from "lucide-react";  // Batch 81
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,10 +32,26 @@ export default function SourcesPage() {
   const [password, setPassword] = useState("");
   const [me, setMe] = useState<{ email: string } | null>(null);
   const [collectingId, setCollectingId] = useState<number | null>(null);
+  const [query, setQuery] = useState("");  // Batch 81: filter + pagination
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [page, setPage] = useState(0);
 
   const sources = useQuery({ queryKey: ["sources"], queryFn: api.getSources });
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: api.getConnectors });
   const meta = useQuery({ queryKey: ["meta"], queryFn: api.getMeta });
+
+  // Batch 81: client-side search/type filter + paging — with 400+ sources
+  // the old endless card list was unusable (see screenshot).
+  const allSources = sources.data ?? [];
+  const sourceTypes = useMemo(() => Array.from(new Set(allSources.map((s) => s.type))).sort(), [allSources]);
+  useEffect(() => { setPage(0); }, [query, typeFilter]);
+  const filtered = allSources.filter((s) =>
+    (typeFilter === "all" || s.type === typeFilter) &&
+    (!query.trim() || `${s.name} ${s.url}`.toLowerCase().includes(query.trim().toLowerCase())));
+  const PAGE_SIZE = 40;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const paged = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
 
   useEffect(() => {
     api.me().then((u) => setMe({ email: u.email })).catch(() => setMe(null));
@@ -289,9 +305,22 @@ export default function SourcesPage() {
       ) : sources.data.length === 0 ? (
         <EmptyState />
       ) : (
-        <div className="space-y-3">
-          {sources.data.map((s) => (
-            <Card key={s.id} className="p-4">
+        <div className="space-y-2">
+        <Card className="p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-52 flex-1">
+              <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input className={inputCls + " ps-9"} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={lang === "ar" ? "بحث باسم المصدر أو الرابط…" : "Search by name or URL…"} dir="auto" />
+            </div>
+            <select className={inputCls + " w-44"} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label={lang === "ar" ? "نوع المصدر" : "Source type"}>
+              <option value="all">{lang === "ar" ? "كل الأنواع" : "All types"}</option>
+              {sourceTypes.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
+            </select>
+            <span className="text-xs text-muted-foreground">{lang === "ar" ? `عرض ${filtered.length} من ${allSources.length}` : `Showing ${filtered.length} of ${allSources.length}`}</span>
+          </div>
+        </Card>
+          {paged.map((s) => (
+            <Card key={s.id} className="p-3">  {/* Batch 81: compact row */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold" dir="auto">{s.name}</span>
                 <Badge variant="secondary">{s.type}</Badge>
@@ -325,6 +354,14 @@ export default function SourcesPage() {
               </p>
             </Card>
           ))}
+          {filtered.length === 0 && <EmptyState message={lang === "ar" ? "لا توجد مصادر مطابقة للفلتر" : "No sources match the filter"} />}
+          {pageCount > 1 && (
+            <div className="flex items-center justify-between pt-1">
+              <Button variant="outline" size="sm" disabled={safePage <= 0} onClick={() => setPage(safePage - 1)}>{lang === "ar" ? "السابق" : "Previous"}</Button>
+              <span className="text-xs text-muted-foreground">{lang === "ar" ? `صفحة ${safePage + 1} من ${pageCount}` : `Page ${safePage + 1} of ${pageCount}`}</span>
+              <Button variant="outline" size="sm" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>{lang === "ar" ? "التالي" : "Next"}</Button>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -461,6 +461,54 @@ SOCIAL_SOURCES = [
     },
 ]
 
+# Batch 81: default keyless JSON sources (probed live) so the JSON
+# sources page is populated out of the box; managed like RSS above.
+JSON_SOURCES = [
+    {
+        "name": "USGS Earthquakes 4.5+ (JSON)",
+        "type": "json",
+        "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson",
+        "language": "en",
+        "is_active": True,
+        "collect_interval_seconds": 3600,
+        "config": {
+            "endpoint": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson",
+            "category": "events",
+            "method": "GET",
+            "record_path": "$.features",
+            "field_mappings": [
+                {"source_path": "properties.title", "target_field": "title", "required": True},
+                {"source_path": "properties.url", "target_field": "url", "required": True},
+                {"source_path": "properties.time", "target_field": "published_at"},
+            ],
+            "max_records_per_fetch": 50,
+            "refresh_interval_seconds": 3600,
+        },
+    },
+    {
+        "name": "Hacker News — Yemen (JSON)",
+        "type": "json",
+        "url": "https://hn.algolia.com/api/v1/search?query=Yemen&tags=story&hitsPerPage=25",
+        "language": "en",
+        "is_active": True,
+        "collect_interval_seconds": 1800,
+        "config": {
+            "endpoint": "https://hn.algolia.com/api/v1/search?query=Yemen&tags=story&hitsPerPage=25",
+            "category": "news",
+            "method": "GET",
+            "record_path": "$.hits",
+            "field_mappings": [
+                {"source_path": "title", "target_field": "title", "required": True},
+                {"source_path": "url", "target_field": "url", "required": True},
+                {"source_path": "created_at", "target_field": "published_at"},
+                {"source_path": "author", "target_field": "author"},
+            ],
+            "max_records_per_fetch": 25,
+            "refresh_interval_seconds": 1800,
+        },
+    },
+]
+
 CAMERA_SOURCES = [
     {
         # Hong Kong Transport Department open data: official public CCTV
@@ -667,7 +715,7 @@ async def _seed_managed_sources(session) -> int:
     existing row, so operator edits survive; a plain deploy adds the
     new sources without anyone running seed_sources.py by hand."""
     created = 0
-    for src in list(DEFAULT_SOURCES) + list(SOCIAL_SOURCES):
+    for src in list(DEFAULT_SOURCES) + list(SOCIAL_SOURCES) + list(JSON_SOURCES):  # Batch 81
         existing = (await session.execute(
             select(NewsSource).where(NewsSource.name == src["name"])
         )).scalar_one_or_none()
@@ -712,6 +760,16 @@ async def main() -> int:
             session.add(NewsSource(**src))
             created += 1
             print(f"seed_sources: created social (disabled) name={src['name']}")
+        for src in JSON_SOURCES:  # Batch 81: manual-seed path parity
+            existing = (await session.execute(
+                select(NewsSource).where(NewsSource.name == src["name"])
+            )).scalar_one_or_none()
+            if existing is not None:
+                print(f"seed_sources: json exists id={existing.id} name={src['name']}")
+                continue
+            session.add(NewsSource(**src))
+            created += 1
+            print(f"seed_sources: created json name={src['name']}")
         cam_created, _ = await _seed_cameras(session)
         created += cam_created
         await session.commit()

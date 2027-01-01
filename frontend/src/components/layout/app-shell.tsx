@@ -253,6 +253,42 @@ function ThemeToggle({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** Batch 81: branded loading splash (emblem + wordmark) shown on every
+ *  full-page load/refresh, modeled after intelligence-platform boot screens. */
+function BootSplash() {
+  const { lang } = useI18n();
+  const [phase, setPhase] = useState<"show" | "fade" | "gone">("show");
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setPhase("fade"), 1150);
+    const t2 = window.setTimeout(() => setPhase("gone"), 1650);
+    return () => { window.clearTimeout(t1); window.clearTimeout(t2); };
+  }, []);
+  if (phase === "gone") return null;
+  return (
+    <div
+      className={cn("fixed inset-0 z-[100] flex flex-col items-center justify-center gap-5 bg-[#04070d] transition-opacity duration-500", phase === "fade" && "pointer-events-none opacity-0")}
+      style={{ backgroundImage: "radial-gradient(ellipse 60% 50% at 50% 38%, rgba(45,212,191,0.12), transparent 70%), radial-gradient(ellipse 45% 35% at 72% 78%, rgba(250,204,21,0.06), transparent 70%)" }}
+      role="status"
+      aria-label={lang === "ar" ? "جارٍ تحميل المنصة" : "Loading platform"}
+    >
+      <div className="relative flex items-center justify-center">
+        <div className="absolute h-44 w-44 animate-[spin_14s_linear_infinite] rounded-full border border-teal-300/15" />
+        <div className="absolute h-36 w-36 animate-[spin_9s_linear_infinite_reverse] rounded-full border border-dashed border-teal-300/20" />
+        <img src="/logo.png" alt="عبّاد إنتل — ABBAD INTEL" className="h-28 w-28 object-contain drop-shadow-[0_0_22px_rgba(45,212,191,0.4)]" />
+      </div>
+      <div className="space-y-1.5 text-center">
+        <p className="text-4xl font-black tracking-tight text-foreground">عبّاد إنتل</p>
+        <p className="font-mono text-[11px] font-bold tracking-[0.55em] text-teal-300" dir="ltr">ABBAD INTEL</p>
+        <p className="text-[10px] font-semibold tracking-[0.3em] text-muted-foreground">{lang === "ar" ? "منصة الرصد الاستخباراتي" : "GLOBAL INTELLIGENCE PLATFORM"}</p>
+      </div>
+      <div className="h-[3px] w-60 overflow-hidden rounded-full bg-white/10">
+        <div className="abbad-splash-bar h-full rounded-full bg-gradient-to-r from-teal-300 via-cyan-300 to-amber-300" />
+      </div>
+      <p className="animate-pulse font-mono text-[10px] tracking-[0.35em] text-muted-foreground">{lang === "ar" ? "جارٍ معايرة المستشعرات…" : "CALIBRATING SENSORS…"}</p>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
   const router = useRouter();
@@ -343,11 +379,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.replace("/login");
   };
 
-  if (bare) return <>{children}</>;
+  if (bare) return (<><BootSplash />{children}</>);  // Batch 81: splash on auth pages too
 
   if (!mounted || !authed) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
+        <BootSplash />  {/* Batch 81 */}
         <div className="text-center space-y-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/60 shadow-lg shadow-primary/30 mb-2">
             <Radio className="h-5 w-5 text-primary-foreground animate-pulse" />
@@ -380,7 +417,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   })();
   const activeGroup = MORE_GROUPS.find((g) => g.items.some((i) => isActive(i.href)));
 
-  const railItem = ({ href, key, icon: Icon }: NavItem) => {
+  // Batch 81: one wide menu row (icon chip + label) for the unified sidebar
+  const sideItem = ({ href, key, icon: Icon }: NavItem) => {
     const active = isActive(href);
     const yemen = href === "/yemen";
     return (
@@ -391,16 +429,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-current={active ? "page" : undefined}
         title={t(key)}
         className={cn(
-          "group flex w-full flex-col items-center gap-1 rounded-[4px] px-1 py-2 text-[10px] font-semibold transition-all",
-          yemen && !active && "text-amber-400 hover:bg-amber-500/10",
-          active && yemen && "bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/60",
-          active && !yemen && "bg-primary/15 text-primary ring-1 ring-primary/50",
+          "group flex items-center gap-2.5 rounded-[4px] px-2 py-1.5 text-sm transition-all",
+          yemen && !active && "font-semibold text-amber-400 hover:bg-amber-500/10",
+          active && yemen && "bg-amber-500/15 font-semibold text-amber-300 ring-1 ring-amber-400/60",
+          active && !yemen && "bg-primary/15 font-semibold text-primary ring-1 ring-primary/50",
           !active && !yemen && "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
         )}
       >
         <span
           className={cn(
-            "flex h-9 w-9 items-center justify-center rounded-[3px] transition-all",
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] transition-all",
             active && yemen
               ? "bg-amber-500 text-black"
               : active
@@ -410,9 +448,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                   : "bg-accent/60 group-hover:bg-accent",
           )}
         >
-          <Icon className="h-[18px] w-[18px]" />
+          <Icon className="h-4 w-4" />
         </span>
-        <span className="max-w-full truncate">{t(key)}</span>
+        <span className="truncate">{t(key)}</span>
+        {href === "/notifications" && unreadCount > 0 && (
+          <span className="ms-auto inline rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground shadow-md">
+            {unreadCount}
+          </span>
+        )}
       </Link>
     );
   };
@@ -448,50 +491,37 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      {/* Batch 12: slim icon rail — few tabs, Yemen first (desktop) */}
-      <aside className="sticky top-0 hidden h-screen w-[5.25rem] shrink-0 flex-col items-center border-e border-border/60 bg-card/40 backdrop-blur-xl md:flex">
-        <Link href="/dashboard" className="px-2 py-3" title={t("appName")} aria-label={t("appName")}>
-          <span className="flex h-11 w-11 items-center justify-center rounded-[4px] bg-primary text-primary-foreground ring-1 ring-primary/60">
-            <Crosshair className="h-5 w-5" />
+      <BootSplash />  {/* Batch 81: branded loading splash on refresh */}
+      {/* Batch 81: ONE unified sidebar menu (desktop) — brand head + all surfaces in grouped sections; the old icon rail + "More" drawer button are gone on desktop (mobile keeps its bottom bar + drawer) */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-border/60 bg-card/40 backdrop-blur-xl md:flex">
+        <Link href="/dashboard" className="flex items-center gap-3 border-b border-border/40 px-4 py-4" title={t("appName")} aria-label={t("appName")}>
+          <img src="/logo.png" alt="عبّاد إنتل — ABBAD INTEL" className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_0_10px_rgba(45,212,191,0.35)]" />
+          <span className="min-w-0">
+            <span className="block truncate text-[15px] font-black leading-tight text-foreground">عبّاد إنتل</span>
+            <span className="block font-mono text-[8.5px] font-bold tracking-[0.32em] text-teal-300/80" dir="ltr">ABBAD INTEL</span>
           </span>
         </Link>
-        <nav className="flex flex-1 flex-col items-center gap-1 overflow-y-auto px-2 scrollbar-hide" aria-label={t("appName")}>
-          {PRIMARY.map(railItem)}
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label={t("nav_more")}
-            className="group flex w-full flex-col items-center gap-1 rounded-[4px] px-1 py-2 text-[10px] font-semibold text-muted-foreground transition-all hover:bg-accent/70 hover:text-foreground"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-[3px] bg-accent/60 transition-all group-hover:bg-accent">
-              <LayoutGrid className="h-[18px] w-[18px]" />
-            </span>
-            <span className="max-w-full truncate">{t("nav_more")}</span>
-          </button>
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-3" aria-label={t("appName")}>
+          <div>
+            <p className="px-2 pb-1.5 text-[10px] font-bold tracking-wide text-muted-foreground/60">{t("nav_sec_main")}</p>
+            <div className="space-y-0.5">{PRIMARY.map(sideItem)}</div>
+          </div>
+          {MORE_GROUPS.map((group) => (
+            <div key={group.key}>
+              <p className="px-2 pb-1.5 text-[10px] font-bold tracking-wide text-muted-foreground/60">{t(group.key)}</p>
+              <div className="space-y-0.5">{group.items.map(sideItem)}</div>
+            </div>
+          ))}
         </nav>
-        <div className="flex flex-col items-center gap-1 border-t border-border/50 px-2 py-2">
-          <Link
-            href="/notifications"
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-[3px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            title={t("nav_notifications")}
-            aria-label={t("nav_notifications")}
-          >
-            <Bell className="h-4 w-4" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -end-0.5 rounded-full bg-destructive px-1 py-[1px] text-[9px] font-bold leading-none text-destructive-foreground shadow-md">
-                {unreadCount}
-              </span>
-            )}
-          </Link>
-          <ThemeToggle compact />
+        <div className="flex items-center gap-2 border-t border-border/50 px-3 py-3">
           {userLabel && (
-            <Link href="/settings" title={userLabel} aria-label={userLabel} className="mt-0.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-xs font-bold uppercase text-primary ring-1 ring-primary/30">
-                {userLabel.slice(0, 1)}
-              </span>
+            <Link href="/settings" title={userLabel} aria-label={userLabel} className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold uppercase text-primary ring-1 ring-primary/30">{userLabel.slice(0, 1)}</span>
+              <span className="min-w-0 truncate text-xs font-medium text-foreground" dir="ltr">{userLabel}</span>
             </Link>
           )}
-          <Button size="sm" variant="ghost" onClick={() => void handleLogout()} title={t("auth_logout")} aria-label={t("auth_logout")} className="h-9 w-9 rounded-xl p-0">
+          <ThemeToggle compact />
+          <Button size="sm" variant="ghost" onClick={() => void handleLogout()} title={t("auth_logout")} aria-label={t("auth_logout")} className="h-9 w-9 rounded-xl p-0 text-muted-foreground hover:text-foreground">
             <LogOut className="h-4 w-4" />
           </Button>
         </div>
