@@ -1,0 +1,111 @@
+diff --git a/backend/app/api/v1/map.py b/backend/app/api/v1/map.py
+index e6b3867..ff9c84f 100644
+--- a/backend/app/api/v1/map.py
++++ b/backend/app/api/v1/map.py
+@@ -312,8 +312,11 @@ async def map_news(
+         country_list = list(countries.values())
+         for a, base_coords in deferred:
+             text = " ".join(t for t in (a.title, getattr(a, "title_ar", None), a.summary) if t)[:600]  # Batch 72
+-            tc, text_city = _text_city_coords(text)  # Batch 66: real city named in the headline
+-            coords = tc or base_coords or _text_country_coords(text, country_list)  # Batch 66
++            tc, text_city = _text_city_coords(a.title)  # Batch 75: headline geography first (summaries often name other places)
++            coords = tc or _text_country_coords(a.title, country_list)
++            if not coords:
++                tc, text_city = _text_city_coords(text)  # Batch 66: real city named in the text
++                coords = tc or base_coords or _text_country_coords(text, country_list)  # Batch 66
+             if not coords:
+                 continue
+             if verified_only and coords.get("approx"):
+diff --git a/backend/seed_sources.py b/backend/seed_sources.py
+index 47e7ede..9d81628 100644
+--- a/backend/seed_sources.py
++++ b/backend/seed_sources.py
+@@ -264,6 +264,13 @@ DEFAULT_SOURCES = [
+     _rss("RT English", "https://www.rt.com/rss/", "en"),
+     _rss("Yonhap News", "https://en.yna.co.kr/RSS/news.xml", "en"),
+     _rss("Stuff (NZ)", "https://www.stuff.co.nz/rss", "en"),
++    _rss("Asharq News", "https://www.asharq.com/rss.xml", "ar"),  # Batch 75
++    _rss("Al Quds Al Arabi", "https://www.alquds.co.uk/feed/", "ar"),  # Batch 75
++    _rss("Al Araby Al Jadeed", "https://www.alaraby.co.uk/feed", "ar"),  # Batch 75
++    _rss("Elaph", "https://www.elaph.com/rss.xml", "ar"),  # Batch 75
++    _rss("Al Quds Newspaper", "https://www.alquds.com/feed", "ar"),  # Batch 75
++    _rss("Hespress", "https://www.hespress.com/feed", "ar"),  # Batch 75
++    _rss("Yemen Monitor", "https://www.yemenmonitor.com/feed/", "ar"),  # Batch 75
+     # ---------------- Batch 68: verified world YouTube channels ----------------
+     _youtube_rss("CNN on YouTube", "UCupvZG-5ko_eiXAupbDfxWw", "CNN", language="en"),
+     _youtube_rss("BBC News on YouTube", "UC16niRr50-MSBwiO3YDb3RA", "BBCNews", language="en"),
+diff --git a/frontend/src/app/layout.tsx b/frontend/src/app/layout.tsx
+index 740a508..4d9b342 100644
+--- a/frontend/src/app/layout.tsx
++++ b/frontend/src/app/layout.tsx
+@@ -43,7 +43,7 @@ export const metadata = {
+   title: "عبّاد إنتل | ABBAD Intel",
+   description: "منصة الرصد الاستخباراتي — ABBAD Intel",
+   icons: {
+-    icon: [{ url: "/logo.svg", type: "image/svg+xml" }, { url: "/favicon.ico", sizes: "any" }],
++    icon: [{ url: "/logo.png", type: "image/png", sizes: "512x512" }, { url: "/favicon.ico", sizes: "any" }],  // Batch 75: user-selected emblem
+     apple: "/logo-180.png",
+   },  // Batch 74: platform emblem
+ };
+diff --git a/frontend/src/components/feed/intel-map.tsx b/frontend/src/components/feed/intel-map.tsx
+index 8cfe651..194bee0 100644
+--- a/frontend/src/components/feed/intel-map.tsx
++++ b/frontend/src/components/feed/intel-map.tsx
+@@ -412,18 +412,19 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+   // Batch 67: headline-geo news points (city named in the article's own
+   // title/summary) from the working /news list — merged with backend points.
+   const clientNewsPoints: MapPoint[] = (clientNewsQ.data?.items ?? []).flatMap((a) => {
+-    const text = `${a.title_ar || ""} ${a.title} ${a.summary_ar || ""} ${a.summary ?? ""}`;
++    const titleText = `${a.title_ar || ""} ${a.title}`;  // Batch 75: headline geography first
++    const restText = `${a.summary_ar || ""} ${a.summary ?? ""}`;
+     const base = {
+       id: a.id, kind: "news", title: a.title, title_ar: a.title_ar, url: a.url,
+       time: a.published_at, verification_status: a.verification_status ?? "unknown",
+       source_name: a.source?.name ?? null, is_breaking: a.is_breaking,
+       threat_level: a.threat_level ?? "", threat_score: a.threat_score,
+     };
+-    const city = matchCityInText(text);
++    const city = matchCityInText(titleText) ?? matchCityInText(restText);  // Batch 75
+     if (city && Number.isFinite(city.lat) && Number.isFinite(city.lng)) {
+       return [{ ...base, latitude: city.lat, longitude: city.lng, precision: "city", coordinate_source: "headline-gazetteer", approx: false, city: city.ar, place_name: `${city.ar} (${city.en})` } as unknown as MapPoint];
+     }
+-    const country = matchCountryInText(text);
++    const country = matchCountryInText(titleText) ?? matchCountryInText(restText);  // Batch 75
+     if (!country || !Number.isFinite(country.lat) || !Number.isFinite(country.lng)) return [];
+     const h1 = ((a.id * 2654435761) % 1000) / 1000 - 0.5;
+     const h2 = ((a.id * 40503 + 7) % 1000) / 1000 - 0.5;
+@@ -923,6 +924,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+         properties: {
+           id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
+           threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
++        title_ar: (p as { title_ar?: string | null }).title_ar ?? "",  // Batch 75: popup Arabic title
+           threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
+           is_breaking: p.is_breaking ? "1" : "0",
+           verification_status: p.verification_status ?? "",
+@@ -942,6 +944,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
+       properties: {
+         id: p.id, kind: p.kind, title: p.title, approx: p.approx ? "1" : "0",
+         threat_level: typeof p.threat_level === "string" ? p.threat_level : "",
++        title_ar: (p as { title_ar?: string | null }).title_ar ?? "",  // Batch 75: popup Arabic title
+         threat_score: typeof p.threat_score === "number" ? p.threat_score : -1,
+         is_breaking: p.is_breaking ? "1" : "0",
+         verification_status: p.verification_status ?? "",
+diff --git a/frontend/src/components/layout/app-shell.tsx b/frontend/src/components/layout/app-shell.tsx
+index 75406c7..73bd2cb 100644
+--- a/frontend/src/components/layout/app-shell.tsx
++++ b/frontend/src/components/layout/app-shell.tsx
+@@ -505,12 +505,12 @@ export function AppShell({ children }: { children: ReactNode }) {
+           <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+             <div className="flex items-center gap-2 md:hidden">
+               <Link href="/dashboard" className="flex items-center gap-2" aria-label={t("appName")}>
+-                <img src="/logo.svg" alt={t("appName")} className="h-9 w-9 shrink-0" />
++                <img src="/logo.png" alt={t("appName")} className="h-9 w-9 shrink-0" />
+                 {/* Batch 74: platform emblem */}
+                 <span className="font-bold tracking-tight">{t("appName")}</span>
+               </Link>
+             </div>
+-            <img src="/logo.svg" alt={t("appName")} className="hidden h-10 w-10 shrink-0 md:block" />
++            <img src="/logo.png" alt={t("appName")} className="hidden h-10 w-10 shrink-0 md:block" />
+             {/* Batch 74: platform emblem */}
+             <div className="hidden min-w-0 flex-col justify-center md:flex">
+               <span className="truncate text-[10px] leading-tight text-muted-foreground">
