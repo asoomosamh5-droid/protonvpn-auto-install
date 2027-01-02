@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, selectinload  # Batch 88
 
 from app.api.deps import get_current_user, require_permission
 from app.core.database import AsyncSessionLocal
@@ -32,6 +32,21 @@ _EAGER = [
     selectinload(NewsArticle.location),
     selectinload(NewsArticle.media_assets),
 ]
+# Batch 88: list payloads carried every article's FULL content (20/page)
+# although cards never render it — defer the column on list endpoints
+# (detail still loads it). _map_article(include_content=False) keeps the
+# deferred attribute untouched (no lazy-load trap).
+_LIST_EAGER = [*_EAGER, load_only(
+    NewsArticle.id, NewsArticle.title, NewsArticle.summary, NewsArticle.url,
+    NewsArticle.author, NewsArticle.language, NewsArticle.published_at,
+    NewsArticle.published_at_source, NewsArticle.source_updated_at,
+    NewsArticle.first_seen_at, NewsArticle.fetched_at, NewsArticle.last_checked_at,
+    NewsArticle.is_breaking, NewsArticle.verification_status,
+    NewsArticle.threat_score, NewsArticle.threat_level, NewsArticle.importance_score,
+    NewsArticle.region_class, NewsArticle.threat_factors, NewsArticle.dedup_group_id,
+    NewsArticle.article_metadata, NewsArticle.manual_threat_score,
+    NewsArticle.manual_threat_level, NewsArticle.source_id, NewsArticle.country_id,
+    NewsArticle.category_id, NewsArticle.location_id)]
 
 _VALID_THREAT_LEVELS = {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"}
 _VALID_VERIFICATION = {"verified", "unverified", "disputed"}
@@ -56,13 +71,14 @@ def _collection_delay(article: NewsArticle) -> Optional[int]:
 
 def _map_article(article: NewsArticle, dedup_count: int = 1,
                  bookmarked: bool = False,
-                 translation_ar: Optional[ArticleTranslation] = None) -> NewsArticleRead:
+                 translation_ar: Optional[ArticleTranslation] = None,
+                 include_content: bool = True) -> NewsArticleRead:  # Batch 88
     eff_score, eff_level, origin = effective_threat(article)
     return NewsArticleRead(
         id=article.id,
         title=article.title,
         summary=article.summary,
-        content=article.content,
+        content=article.content if include_content else None,  # Batch 88: lists defer content
         url=article.url,
         author=article.author,
         language=article.language,
@@ -230,14 +246,14 @@ async def list_bookmarks(request: Request,
         stmt = (select(NewsArticle).join(Bookmark,
                                          Bookmark.news_article_id == NewsArticle.id)
                 .where(Bookmark.user_id == user.id)
-                .options(*_EAGER)
+                .options(*_LIST_EAGER)  # Batch 88
                 .order_by(Bookmark.created_at.desc())
                 .offset((page - 1) * size).limit(size))
         articles = (await session.execute(stmt)).scalars().all()
         counts = await _dedup_counts(session, articles)
         translations = await _arabic_translations(session, articles)
         items = [_map_article(a, counts.get(a.dedup_group_id or a.id, 1), True,
-                              translations.get(a.id))
+                              translations.get(a.id), include_content=False)  # Batch 88
                  for a in articles]
     return NewsArticleListResponse(items=items, total=total, page=page, size=size)
 
@@ -267,7 +283,7 @@ async def list_news(
         raise HTTPException(422, f"Unknown threat_level: {threat_level}")
     caller = await _optional_user(request)
     async with AsyncSessionLocal() as session:
-        stmt = select(NewsArticle).options(*_EAGER).order_by(_order(sort))
+        stmt = select(NewsArticle).options(*_LIST_EAGER).order_by(_order(sort))  # Batch 88
         count_stmt = select(func.count()).select_from(NewsArticle)
         if country_code:
             code = country_code.strip().upper()
@@ -291,7 +307,8 @@ async def list_news(
             session, caller.id if caller else None, articles)
         translations = await _arabic_translations(session, articles)
         items = [_map_article(a, counts.get(a.dedup_group_id or a.id, 1),
-                              a.id in bookmarked, translations.get(a.id))
+                              a.id in bookmarked, translations.get(a.id),
+                              include_content=False)  # Batch 88
                  for a in articles]
 
     return NewsArticleListResponse(items=items, total=total, page=page, size=size)

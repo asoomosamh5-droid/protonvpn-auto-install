@@ -21,6 +21,7 @@ from app.services.monitoring import run_due_rules
 logger = get_logger(__name__)
 _task: asyncio.Task | None = None
 _last_retention_mono: float = 0.0
+_last_sweep_mono: float = 0.0  # Batch 88: translations/clustering/geo cadence
 
 _LEADER_LOCK_KEY = "scheduler:leader"
 _RELEASE_SCRIPT = (
@@ -65,19 +66,27 @@ async def _release_leader_lock(token: str) -> None:
 
 
 async def _loop() -> None:
-    interval = max(int(settings.collect_interval_seconds), 30)
-    global _last_retention_mono
+    # Batch 88: tick every scheduler_tick_seconds (60s) and collect due
+    # sources concurrently (collector.collect_all_active); the heavy
+    # sweeps (translations/clustering/geo) run every ~5 minutes instead
+    # of serially every tick. The old loop collected everything
+    # sequentially, ran every sweep, then slept collect_interval (900s)
+    # — an effective 25-45 minute refresh cycle ("الجلب بطيء جداً").
+    tick = max(int(settings.scheduler_tick_seconds), 10)
+    global _last_retention_mono, _last_sweep_mono
     while True:
-        lock_token = await _acquire_leader_lock(interval + 300)
+        lock_token = await _acquire_leader_lock(
+            max(tick, int(settings.collect_interval_seconds)) + 600)
         if lock_token is None:
             logger.debug("scheduler tick skipped: leader lock held by another instance")
-            await asyncio.sleep(interval)
+            await asyncio.sleep(tick)
             continue
         try:
             try:
                 results = await collect_all_active()
                 ok = sum(1 for r in results if r["status"] == "completed")
-                logger.info("scheduled collection: %s/%s sources ok", ok, len(results))
+                if results:
+                    logger.info("scheduled collection: %s/%s sources ok", ok, len(results))
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -90,58 +99,60 @@ async def _loop() -> None:
                 raise
             except Exception as exc:
                 logger.warning("scheduled monitoring rules failed: %s", exc)
-            try:
-                from app.ai.jobs import enqueue_pending_translations
+            if time.monotonic() - _last_sweep_mono >= 300:
+                _last_sweep_mono = time.monotonic()
+                try:
+                    from app.ai.jobs import enqueue_pending_translations
 
-                await enqueue_pending_translations()
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.warning("scheduled auto-translation sweep failed: %s", exc)
-            try:
-                from app.ai.jobs import enqueue_pending_clustering
-
-                _clu = await enqueue_pending_clustering(limit=120)  # Batch 82: populate Events/Timeline
-                if _clu.get("enqueued"):
-                    logger.info("event clustering sweep: %s enqueued", _clu["enqueued"])
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.warning("scheduled event clustering sweep failed: %s", exc)
-            try:
-                from app.ai.jobs import process_pending_ai_jobs
-
-                try:  # Batch 82: clustering drains ahead of the translation backlog
-                    _clu_results = await process_pending_ai_jobs(max_jobs=60, job_types=["event_clustering"])
-                    if _clu_results:
-                        logger.info("scheduled event clustering: %s processed", len(_clu_results))
+                    await enqueue_pending_translations()
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
-                    logger.warning("event clustering drain failed: %s", exc)
+                    logger.warning("scheduled auto-translation sweep failed: %s", exc)
+                try:
+                    from app.ai.jobs import enqueue_pending_clustering
 
-                _batch = settings.ai_job_batch_size
-                if settings.auto_translate_enabled or settings.auto_translate_keyless:
-                    _batch = max(_batch, settings.auto_translate_batch_size)
-                    if settings.auto_translate_keyless:
-                        _batch = max(_batch, 120)  # Batch 69/82: drain translation backlog faster
-                ai_results = await process_pending_ai_jobs(max_jobs=_batch)
-                if ai_results:
-                    logger.info("scheduled AI jobs: %s processed", len(ai_results))
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.warning("scheduled AI jobs failed: %s", exc)
-            try:
-                from app.services.geo import normalize_unlocated_articles
+                    _clu = await enqueue_pending_clustering(limit=120)  # Batch 82: populate Events/Timeline
+                    if _clu.get("enqueued"):
+                        logger.info("event clustering sweep: %s enqueued", _clu["enqueued"])
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("scheduled event clustering sweep failed: %s", exc)
+                try:
+                    from app.ai.jobs import process_pending_ai_jobs
 
-                geo_stats = await normalize_unlocated_articles(limit=250)  # Batch 70: was 60 — precise locations accumulate faster
-                if geo_stats["country_set"] or geo_stats["location_set"]:
-                    logger.info("scheduled geo normalization: %s", geo_stats)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.warning("scheduled geo normalization failed: %s", exc)
+                    try:  # Batch 82: clustering drains ahead of the translation backlog
+                        _clu_results = await process_pending_ai_jobs(max_jobs=60, job_types=["event_clustering"])
+                        if _clu_results:
+                            logger.info("scheduled event clustering: %s processed", len(_clu_results))
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        logger.warning("event clustering drain failed: %s", exc)
+
+                    _batch = settings.ai_job_batch_size
+                    if settings.auto_translate_enabled or settings.auto_translate_keyless:
+                        _batch = max(_batch, settings.auto_translate_batch_size)
+                        if settings.auto_translate_keyless:
+                            _batch = max(_batch, 120)  # Batch 69/82: drain translation backlog faster
+                    ai_results = await process_pending_ai_jobs(max_jobs=_batch)
+                    if ai_results:
+                        logger.info("scheduled AI jobs: %s processed", len(ai_results))
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("scheduled AI jobs failed: %s", exc)
+                try:
+                    from app.services.geo import normalize_unlocated_articles
+
+                    geo_stats = await normalize_unlocated_articles(limit=250)  # Batch 70: was 60 — precise locations accumulate faster
+                    if geo_stats["country_set"] or geo_stats["location_set"] or geo_stats.get("source_country_set"):
+                        logger.info("scheduled geo normalization: %s", geo_stats)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("scheduled geo normalization failed: %s", exc)
             try:
                 # Batch 10: daily free-tier storage guardrail (bounded
                 # batches; bookmarked articles are exempt inside).
@@ -179,7 +190,7 @@ async def _loop() -> None:
                 logger.warning("scheduled reports failed: %s", exc)
         finally:
             await _release_leader_lock(lock_token)
-        await asyncio.sleep(interval)
+        await asyncio.sleep(tick)
 
 
 def start_scheduler() -> None:

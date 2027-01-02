@@ -165,7 +165,8 @@ def test_seeds_register_keyless_social_sources():
         "alarabiya", "alhadath", "asharqnews",  # Batch 6
         # Batch 80: Yemen surge (probed live, titles verified)
         "marebpress", "almasdaronline", "ALYMENET", "alyemenchannel",
-        "almawqeapost", "NWSYEME", "AlMayadeenChannel", "France24_Arabic"}
+        "almawqeapost", "NWSYEME", "AlMayadeenChannel", "France24_Arabic",
+        "sabqorg", "presstv", "mehrnews", "ajnetwork"}  # Batch 88 (probed live)
     assert len(yt) >= 8  # 5 Batch 6 + 3 Batch 10 + 5 Batch 11 (all feed-verified)
     for s in yt:
         assert re.fullmatch(r"UC[A-Za-z0-9_-]{22}", s["config"]["channel_id"])

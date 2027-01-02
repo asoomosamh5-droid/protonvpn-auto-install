@@ -38,6 +38,23 @@ EXTRA_COUNTRIES: dict[str, tuple[str, str]] = {
     "TN": ("Tunisia", "تونس"),
     "UA": ("Ukraine", "أوكرانيا"),
     "PL": ("Poland", "بولندا"),
+    # Batch 88: every CITY_GAZETTEER country code (these previously relied
+    # on the PHC country seed existing; on a fresh DB the gazetteer cities
+    # inserted country_id=NULL and aborted seed_geo/get_or_create).
+    "AE": ("United Arab Emirates", "الإمارات"), "BH": ("Bahrain", "البحرين"),
+    "BR": ("Brazil", "البرازيل"), "CA": ("Canada", "كندا"), "CN": ("China", "الصين"),
+    "DE": ("Germany", "ألمانيا"), "EG": ("Egypt", "مصر"), "ES": ("Spain", "إسبانيا"),
+    "ET": ("Ethiopia", "إثيوبيا"), "FR": ("France", "فرنسا"),
+    "GB": ("United Kingdom", "بريطانيا"), "IL": ("Israel", "إسرائيل"),
+    "IN": ("India", "الهند"), "IQ": ("Iraq", "العراق"), "IR": ("Iran", "إيران"),
+    "IT": ("Italy", "إيطاليا"), "JO": ("Jordan", "الأردن"), "JP": ("Japan", "اليابان"),
+    "KR": ("South Korea", "كوريا الجنوبية"), "KW": ("Kuwait", "الكويت"),
+    "LB": ("Lebanon", "لبنان"), "LY": ("Libya", "ليبيا"), "NG": ("Nigeria", "نيجيريا"),
+    "OM": ("Oman", "عُمان"), "PS": ("Palestine", "فلسطين"), "QA": ("Qatar", "قطر"),
+    "RU": ("Russia", "روسيا"), "SA": ("Saudi Arabia", "السعودية"),
+    "SD": ("Sudan", "السودان"), "SY": ("Syria", "سوريا"), "TR": ("Turkey", "تركيا"),
+    "US": ("United States", "الولايات المتحدة"), "YE": ("Yemen", "اليمن"),
+    "ZA": ("South Africa", "جنوب أفريقيا"),
 }
 
 # (name_ar, name_en, country_code, latitude, longitude) — city centres

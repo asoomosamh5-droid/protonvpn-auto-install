@@ -106,6 +106,13 @@ class Settings(BaseSettings):
     # Collection scheduler
     enable_scheduler: bool = False
     collect_interval_seconds: int = 900
+    # Batch 88: the old cycle was collect-everything-sequentially then
+    # sleep(900) — a 25-45 min effective refresh. Now: sources collect
+    # concurrently every tick (60s), healthy sources are due at most
+    # every collect_max_interval_seconds, failing sources back off.
+    scheduler_tick_seconds: int = 60
+    collector_concurrency: int = 4
+    collect_max_interval_seconds: int = 300
 
     # DB connection pool (long-lived container: reuse connections instead
     # of NullPool's connect-per-session churn; pre-ping guards against

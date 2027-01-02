@@ -420,6 +420,36 @@ DEFAULT_SOURCES = [
     _youtube_rss("Al Janoub Al Youm on YouTube", "UCujif4m1zaqxAmyAF90kjHQ", "AlJanoubAlYoum", language="ar"),  # Batch 80
     _youtube_rss("Socotra Online on YouTube", "UCVuHJS-peeIvROkfqtULFgg", "socotraonline", language="ar"),  # Batch 80
     _youtube_rss("Yemen Window on YouTube", "UCiYXfeCzi8qIW7cb2pyZ67g", "YemenWindow", language="ar"),  # Batch 80
+    # ---------------- Batch 88: Yemen/region surge (probed live 2027-01-02) ----------------
+    # Direct outlets: Ajel (50 items), Akhbaar24 (50), Press TV feed (111).
+    _rss("Ajel News", "https://ajel.sa/rss.xml", "ar", interval=300),  # Batch 88
+    _rss("Akhbaar24 SA", "https://www.akhbaar24.com/rss.xml", "ar", interval=300),  # Batch 88
+    _rss("Press TV", "https://www.presstv.co.uk/rss.xml", "en", interval=600),  # Batch 88
+    _telegram_web("Sabq on Telegram", "sabqorg", interval=600),  # Batch 88 (صحيفة سبق, 20 preview posts)
+    _telegram_web("Press TV on Telegram", "presstv", "en", interval=600),  # Batch 88
+    _telegram_web("Mehr News on Telegram", "mehrnews", "fa", interval=600),  # Batch 88 (خبرگزاری مهر)
+    _telegram_web("AJ Network on Telegram", "ajnetwork", interval=900),  # Batch 88
+    _rss("GN Houthis Today AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%AD%D9%88%D8%AB%D9%8A%D9%88%D9%86+%D8%A7%D9%84%D9%8A%D9%88%D9%85&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Red Sea Attacks AR", "https://news.google.com/rss/search?q=%D9%87%D8%AC%D9%85%D8%A7%D8%AA+%D8%A7%D9%84%D8%A8%D8%AD%D8%B1+%D8%A7%D9%84%D8%A3%D8%AD%D9%85%D8%B1&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Houthis Red Sea EN", "https://news.google.com/rss/search?q=Houthis+Red+Sea+attacks&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=900),  # Batch 88
+    _rss("GN Hodeidah Port AR", "https://news.google.com/rss/search?q=%D9%85%D9%8A%D9%86%D8%A7%D8%A1+%D8%A7%D9%84%D8%AD%D8%AF%D9%8A%D8%AF%D8%A9&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Yemen Ports AR", "https://news.google.com/rss/search?q=%D9%85%D9%88%D8%A7%D9%86%D8%A6+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Bab Mandeb AR", "https://news.google.com/rss/search?q=%D8%A8%D8%A7%D8%A8+%D8%A7%D9%84%D9%85%D9%86%D8%AF%D8%A8&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Mukalla AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%85%D9%83%D9%84%D8%A7&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Yemen Gas AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%BA%D8%A7%D8%B2+%D8%A7%D9%84%D9%8A%D9%85%D9%86%D9%8A&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Central Bank Yemen", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%A8%D9%86%D9%83+%D8%A7%D9%84%D9%85%D8%B1%D9%83%D8%B2%D9%8A+%D8%A7%D9%84%D9%8A%D9%85%D9%86%D9%8A&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Yemeni Govt AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%AD%D9%83%D9%88%D9%85%D8%A9+%D8%A7%D9%84%D9%8A%D9%85%D9%86%D9%8A%D8%A9&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Southern Council AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D9%85%D8%AC%D9%84%D8%B3+%D8%A7%D9%84%D8%A7%D9%86%D8%AA%D9%82%D8%A7%D9%84%D9%8A+%D8%A7%D9%84%D8%AC%D9%86%D9%88%D8%A8%D9%8A&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Saudi Yemen AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9+%D8%A7%D9%84%D9%8A%D9%85%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Iran AR", "https://news.google.com/rss/search?q=%D8%A5%D9%8A%D8%B1%D8%A7%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Tehran AR", "https://news.google.com/rss/search?q=%D8%B7%D9%87%D8%B1%D8%A7%D9%86&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN IRGC AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%AD%D8%B1%D8%B3+%D8%A7%D9%84%D8%AB%D9%88%D8%B1%D9%8A&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Nuclear Iran AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%A7%D8%AA%D9%81%D8%A7%D9%82+%D8%A7%D9%84%D9%86%D9%88%D9%88%D9%8A+%D8%A7%D9%84%D8%A5%D9%8A%D8%B1%D8%A7%D9%86%D9%8A&hl=ar&gl=YE&ceid=YE%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Iran EN", "https://news.google.com/rss/search?q=Iran+Tehran&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=900),  # Batch 88
+    _rss("GN Iran Nuclear EN", "https://news.google.com/rss/search?q=Iran+nuclear+talks&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=900),  # Batch 88
+    _rss("GN Riyadh AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6&hl=ar&gl=SA&ceid=SA%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Gulf Council AR", "https://news.google.com/rss/search?q=%D9%85%D8%AC%D9%84%D8%B3+%D8%A7%D9%84%D8%AA%D8%B9%D8%A7%D9%88%D9%86&hl=ar&gl=SA&ceid=SA%3Aar", "ar", interval=900),  # Batch 88
+    _rss("GN Saudi EN", "https://news.google.com/rss/search?q=Saudi+Arabia+Riyadh&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=900),  # Batch 88
 ]
 
 SOCIAL_SOURCES = [
@@ -709,21 +739,203 @@ async def _seed_cameras(session) -> tuple[int, int]:
 
 
 
+# Batch 88: source-name -> country code. The boot seeder resolves these to
+# countries.id on create and fills country_id ONLY where currently NULL, so
+# Yemen/region articles classify by country from their source (tab purity,
+# map, chat country digest) instead of waiting for geo guessing.
+_SOURCE_COUNTRY_CODES = {
+    "Yemen Post": "YE",
+    "Al Masdar": "YE",
+    "Aden Al Ghad": "YE",
+    "Al Mashhad Yemen": "YE",
+    "Sahafah 24": "YE",
+    "Alsahwa Yemen": "YE",
+    "News Yemen": "YE",
+    "Khabar Agency Yemen": "YE",
+    "Yemenat": "YE",
+    "Belqees News": "YE",
+    "Yemen Future": "YE",
+    "Al-Ayyam Yemen": "YE",
+    "Al Mawqea Post": "YE",
+    "Yemen Monitor": "YE",
+    "Mareb Press on Telegram": "YE",
+    "Al Masdar Online on Telegram": "YE",
+    "Yemen Net on Telegram": "YE",
+    "Yemen TV Channel on Telegram": "YE",
+    "Al Mawqea Post on Telegram": "YE",
+    "Yemen News Network on Telegram": "YE",
+    "Suhail TV on YouTube": "YE",
+    "Belqees TV on YouTube": "YE",
+    "Yemen Shabab TV on YouTube": "YE",
+    "Al Mahriah TV on YouTube": "YE",
+    "Al Janoub Al Youm on YouTube": "YE",
+    "Socotra Online on YouTube": "YE",
+    "Yemen Window on YouTube": "YE",
+    "GN Yemen AR": "YE",
+    "GN Marib": "YE",
+    "GN Hadramut": "YE",
+    "GN Sanaa": "YE",
+    "GN Taiz": "YE",
+    "GN Houthis AR": "YE",
+    "GN Yemen War": "YE",
+    "GN Aden": "YE",
+    "GN Hodeidah": "YE",
+    "GN Lahij": "YE",
+    "GN Mahra": "YE",
+    "GN Abyan": "YE",
+    "GN Shabwa": "YE",
+    "GN Yemen Economy": "YE",
+    "GN Socotra": "YE",
+    "GN Red Sea AR": "YE",
+    "GN Hajjah": "YE",
+    "GN Saada": "YE",
+    "GN Ibb": "YE",
+    "GN Dhamar": "YE",
+    "GN Amran": "YE",
+    "GN Jawf": "YE",
+    "GN Bayda": "YE",
+    "GN Mahwit": "YE",
+    "GN Aden Port": "YE",
+    "GN Raymah": "YE",
+    "GN PLC Yemen": "YE",
+    "GN Sanaa Airport": "YE",
+    "GN Yemeni Rial": "YE",
+    "GN Dhale": "YE",
+    "GN Aid Yemen": "YE",
+    "GN UN Yemen": "YE",
+    "GN Yemen EN": "YE",
+    "GN Houthis EN": "YE",
+    "GN Hodeidah EN": "YE",
+    "GN Aden EN": "YE",
+    "GN Marib EN": "YE",
+    "GN Sanaa EN": "YE",
+    "GN Taiz EN": "YE",
+    "GN Socotra EN": "YE",
+    "GN Peace Yemen": "YE",
+    "GN Yemen Oil": "YE",
+    "GN Houthis Today AR": "YE",
+    "GN Red Sea Attacks AR": "YE",
+    "GN Houthis Red Sea EN": "YE",
+    "GN Hodeidah Port AR": "YE",
+    "GN Yemen Ports AR": "YE",
+    "GN Bab Mandeb AR": "YE",
+    "GN Mukalla AR": "YE",
+    "GN Yemen Gas AR": "YE",
+    "GN Central Bank Yemen": "YE",
+    "GN Yemeni Govt AR": "YE",
+    "GN Southern Council AR": "YE",
+    "GN Saudi Yemen AR": "YE",
+    "Al Arabiya": "SA",
+    "Asharq Al-Awsat": "SA",
+    "Arab News": "SA",
+    "Saudi Gazette": "SA",
+    "Al Riyadh": "SA",
+    "Al Jazirah": "SA",
+    "Al Yaum": "SA",
+    "Al Bilad": "SA",
+    "Al Watan (Saudi)": "SA",
+    "Asharq News": "SA",
+    "Asharq News on Telegram": "SA",
+    "Asharq News on YouTube": "SA",
+    "Al Arabiya TV on YouTube": "SA",
+    "Al Arabiya on Telegram": "SA",
+    "Al Hadath on Telegram": "SA",
+    "Al Hadath on YouTube": "SA",
+    "Ajel News": "SA",
+    "Akhbaar24 SA": "SA",
+    "Sabq on Telegram": "SA",
+    "GN Saudi AR": "SA",
+    "GN Riyadh AR": "SA",
+    "GN Gulf Council AR": "SA",
+    "GN Saudi EN": "SA",
+    "Gulf News": "AE",
+    "Al Khaleej": "AE",
+    "Sky News Arabia": "AE",
+    "Sky News Arabia on YouTube": "AE",
+    "Al Jazeera RSS": "QA",
+    "Al Jazeera Net on YouTube": "QA",
+    "Al Jazeera English on YouTube": "QA",
+    "Al Jazeera Mubasher on YouTube": "QA",
+    "AJ Network on Telegram": "QA",
+    "BBC Persian": "IR",
+    "GN Iran Israel AR": "IR",
+    "Press TV": "IR",
+    "Press TV on Telegram": "IR",
+    "Mehr News on Telegram": "IR",
+    "GN Iran AR": "IR",
+    "GN Tehran AR": "IR",
+    "GN IRGC AR": "IR",
+    "GN Nuclear Iran AR": "IR",
+    "GN Iran EN": "IR",
+    "GN Iran Nuclear EN": "IR",
+    "Iraq News": "IQ",
+    "Al Mada": "IQ",
+    "Iraq News Agency INA": "IQ",
+    "GN Iraq AR": "IQ",
+    "SANA Syria": "SY",
+    "GN Syria AR": "SY",
+    "An Nahar": "LB",
+    "Al Akhbar (Lebanon)": "LB",
+    "MTV Lebanon News on YouTube": "LB",
+    "Al Jadeed on YouTube": "LB",
+    "Palestine Chronicle": "PS",
+    "GN Gaza": "PS",
+    "GN Gaza EN": "PS",
+    "Al Masry Al Youm": "EG",
+    "El Watan (Egypt)": "EG",
+    "Ahram Online": "EG",
+    "Egypt Independent": "EG",
+    "Al Qahera News on YouTube": "EG",
+    "CBC Egypt on YouTube": "EG",
+    "Jordan Times": "JO",
+    "Bahrain News Agency": "BH",
+    "Times of Oman": "OM",
+    "MAP Morocco Arabic": "MA",
+    "Hespress": "MA",
+    "Sudan Tribune": "SD",
+    "Hurriyet Daily News": "TR",
+    "Dawn": "PK",
+    "Dawn (Pakistan)": "PK",
+}
+
+
 async def _seed_managed_sources(session) -> int:
     """Batch 68: idempotently insert managed news/social rows that do
     not exist yet (matched by name). Never updates or disables an
     existing row, so operator edits survive; a plain deploy adds the
-    new sources without anyone running seed_sources.py by hand."""
-    created = 0
+    new sources without anyone running seed_sources.py by hand.
+
+    Batch 88: additionally resolves _SOURCE_COUNTRY_CODES — new rows get
+    country_id at creation, existing rows get it filled ONLY when NULL
+    (an operator-set country is never overwritten)."""
+    try:
+        from app.services.geo import seed_geo
+
+        await seed_geo(session)  # ensure country rows exist for the codes below
+    except Exception:
+        pass
+    from app.db.models import Country
+
+    codes = {c.code: c.id for c in (await session.execute(select(Country))).scalars().all()}
+    created = filled = 0
     for src in list(DEFAULT_SOURCES) + list(SOCIAL_SOURCES) + list(JSON_SOURCES):  # Batch 81
+        data = dict(src)
+        code = _SOURCE_COUNTRY_CODES.get(data["name"])
+        cid = codes.get(code) if code else None
         existing = (await session.execute(
             select(NewsSource).where(NewsSource.name == src["name"])
         )).scalar_one_or_none()
         if existing is None:
-            session.add(NewsSource(**src))
+            if cid:
+                data["country_id"] = cid
+            session.add(NewsSource(**data))
             created += 1
             print(f"seed_sources: created managed name={src['name']}")
-    print(f"seed_sources: managed reconcile created={created}")
+        elif cid and existing.country_id is None:
+            existing.country_id = cid
+            filled += 1
+            print(f"seed_sources: country filled name={existing.name} code={code}")
+    print(f"seed_sources: managed reconcile created={created} country_filled={filled}")
     return created
 
 

@@ -109,6 +109,9 @@ async def _persist_article(session, source: NewsSource, item: dict) -> tuple[boo
             select(NewsArticle.id).where(
                 NewsArticle.dedup_group_id == group_id))).scalars().all().__len__()
     country = await _resolve_country(session, item.get("country_code"))
+    if country is None and source.country_id:  # Batch 88: source-country fallback (seeds now tag Yemen/region sources)
+        country = (await session.execute(select(Country).where(
+            Country.id == source.country_id))).scalar_one_or_none()
     category = await _resolve_category(session, item.get("category_slug"))
     article = NewsArticle(
         source_id=source.id,
@@ -584,21 +587,55 @@ async def collect_source(source_id: int, job_type: str = "manual",
                                         actor_user_id=actor_user_id)
 
 
+def _effective_interval(base_interval, consecutive_failures, *, cap, default) -> int:
+    """Batch 88: healthy sources refresh at most every `cap` seconds
+    regardless of a stored 900s/1800s seed interval; repeatedly failing
+    sources back off ×2/×4/×8 (to 1800s) so dead feeds stop burning the
+    cycle. Pure function — unit-tested in test_batch88."""
+    eff = min(int(base_interval) if base_interval else int(default), int(cap))
+    fails = int(consecutive_failures or 0)
+    if fails >= 3:
+        eff = min(eff * (2 ** min(fails - 2, 3)), 1800)
+    return eff
+
+
 async def collect_all_active() -> list[dict]:
     """Scheduled collection honoring per-source intervals when set
     (Part 22 §6: sources.collect_interval_seconds overrides the global
-    scheduler cadence for that source only)."""
+    scheduler cadence for that source only).
+
+    Batch 88: due sources now collect CONCURRENTLY (bounded semaphore)
+    instead of strictly sequentially — previously one tick walked every
+    due source one-by-one (dead feeds burning 30s timeouts in series)
+    and the scheduler then slept a full interval, so fresh news took
+    25-45 minutes to appear."""
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as session:
         rows = (await session.execute(select(
             NewsSource.id, NewsSource.last_success_at, NewsSource.last_sync_at,
-            NewsSource.collect_interval_seconds).where(
+            NewsSource.collect_interval_seconds, NewsSource.consecutive_failures).where(
             NewsSource.is_active.is_(True)))).all()
     ids = []
-    for sid, last_success, last_sync, interval in rows:
-        if interval:
-            last = last_success or last_sync
-            if last and (now - last).total_seconds() < int(interval):
-                continue
+    for sid, last_success, last_sync, interval, failures in rows:
+        eff = _effective_interval(
+            interval, failures,
+            cap=settings.collect_max_interval_seconds,
+            default=settings.collect_interval_seconds)
+        last = last_success or last_sync
+        if last and (now - last).total_seconds() < eff:
+            continue
         ids.append(sid)
-    return [await collect_source(sid, job_type="scheduled") for sid in ids]
+    if not ids:
+        return []
+    sem = asyncio.Semaphore(max(1, int(settings.collector_concurrency)))
+
+    async def _one(sid):
+        async with sem:
+            try:
+                return await collect_source(sid, job_type="scheduled")
+            except Exception as exc:  # collect_source should not raise; belt & braces
+                return {"source_id": sid, "status": "failed", "inserted": 0,
+                        "skipped": 0, "media_inserted": 0,
+                        "error": f"{type(exc).__name__}: {exc}"}
+
+    return list(await asyncio.gather(*[_one(sid) for sid in ids]))

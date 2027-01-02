@@ -101,14 +101,22 @@ async def seed_geo(session: AsyncSession) -> dict:
             country.coordinate_source = COORDINATE_SOURCE + ":country-centroid"
             country.verification_status = COUNTRY_VERIFICATION
             countries_seeded += 1
+    skipped_cities: list[str] = []  # Batch 88
     existing = {(l.city or "", l.place_name or "") for l in (await session.execute(select(Location))).scalars().all()}
     for name_ar, name_en, code, lat, lng in CITY_GAZETTEER:
         city_value = name_ar
         place_value = f"{name_ar} ({name_en})"
         if (city_value, place_value) in existing:
             continue
+        if code not in by_code:
+            # Batch 88: gazetteer cities whose country code has no Country
+            # row used to insert country_id=NULL -> NotNullViolation aborted
+            # the WHOLE seed_geo flush, so the scheduled geo sweep crashed
+            # every cycle on a fresh DB. Skip orphans instead.
+            skipped_cities.append(code)
+            continue
         session.add(Location(
-            country_id=by_code[code].id if code in by_code else None,
+            country_id=by_code[code].id,
             city=city_value, place_name=place_value,
             latitude=lat, longitude=lng,
             coordinate_source=COORDINATE_SOURCE + ":city-centre",
@@ -118,7 +126,8 @@ async def seed_geo(session: AsyncSession) -> dict:
         ))
         cities_seeded += 1
     await session.flush()
-    return {"countries_seeded": countries_seeded, "cities_seeded": cities_seeded}
+    return {"countries_seeded": countries_seeded, "cities_seeded": cities_seeded,
+            "skipped_city_codes": sorted(set(skipped_cities))}  # Batch 88
 
 
 def match_country_in_text(text: str, countries: list[Country]) -> Optional[tuple[Country, str]]:
@@ -160,6 +169,14 @@ async def get_or_create_city_location(session: AsyncSession, city: dict) -> Loca
         return loc
     country = (await session.execute(select(Country).where(
         Country.code == city["country_code"]))).scalar_one_or_none()
+    if country is None:  # Batch 88: never insert Location(country_id=NULL)
+        _names = EXTRA_COUNTRIES.get(city["country_code"])
+        country = Country(code=city["country_code"],
+                          name_en=_names[0] if _names else city["country_code"],
+                          name_ar=_names[1] if _names else city["country_code"],
+                          is_monitored=True)
+        session.add(country)
+        await session.flush()
     loc = Location(
         country_id=country.id if country else None,
         city=city["name_ar"], place_name=f"{city['name_ar']} ({city['name_en']})",
@@ -275,26 +292,70 @@ async def normalize_unlocated_articles(limit: int = 20) -> dict:
     location are considered, and provenance is stored in metadata.
     """
     from app.ai.extraction import normalize_entity_name as _norm  # noqa: F401
-    from app.db.models import Entity, NewsArticle, NewsEntity
+    from app.db.models import Country, Entity, NewsArticle, NewsEntity, NewsSource  # Batch 88
     from app.core.database import AsyncSessionLocal
 
-    stats = {"considered": 0, "country_set": 0, "location_set": 0}
+    stats = {"considered": 0, "country_set": 0, "location_set": 0, "source_country_set": 0}  # Batch 88
     async with AsyncSessionLocal() as session:
         await seed_geo(session)
+        await session.commit()
+        # Batch 88: source-country inheritance (bulk, bounded). Articles
+        # whose source carries a country adopt it at once — before this,
+        # country-less seeds meant Yemeni/regional articles sat with
+        # country_id NULL (Yemen/ME tabs starved) until the slow
+        # per-article geo pass happened to guess a country. Region is
+        # then recomputed for country-bearing rows still carrying the
+        # ingest-time 'international' default.
+        from sqlalchemy import or_, update
+
+        _src_country = (select(NewsSource.country_id)
+                        .where(NewsSource.id == NewsArticle.source_id).scalar_subquery())
+        _ids = (select(NewsArticle.id)
+                .where(NewsArticle.country_id.is_(None),
+                       NewsArticle.source_id.in_(
+                           select(NewsSource.id).where(NewsSource.country_id.is_not(None))))
+                .order_by(NewsArticle.published_at.desc().nulls_last())
+                .limit(2000))
+        _res = await session.execute(
+            update(NewsArticle).where(NewsArticle.id.in_(_ids))
+            .values(country_id=_src_country))
+        stats["source_country_set"] = _res.rowcount or 0
+        from app.services.threat import classify_region
+
+        for _cid, _code, _region in (await session.execute(
+                select(Country.id, Country.code, Country.region))).all():
+            _rc = classify_region(_code, _region)
+            if _rc == "international":
+                continue
+            await session.execute(
+                update(NewsArticle)
+                .where(NewsArticle.country_id == _cid,
+                       or_(NewsArticle.region_class.is_(None),
+                           NewsArticle.region_class == "international"))
+                .values(region_class=_rc))
+        # Batch 88: commit the bulk inheritance BEFORE the per-article
+        # pass, and isolate per-article failures with savepoints — one
+        # poisoned row (bad encoding, DB hiccup) previously aborted the
+        # whole sweep and rolled the inheritance back with it.
         await session.commit()
         stmt = (select(NewsArticle).where(NewsArticle.location_id.is_(None))
                 .order_by(NewsArticle.published_at.desc()).limit(limit))
         articles = (await session.execute(stmt)).scalars().all()
         for article in articles:
             stats["considered"] += 1
-            entity_names = list((await session.execute(
-                select(Entity.value).join(NewsEntity, NewsEntity.entity_id == Entity.id)
-                .where(NewsEntity.news_article_id == article.id))).scalars().all())
-            before_c, before_l = article.country_id, article.location_id
-            await apply_geo_to_article(session, article, entity_names)
-            if article.country_id and not before_c:
-                stats["country_set"] += 1
-            if article.location_id and not before_l:
-                stats["location_set"] += 1
+            try:
+                async with session.begin_nested():
+                    entity_names = list((await session.execute(
+                        select(Entity.value).join(NewsEntity, NewsEntity.entity_id == Entity.id)
+                        .where(NewsEntity.news_article_id == article.id))).scalars().all())
+                    before_c, before_l = article.country_id, article.location_id
+                    await apply_geo_to_article(session, article, entity_names)
+                if article.country_id and not before_c:
+                    stats["country_set"] += 1
+                if article.location_id and not before_l:
+                    stats["location_set"] += 1
+            except Exception:
+                stats["errors"] = stats.get("errors", 0) + 1
+                await session.rollback()
         await session.commit()
     return stats
