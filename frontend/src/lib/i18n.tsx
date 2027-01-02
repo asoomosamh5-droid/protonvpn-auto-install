@@ -161,6 +161,7 @@ const dict = {
     of: "من",
     previous: "السابق",
     next: "التالي",
+    loadMore: "عرض المزيد", listEnd: "— نهاية القائمة —",  // Batch 89
     originalLink: "رابط المصدر الأصلي",
     originalContent: "محتوى من المصدر الأصلي",
     related: "أخبار ذات صلة",
@@ -962,6 +963,7 @@ const dict = {
     of: "of",
     previous: "Previous",
     next: "Next",
+    loadMore: "Load more", listEnd: "— End of list —",  // Batch 89
     originalLink: "Original source link",
     originalContent: "Original source content",
     related: "Related articles",

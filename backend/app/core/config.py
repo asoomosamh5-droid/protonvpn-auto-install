@@ -113,6 +113,10 @@ class Settings(BaseSettings):
     scheduler_tick_seconds: int = 60
     collector_concurrency: int = 4
     collect_max_interval_seconds: int = 300
+    # Batch 89: a source failing this many times in a row is auto-disabled
+    # (it stays visible in /sources, re-enable manually). Stops dead feeds
+    # from burning collector slots and error counters forever.
+    auto_disable_after_failures: int = 100
 
     # DB connection pool (long-lived container: reuse connections instead
     # of NullPool's connect-per-session churn; pre-ping guards against

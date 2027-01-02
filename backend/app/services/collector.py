@@ -548,6 +548,10 @@ async def collect_with_connector(
                 src.last_checked_at = src.last_sync_at
                 src.last_error = job.error_message
                 src.consecutive_failures = (src.consecutive_failures or 0) + 1
+                if _auto_disable_reached(src.consecutive_failures, settings.auto_disable_after_failures):
+                    src.is_active = False  # Batch 89: stop burning slots on a dead feed
+                    logger.warning("source auto-disabled after %s consecutive failures: %s",
+                                   src.consecutive_failures, src.name)
             if actor_user_id:
                 await log_action(session, user_id=actor_user_id, action=f"collection.{job_type}.failed",
                                  resource_type="collection_job", resource_id=job.id,
@@ -585,6 +589,14 @@ async def collect_source(source_id: int, job_type: str = "manual",
     connector = build_connector(fake)
     return await collect_with_connector(connector, source=fake, job_type=job_type,
                                         actor_user_id=actor_user_id)
+
+
+def _auto_disable_reached(consecutive_failures, threshold) -> bool:
+    """Batch 89: runaway-failure guard (pure, unit-tested)."""
+    try:
+        return int(consecutive_failures or 0) >= int(threshold)
+    except (TypeError, ValueError):
+        return False
 
 
 def _effective_interval(base_interval, consecutive_failures, *, cap, default) -> int:

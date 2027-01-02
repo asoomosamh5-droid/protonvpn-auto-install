@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { ApiError, api, setToken, type Source, type SourceInput } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { formatDate, timeAgo } from "@/lib/format";
@@ -34,24 +35,29 @@ export default function SourcesPage() {
   const [collectingId, setCollectingId] = useState<number | null>(null);
   const [query, setQuery] = useState("");  // Batch 81: filter + pagination
   const [typeFilter, setTypeFilter] = useState("all");
-  const [page, setPage] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(40);  // Batch 89: infinite reveal (was page flipping)
+  const [stateFilter, setStateFilter] = useState("all");  // Batch 89: operational-state filter
 
   const sources = useQuery({ queryKey: ["sources"], queryFn: api.getSources });
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: api.getConnectors });
   const meta = useQuery({ queryKey: ["meta"], queryFn: api.getMeta });
 
-  // Batch 81: client-side search/type filter + paging — with 400+ sources
-  // the old endless card list was unusable (see screenshot).
+  // Batch 81: client-side search/type filter. Batch 89: continuous
+  // scroll reveal instead of page flipping + operational-state filter
+  // so failing sources are one click away.
   const allSources = sources.data ?? [];
   const sourceTypes = useMemo(() => Array.from(new Set(allSources.map((s) => s.type))).sort(), [allSources]);
-  useEffect(() => { setPage(0); }, [query, typeFilter]);
+  const srcState = (s: Source): string =>
+    !s.is_active ? "disabled"
+    : (s.sync_status === "error" || (s.consecutive_failures ?? 0) >= 3) ? "failed"
+    : s.sync_status === "ok" ? ((s.consecutive_failures ?? 0) > 0 || s.error_count > 0 ? "degraded" : "active")
+    : "unknown";
+  useEffect(() => { setVisibleCount(40); }, [query, typeFilter, stateFilter]);
   const filtered = allSources.filter((s) =>
     (typeFilter === "all" || s.type === typeFilter) &&
+    (stateFilter === "all" || srcState(s) === stateFilter) &&
     (!query.trim() || `${s.name} ${s.url}`.toLowerCase().includes(query.trim().toLowerCase())));
-  const PAGE_SIZE = 40;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, pageCount - 1);
-  const paged = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const visible = filtered.slice(0, visibleCount);
 
   useEffect(() => {
     api.me().then((u) => setMe({ email: u.email })).catch(() => setMe(null));
@@ -316,10 +322,18 @@ export default function SourcesPage() {
               <option value="all">{lang === "ar" ? "كل الأنواع" : "All types"}</option>
               {sourceTypes.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
             </select>
+            <select className={inputCls + " w-44"} value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} aria-label={lang === "ar" ? "حالة المصدر" : "Source state"}>
+              <option value="all">{lang === "ar" ? "كل الحالات" : "All states"}</option>
+              <option value="active">{t("src_stateActive")}</option>
+              <option value="failed">{t("src_stateFailed")}</option>
+              <option value="degraded">{t("src_stateDegraded")}</option>
+              <option value="disabled">{t("src_stateDisabled")}</option>
+              <option value="unknown">{t("src_statusUnknown")}</option>
+            </select>
             <span className="text-xs text-muted-foreground">{lang === "ar" ? `عرض ${filtered.length} من ${allSources.length}` : `Showing ${filtered.length} of ${allSources.length}`}</span>
           </div>
         </Card>
-          {paged.map((s) => (
+          {visible.map((s) => (
             <Card key={s.id} className="p-3">  {/* Batch 81: compact row */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold" dir="auto">{s.name}</span>
@@ -355,13 +369,13 @@ export default function SourcesPage() {
             </Card>
           ))}
           {filtered.length === 0 && <EmptyState message={lang === "ar" ? "لا توجد مصادر مطابقة للفلتر" : "No sources match the filter"} />}
-          {pageCount > 1 && (
-            <div className="flex items-center justify-between pt-1">
-              <Button variant="outline" size="sm" disabled={safePage <= 0} onClick={() => setPage(safePage - 1)}>{lang === "ar" ? "السابق" : "Previous"}</Button>
-              <span className="text-xs text-muted-foreground">{lang === "ar" ? `صفحة ${safePage + 1} من ${pageCount}` : `Page ${safePage + 1} of ${pageCount}`}</span>
-              <Button variant="outline" size="sm" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>{lang === "ar" ? "التالي" : "Next"}</Button>
-            </div>
-          )}
+          <InfiniteSentinel
+            hasNext={visibleCount < filtered.length}
+            loading={false}
+            shown={visible.length}
+            total={filtered.length}
+            onLoadMore={() => setVisibleCount((v) => v + 40)}
+          />
         </div>
       )}
     </div>

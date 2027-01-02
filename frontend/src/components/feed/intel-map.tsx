@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { keepPreviousData, useQuery, useQueries } from "@tanstack/react-query";  // Batch 70: keepPreviousData
+import { useEffect, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueries } from "@tanstack/react-query";  // Batch 70: keepPreviousData; Batch 89: infinite
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ExternalLink, List, Map as MapIcon, Video, Image, Info, Camera, Play, Satellite, Search, Filter, Clock, Globe, X, Moon, Sun, Tv } from "lucide-react";  // Batch 67: Tv
@@ -14,7 +14,8 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, LoadingState, Pagination } from "@/components/feed/states";  // Batch 65: overview errors no longer block the map
+import { EmptyState, LoadingState } from "@/components/feed/states";  // Batch 65: overview errors no longer block the map
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { api, type MapPoint, type CameraItem, type CameraSourceItem, type SatelliteSceneItem, type SatelliteSearchQuery, type SatelliteProviderItem } from "@/lib/api";
 import { bbToCenter, bbToPolygon, acqColor } from "@/lib/satellite-geo";
 import { useI18n } from "@/lib/i18n";
@@ -174,7 +175,6 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
   const [satTimeline, setSatTimeline] = useState<SatelliteSceneItem[] | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const [unlocatedPage, setUnlocatedPage] = useState(1);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -250,11 +250,18 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     },
     enabled: showNews, retry: 2, staleTime: 120_000, placeholderData: keepPreviousData,
   });
-  const unlocated = useQuery({
-    queryKey: ["map-unlocated", unlocatedPage],
-    queryFn: () => api.getMapUnlocated("all", unlocatedPage, 20),
+  const unlocated = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["map-unlocated"],
+    queryFn: ({ pageParam = 1 }) => api.getMapUnlocated("all", pageParam, 20),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
     retry: false,
   });
+  const unlocatedItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<string, NonNullable<typeof unlocated.data>["pages"][number]["items"][number]>();
+    for (const p of unlocated.data?.pages ?? []) for (const it of p.items) { const k = String(`${it.kind}-${it.id}`); if (!seen.has(k)) seen.set(k, it); }
+    return [...seen.values()];
+  }, [unlocated.data]);
 
   const camerasQ = useQuery({
     queryKey: ["cameras", { active_only: true }],
@@ -1728,15 +1735,13 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
             <Card className={compact ? "hidden" : "p-3 space-y-2 mt-2 bg-background/85 backdrop-blur-md border-border/60 max-h-[260px] overflow-y-auto"}>
               <h3 className="text-sm font-semibold flex items-center gap-2">{t("map_unlocated")}</h3>
               {unlocated.isLoading ? <p className="text-sm text-muted-foreground">{t("loading")}</p>
-                : (unlocated.data?.items ?? []).map((it) => (
+                : unlocatedItems.map((it) => (
                   <div key={`${it.kind}-${it.id}`} className="text-sm border-b pb-1.5">
                     <span dir="auto">{it.title}</span>
                     <p className="text-xs text-muted-foreground">{it.reason}</p>
                   </div>
                 ))}
-              {unlocated.data && unlocated.data.total > 20 && (
-                <Pagination page={unlocatedPage} total={unlocated.data.total} size={20} onChange={setUnlocatedPage} />
-              )}
+              <InfiniteSentinel hasNext={!!unlocated.hasNextPage} loading={unlocated.isFetchingNextPage} shown={unlocatedItems.length} total={unlocated.data?.pages[0]?.total ?? 0} onLoadMore={() => void unlocated.fetchNextPage()} />
             </Card>
           </div>
         </div>

@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Download, FileBarChart, FileText, Pencil, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { LoginGate } from "@/components/feed/login-gate";
 import { ApiError, api, getToken, type ReportScheduleItem } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -36,7 +37,6 @@ export function ReportsCenter() {
   const { t, lang } = useI18n();
   const queryClient = useQueryClient();
   const [authed, setAuthed] = useState(() => typeof window !== "undefined" && getToken() !== null);
-  const [page, setPage] = useState(1);
   const [genForm, setGenForm] = useState({ template_key: "daily_brief", days: "7", preset: "7d", title: "" });
   const [schedMode, setSchedMode] = useState<{ editing: ReportScheduleItem | null } | null>(null);
   const [schedForm, setSchedForm] = useState({ name: "", template_key: "daily_brief", frequency: "daily", is_enabled: true });
@@ -48,12 +48,19 @@ export function ReportsCenter() {
   };
 
   const templates = useQuery({ queryKey: ["report-templates"], queryFn: api.getReportTemplates, retry: false });
-  const reports = useQuery({
-    queryKey: ["reports", page],
-    queryFn: () => api.getReports(page, 20),
+  const reports = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["reports"],
+    queryFn: ({ pageParam = 1 }) => api.getReports(pageParam, 20),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
     enabled: authed,
     retry: false,
   });
+  const reportItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<number, NonNullable<typeof reports.data>["pages"][number]["items"][number]>();
+    for (const p of reports.data?.pages ?? []) for (const it of p.items) if (!seen.has(it.id)) seen.set(it.id, it);
+    return [...seen.values()];
+  }, [reports.data]);
   const schedules = useQuery({
     queryKey: ["report-schedules"],
     queryFn: api.getReportSchedules,
@@ -70,7 +77,7 @@ export function ReportsCenter() {
           ? { hours: Number(genForm.preset.slice(0, -1)) || 24 }
           : { days: Number(genForm.preset.slice(0, -1)) || 7 },
       }),
-    onSuccess: () => { invalidate(); setPage(1); },
+    onSuccess: () => { invalidate(); },  // Batch 89: infinite query resets via key
     onError: (e) => setActionError(e instanceof ApiError ? e.message : String(e)),
   });
 
@@ -141,12 +148,12 @@ export function ReportsCenter() {
 
       <div>
         <h2 className="text-lg font-semibold mb-2">{t("rep_myReports")}</h2>
-        {reports.isLoading ? <LoadingState rows={3} /> : reports.isError ? <ErrorState onRetry={() => reports.refetch()} /> : (reports.data?.items ?? []).length === 0 ? (
+        {reports.isLoading ? <LoadingState rows={3} /> : reports.isError ? <ErrorState onRetry={() => reports.refetch()} /> : reportItems.length === 0 ? (
           <EmptyState message={t("ai_noReports")} />
         ) : (
           <>
             <div className="space-y-2">
-              {(reports.data?.items ?? []).map((r) => (
+              {reportItems.map((r) => (
                 <Card key={r.id} className="p-3.5 flex flex-wrap items-center gap-2">
                   <FileText className="h-4 w-4 text-muted-foreground" />
                   <span className="font-medium" dir="auto">{r.title}</span>
@@ -172,7 +179,7 @@ export function ReportsCenter() {
                 </Card>
               ))}
             </div>
-            <Pagination page={page} total={reports.data?.total ?? 0} size={20} onChange={setPage} />
+            <InfiniteSentinel hasNext={!!reports.hasNextPage} loading={reports.isFetchingNextPage} shown={reportItems.length} total={reports.data?.pages[0]?.total ?? 0} onLoadMore={() => void reports.fetchNextPage()} />
           </>
         )}
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play, Plus, Power, Trash2, Video } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { CamThumb } from "@/components/feed/cam-thumb";  // Batch 62
 import { CameraViewer } from "@/components/feed/camera-viewer";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import {
   api,
   type CameraItem,
@@ -51,10 +52,14 @@ export default function CamerasPage() {
   const [openCamera, setOpenCamera] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [viewing, setViewing] = useState<CameraItem | null>(null);  // Batch 42 live viewer
-  const [camPage, setCamPage] = useState(1);  // Batch 47 pagination (ARGUS bulk)
 
   const sources = useQuery({ queryKey: ["camera-sources"], queryFn: () => api.getCameraSources({ active_only: true }) });
-  const cameras = useQuery({ queryKey: ["cameras", camPage], queryFn: () => api.getCameras({ enabled_only: true, page: camPage, size: 100 }) });  // Batch 47
+  const cameras = useInfiniteQuery({  // Batch 89: continuous scroll (was Batch 47 page flipping)
+    queryKey: ["cameras"],
+    queryFn: ({ pageParam = 1 }) => api.getCameras({ enabled_only: true, page: pageParam, size: 100 }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.meta.page < last.meta.pages ? last.meta.page + 1 : undefined),
+  });
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["cameras"] });
@@ -88,10 +93,13 @@ export default function CamerasPage() {
   });
 
   const srcItems = sources.data ?? [];
-  const camItems = cameras.data?.items ?? [];
-  const camMeta = cameras.data?.meta;  // Batch 47: server pagination totals
+  const camItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<string, NonNullable<typeof cameras.data>["pages"][number]["items"][number]>();
+    for (const p of cameras.data?.pages ?? []) for (const it of p.items) { const k = String(it.id); if (!seen.has(k)) seen.set(k, it); }
+    return [...seen.values()];
+  }, [cameras.data]);
+  const camMeta = cameras.data?.pages[0]?.meta;  // Batch 89: totals from first page
   const camTotal = camMeta?.total ?? camItems.length;
-  const camPages = camMeta?.pages ?? 1;
 
   return (
     <div className="space-y-4">
@@ -261,13 +269,7 @@ export default function CamerasPage() {
           ))}
         </div>
       )}
-      {camPages > 1 && (
-        <div className="flex items-center justify-between">
-          <Button size="sm" variant="outline" disabled={camPage <= 1} onClick={() => { setCamPage((p) => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("previous")}</Button>
-          <span className="font-mono text-xs text-muted-foreground" dir="ltr">{camPage} / {camPages} · {camTotal}</span>
-          <Button size="sm" variant="outline" disabled={camPage >= camPages} onClick={() => { setCamPage((p) => Math.min(camPages, p + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("next")}</Button>
-        </div>
-      )}
+      <InfiniteSentinel hasNext={!!cameras.hasNextPage} loading={cameras.isFetchingNextPage} shown={camItems.length} total={camTotal} onLoadMore={() => void cameras.fetchNextPage()} />
       <CameraViewer camera={viewing} onClose={() => setViewing(null)} />
     </div>
   );

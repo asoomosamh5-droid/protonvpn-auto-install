@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Hash, Play } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { ApiError, api, type SocialPost } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useDebounced, formatDate, formatNumber } from "@/lib/format";
@@ -93,7 +94,6 @@ export function SocialPostCard({ post, onSelect }: { post: SocialPost; onSelect:
 export function SocialFeed() {
   const { t, lang } = useI18n();
   const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
   const [platform, setPlatform] = useState("");
   const [search, setSearch] = useState("");
   const [hashtag, setHashtag] = useState("");
@@ -116,8 +116,8 @@ export function SocialFeed() {
     enabled: !!selected,
   });
 
-  const query = {
-    page, size: PAGE_SIZE,
+  const baseQuery = {  // Batch 89: page moves to pageParam
+    size: PAGE_SIZE,
     platform: platform || undefined,
     q: debouncedSearch.trim() || undefined,
     hashtag: debouncedHashtag.trim() || undefined,
@@ -127,7 +127,17 @@ export function SocialFeed() {
     date_to: dateTo ? new Date(new Date(dateTo).getTime() + 86399999).toISOString() : undefined,
     sort,
   };
-  const feed = useQuery({ queryKey: ["social", query], queryFn: () => api.getSocial(query) });
+  const feed = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["social", baseQuery],
+    queryFn: ({ pageParam = 1 }) => api.getSocial({ ...baseQuery, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
+  });
+  const feedItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<string, NonNullable<typeof feed.data>["pages"][number]["items"][number]>();
+    for (const p of feed.data?.pages ?? []) for (const it of p.items) { const k = String(it.id); if (!seen.has(k)) seen.set(k, it); }
+    return [...seen.values()];
+  }, [feed.data]);
 
   // One-off collect form
   const [cPlatform, setCPlatform] = useState("x");
@@ -156,7 +166,7 @@ export function SocialFeed() {
     }),
   });
 
-  const reset = (fn: () => void) => () => { fn(); setPage(1); };
+  const reset = (fn: () => void) => () => { fn(); };  // Batch 89: filters reset via queryKey
   const num = (n: number) => formatNumber(n, lang);
 
   return (
@@ -353,14 +363,14 @@ export function SocialFeed() {
         <LoadingState />
       ) : feed.isError ? (
         <ErrorState onRetry={() => void feed.refetch()} />
-      ) : feed.data.items.length === 0 ? (
+      ) : feedItems.length === 0 ? (
         <EmptyState message={t("noResults")} />
       ) : (
         <>
           <div className="grid gap-3 lg:grid-cols-2">
-            {feed.data.items.map((p) => <SocialPostCard key={p.id} post={p} onSelect={setSelected} />)}
+            {feedItems.map((p) => <SocialPostCard key={p.id} post={p} onSelect={setSelected} />)}
           </div>
-          <Pagination page={feed.data.page} total={feed.data.total} size={PAGE_SIZE} onChange={setPage} />
+          <InfiniteSentinel hasNext={!!feed.hasNextPage} loading={feed.isFetchingNextPage} shown={feedItems.length} total={feed.data?.pages[0]?.total ?? 0} onLoadMore={() => void feed.fetchNextPage()} />
         </>
       )}
 

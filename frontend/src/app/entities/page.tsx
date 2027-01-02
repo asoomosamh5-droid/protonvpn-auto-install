@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ExternalLink, Network } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -25,7 +26,6 @@ export default function EntitiesPage() {
   const { t, lang } = useI18n();
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
-  const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const ENTITY_TYPE_LABEL: Record<string, string> = {
@@ -47,10 +47,17 @@ export default function EntitiesPage() {
     return ENTITY_TYPE_LABEL[type.toUpperCase()] ?? ENTITY_TYPE_LABEL.OTHER ?? type;
   }
 
-  const entities = useQuery({
-    queryKey: ["entities", { q, type, page }],
-    queryFn: () => api.getEntities({ q: q.trim() || undefined, type: type.trim() || undefined, page, size: PAGE_SIZE }),
+  const entities = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["entities", { q, type }],
+    queryFn: ({ pageParam = 1 }) => api.getEntities({ q: q.trim() || undefined, type: type.trim() || undefined, page: pageParam, size: PAGE_SIZE }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
   });
+  const entityItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<number, NonNullable<typeof entities.data>["pages"][number]["items"][number]>();
+    for (const p of entities.data?.pages ?? []) for (const it of p.items) if (!seen.has(it.id)) seen.set(it.id, it);
+    return [...seen.values()];
+  }, [entities.data]);
 
   const detail = useQuery({
     queryKey: ["entity-detail", selectedId],
@@ -76,13 +83,13 @@ export default function EntitiesPage() {
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr_auto] items-end">
           <div className="space-y-1">
             <label className={labelCls} htmlFor="ent-q">{t("search")}</label>
-            <input id="ent-q" className={cn(inputCls, "w-full")} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder={t("searchPlaceholder")} />
+            <input id="ent-q" className={cn(inputCls, "w-full")} value={q} onChange={(e) => { setQ(e.target.value); }} placeholder={t("searchPlaceholder")} />
           </div>
           <div className="space-y-1">
             <label className={labelCls} htmlFor="ent-type">{t("ai_entities")}</label>
-            <input id="ent-type" className={inputCls} value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} dir="ltr" placeholder={t("ai_entities") + "…" } />
+            <input id="ent-type" className={inputCls} value={type} onChange={(e) => { setType(e.target.value); }} dir="ltr" placeholder={t("ai_entities") + "…" } />
           </div>
-          <Button variant="outline" onClick={() => { setQ(""); setType(""); setPage(1); setSelectedId(null); }}>
+          <Button variant="outline" onClick={() => { setQ(""); setType(""); setSelectedId(null); }}>
             {t("clearAll")}
           </Button>
         </div>
@@ -94,11 +101,11 @@ export default function EntitiesPage() {
             <LoadingState />
           ) : entities.isError ? (
             <ErrorState onRetry={() => void entities.refetch()} />
-          ) : entities.data.items.length === 0 ? (
+          ) : entityItems.length === 0 ? (
             <EmptyState message={t("noResults")} />
           ) : (
             <>
-              {entities.data.items.map((e) => (
+              {entityItems.map((e) => (
                 <button
                   key={e.id}
                   type="button"
@@ -120,7 +127,7 @@ export default function EntitiesPage() {
                   </div>
                 </button>
               ))}
-              <Pagination page={entities.data.page} total={entities.data.total} size={PAGE_SIZE} onChange={setPage} />
+              <InfiniteSentinel hasNext={!!entities.hasNextPage} loading={entities.isFetchingNextPage} shown={entityItems.length} total={entities.data?.pages[0]?.total ?? 0} onLoadMore={() => void entities.fetchNextPage()} />
             </>
           )}
         </div>

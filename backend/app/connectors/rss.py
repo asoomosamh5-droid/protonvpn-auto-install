@@ -23,9 +23,20 @@ class RSSConnector(BaseConnector):
         # SSRF-guarded fetch: scheme/IP validation per hop, bounded
         # redirects and response size (Phase 7). ValueError propagates
         # and marks the collection job failed without internal details.
-        content = await fetch_bytes_safely(
-            url, timeout=self.config.timeout,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; NewsIntelPro/0.1; RSS reader)"})
+        _bot_ua = {"User-Agent": "Mozilla/5.0 (compatible; NewsIntelPro/0.1; RSS reader)"}
+        _browser_ua = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5",
+            "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+        }
+        try:
+            content = await fetch_bytes_safely(
+                url, timeout=self.config.timeout, headers=_bot_ua)
+        except Exception:
+            # Batch 89: many publishers 403 the bot UA but serve a real
+            # browser UA — one retry before the job is marked failed.
+            content = await fetch_bytes_safely(
+                url, timeout=self.config.timeout, headers=_browser_ua)
         parsed = feedparser.parse(content)
         limit = int(cfg.get("limit", 25))
         entries = []

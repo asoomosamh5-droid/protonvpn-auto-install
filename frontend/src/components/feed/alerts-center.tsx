@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, CheckCheck, Eye, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { LoginGate } from "@/components/feed/login-gate";
 import { ApiError, api, getToken, type AlertRuleItem } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -97,7 +98,6 @@ export function AlertsCenter() {
   const queryClient = useQueryClient();
   const [authed, setAuthed] = useState(() => typeof window !== "undefined" && getToken() !== null);
   const [editing, setEditing] = useState<AlertRuleItem | null | "new">(null);
-  const [historyPage, setHistoryPage] = useState(1);
 
   const rules = useQuery({
     queryKey: ["alert-rules"],
@@ -105,12 +105,19 @@ export function AlertsCenter() {
     enabled: authed,
     retry: false,
   });
-  const history = useQuery({
-    queryKey: ["alert-history", historyPage],
-    queryFn: () => api.getAlerts(historyPage, 20),
+  const history = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["alert-history"],
+    queryFn: ({ pageParam = 1 }) => api.getAlerts(pageParam, 20),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
     enabled: authed,
     retry: false,
   });
+  const historyItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<number, NonNullable<typeof history.data>["pages"][number]["items"][number]>();
+    for (const p of history.data?.pages ?? []) for (const it of p.items) if (!seen.has(it.id)) seen.set(it.id, it);
+    return [...seen.values()];
+  }, [history.data]);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["alert-history"] });
@@ -179,16 +186,16 @@ export function AlertsCenter() {
 
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold flex items-center gap-2"><BellRing className="h-5 w-5" />{t("alert_history")}</h2>
-        <Button size="sm" variant="outline" className="ms-auto" disabled={readAllMut.isPending || !(history.data?.items ?? []).some((m) => !m.is_read)} onClick={() => readAllMut.mutate()}>
+        <Button size="sm" variant="outline" className="ms-auto" disabled={readAllMut.isPending || !historyItems.some((m) => !m.is_read)} onClick={() => readAllMut.mutate()}>
           <CheckCheck className="me-1 h-4 w-4" />{t("notif_readAll")}
         </Button>
       </div>
-      {history.isLoading ? <LoadingState rows={3} /> : history.isError ? <ErrorState onRetry={() => history.refetch()} /> : (history.data?.items ?? []).length === 0 ? (
+      {history.isLoading ? <LoadingState rows={3} /> : history.isError ? <ErrorState onRetry={() => history.refetch()} /> : historyItems.length === 0 ? (
         <EmptyState message={t("ai_noAlerts")} />
       ) : (
         <>
           <div className="space-y-2">
-            {(history.data?.items ?? []).map((m) => (
+            {historyItems.map((m) => (
               <Card key={m.id} className={`p-3.5 flex flex-wrap items-center gap-2 ${m.is_read ? "opacity-70" : "border-primary/40"}`}>
                 <Badge variant="outline" dir="ltr">{m.record_type}#{m.record_id}</Badge>
                 {m.rule_name && <span className="text-sm font-medium" dir="auto">{m.rule_name}</span>}
@@ -203,7 +210,7 @@ export function AlertsCenter() {
               </Card>
             ))}
           </div>
-          <Pagination page={historyPage} total={history.data?.total ?? 0} size={20} onChange={setHistoryPage} />
+          <InfiniteSentinel hasNext={!!history.hasNextPage} loading={history.isFetchingNextPage} shown={historyItems.length} total={history.data?.pages[0]?.total ?? 0} onLoadMore={() => void history.fetchNextPage()} />
         </>
       )}
     </div>

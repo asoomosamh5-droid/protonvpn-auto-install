@@ -2,11 +2,11 @@
 
 import { Search } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { timeAgo, useDebounced } from "@/lib/format";
 import { isShownArabic } from "@/lib/news-ar";  // Batch 60
 import { api, type AiSearchItem, type NewsArticle } from "@/lib/api";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { useState, useEffect } from "react";
 import { useI18n } from "@/lib/i18n";
 
@@ -18,6 +18,7 @@ export default function SearchPage() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [size] = useState(20);
+  const [hasMore, setHasMore] = useState(false);  // Batch 89: infinite append on scroll
   const { t, lang } = useI18n();
   // Batch 17: the operating picture fills the page from the first paint —
   // latest flash traffic by default, theater presets one click away.
@@ -43,11 +44,17 @@ export default function SearchPage() {
       setLoading(true);
       api.aiSearch({ q: debouncedQuery, scope, page, size })
         .then((data) => {
-          setResults(data.items);
+          setHasMore(data.items.length === size);  // Batch 89: full page => more may exist
+          setResults((prev) => {
+            const base = page === 1 ? [] : prev;
+            const seen = new Set(base.map((o) => `${o.kind ?? "item"}-${o.id}`));
+            return [...base, ...data.items.filter((ni) => !seen.has(`${ni.kind ?? "item"}-${ni.id}`))];
+          });
         })
         .catch((e: Error) => {
           setError(e.message);
-          setResults([]);
+          if (page === 1) setResults([]);
+          setHasMore(false);
         })
         .finally(() => setLoading(false));
     } else {
@@ -133,8 +140,7 @@ export default function SearchPage() {
         <div className="surface-card mt-4 rounded-2xl p-4">
           <h2 className="font-semibold mb-2">{t("results")}</h2>
           <p className="text-sm text-muted-foreground mb-3">
-            {t("page")} {page}
-            {results.length > 0 && <> · {results.length}</>}
+            {t("results")}: {results.length}
           </p>
           <ul className="space-y-2 text-sm">
             {results.map((r) => (
@@ -146,14 +152,7 @@ export default function SearchPage() {
               </li>
             ))}
           </ul>
-          <div className="mt-4 flex items-center justify-end gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-              {t("previous")}
-            </Button>
-            <Button variant="outline" size="sm" disabled={loading || results.length < size} onClick={() => setPage((p) => p + 1)}>
-              {t("next")}
-            </Button>
-          </div>
+          <InfiniteSentinel hasNext={hasMore} loading={loading} shown={results.length} onLoadMore={() => setPage((p) => p + 1)} />
         </div>
       )}
 

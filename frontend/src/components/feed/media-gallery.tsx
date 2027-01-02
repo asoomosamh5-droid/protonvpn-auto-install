@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ExternalLink, FileQuestion, Film, Image as ImageIcon, LayoutGrid, List, Music } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { api, type MediaAsset } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useDebounced, formatDate, formatNumber } from "@/lib/format";
@@ -54,7 +55,6 @@ function Preview({ asset, large = false }: { asset: MediaAsset; large?: boolean 
 
 export function MediaGallery() {
   const { t, lang } = useI18n();
-  const [page, setPage] = useState(1);
   const [type, setType] = useState("");
   const [platform, setPlatform] = useState("");
   const [search, setSearch] = useState("");
@@ -74,8 +74,8 @@ export function MediaGallery() {
     enabled: !!selected,
   });
 
-  const query = {
-    page, size: PAGE_SIZE,
+  const baseQuery = {  // Batch 89: page moves to pageParam
+    size: PAGE_SIZE,
     type: type || undefined,
     platform: platform || undefined,
     q: debouncedSearch.trim() || undefined,
@@ -83,9 +83,19 @@ export function MediaGallery() {
     date_to: dateTo ? new Date(new Date(dateTo).getTime() + 86399999).toISOString() : undefined,
     sort,
   };
-  const feed = useQuery({ queryKey: ["media", query], queryFn: () => api.getMedia(query) });
+  const feed = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["media", baseQuery],
+    queryFn: ({ pageParam = 1 }) => api.getMedia({ ...baseQuery, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
+  });
+  const feedItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<string, NonNullable<typeof feed.data>["pages"][number]["items"][number]>();
+    for (const p of feed.data?.pages ?? []) for (const it of p.items) { const k = String(it.id); if (!seen.has(k)) seen.set(k, it); }
+    return [...seen.values()];
+  }, [feed.data]);
 
-  const reset = (fn: () => void) => () => { fn(); setPage(1); };
+  const reset = (fn: () => void) => () => { fn(); };  // Batch 89: filters reset via queryKey
   const num = (n: number) => formatNumber(n, lang);
 
   return (
@@ -218,12 +228,12 @@ export function MediaGallery() {
         <LoadingState rows={6} />
       ) : feed.isError ? (
         <ErrorState onRetry={() => void feed.refetch()} />
-      ) : feed.data.items.length === 0 ? (
+      ) : feedItems.length === 0 ? (
         <EmptyState message={t("noResults")} />
       ) : view === "grid" ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {feed.data.items.map((m) => (
+            {feedItems.map((m) => (
               <Card key={m.id} className="space-y-2 p-3">
                 <button className="block w-full text-start" onClick={() => setSelected(m)}>
                   <Preview asset={m} />
@@ -240,12 +250,12 @@ export function MediaGallery() {
               </Card>
             ))}
           </div>
-          <Pagination page={feed.data.page} total={feed.data.total} size={PAGE_SIZE} onChange={setPage} />
+          <InfiniteSentinel hasNext={!!feed.hasNextPage} loading={feed.isFetchingNextPage} shown={feedItems.length} total={feed.data?.pages[0]?.total ?? 0} onLoadMore={() => void feed.fetchNextPage()} />
         </>
       ) : (
         <>
           <div className="space-y-2">
-            {feed.data.items.map((m) => (
+            {feedItems.map((m) => (
               <Card key={m.id} className="flex items-center gap-3 p-3">
                 <button className="h-14 w-20 shrink-0" onClick={() => setSelected(m)}>
                   <Preview asset={m} />
@@ -264,7 +274,7 @@ export function MediaGallery() {
               </Card>
             ))}
           </div>
-          <Pagination page={feed.data.page} total={feed.data.total} size={PAGE_SIZE} onChange={setPage} />
+          <InfiniteSentinel hasNext={!!feed.hasNextPage} loading={feed.isFetchingNextPage} shown={feedItems.length} total={feed.data?.pages[0]?.total ?? 0} onLoadMore={() => void feed.fetchNextPage()} />
         </>
       )}
     </div>

@@ -101,8 +101,12 @@ class YouTubeRssConnector(BaseConnector):
         channel_id = await self._resolve_channel()
         feed_url = (f"https://www.youtube.com/feeds/videos.xml"
                     f"?channel_id={quote(channel_id)}")
-        content = await fetch_bytes_safely(feed_url, timeout=self.config.timeout,
-                                           headers=_FEED_UA)
+        try:
+            content = await fetch_bytes_safely(feed_url, timeout=self.config.timeout,
+                                               headers=_FEED_UA)
+        except Exception:  # Batch 89: browser-UA retry (bot walls are intermittent)
+            content = await fetch_bytes_safely(feed_url, timeout=self.config.timeout,
+                                               headers=_PAGE_UA)
         parsed = feedparser.parse(content)
         entries = list(getattr(parsed, "entries", []) or [])
         if not entries:

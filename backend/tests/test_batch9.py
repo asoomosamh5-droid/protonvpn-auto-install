@@ -79,7 +79,7 @@ def test_map_deeplink_falls_back_to_article_fetch():
 def test_search_pagination_and_debounce():
     text = _read("src/app/search/page.tsx")
     assert "useDebounced" in text
-    assert 't("previous")' in text and 't("next")' in text
+    assert "InfiniteSentinel" in text and 't("previous")' not in text  # Batch 89: continuous scroll, no page flipping
     # Broken total-pages display is gone.
     assert "Math.ceil(results.length / size)" not in text
     # Row keys are unique across scopes.

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { api, type EventBrief } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -41,15 +42,14 @@ export function EventTimeline() {
   const [q, setQ] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<number | null>(null);
 
   const meta = useQuery({ queryKey: ["meta"], queryFn: api.getMeta, retry: false });
-  const events = useQuery({
-    queryKey: ["tl-events", countryId, categoryId, status, q, dateFrom, dateTo, page],
-    queryFn: () =>
+  const events = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["tl-events", countryId, categoryId, status, q, dateFrom, dateTo],
+    queryFn: ({ pageParam = 1 }) =>
       api.getEvents({
-        page, size: 20,
+        page: pageParam, size: 20,
         country_id: countryId ? Number(countryId) : undefined,
         category_id: categoryId ? Number(categoryId) : undefined,
         event_status: status || undefined,
@@ -58,6 +58,8 @@ export function EventTimeline() {
         date_to: dateTo || undefined,
         sort: "date_desc",
       }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
     retry: false,
   });
 
@@ -68,8 +70,12 @@ export function EventTimeline() {
     retry: false,
   });
 
-  const items: EventBrief[] = events.data?.items ?? [];
-  const resetPage = (fn: (v: string) => void) => (v: string) => { fn(v); setPage(1); };
+  const items: EventBrief[] = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<string, NonNullable<typeof events.data>["pages"][number]["items"][number]>();
+    for (const p of events.data?.pages ?? []) for (const it of p.items) { const k = String(it.id); if (!seen.has(k)) seen.set(k, it); }
+    return [...seen.values()];
+  }, [events.data]);
+  const resetPage = (fn: (v: string) => void) => (v: string) => { fn(v); };  // Batch 89: filters reset via queryKey
   const countryName = (c: { name_en: string; name_ar: string | null } | null | undefined) =>
     c ? (lang === "ar" && c.name_ar ? c.name_ar : c.name_en) : "";
 
@@ -179,7 +185,7 @@ export function EventTimeline() {
               );
             })}
           </div>
-          <Pagination page={page} total={events.data?.total ?? 0} size={20} onChange={setPage} />
+          <InfiniteSentinel hasNext={!!events.hasNextPage} loading={events.isFetchingNextPage} shown={items.length} total={events.data?.pages[0]?.total ?? 0} onLoadMore={() => void events.fetchNextPage()} />
         </>
       )}
     </div>

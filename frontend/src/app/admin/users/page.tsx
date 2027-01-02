@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Trash2, Users } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { ApiError, api, type AdminUserItem } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useI18n, type DictKey } from "@/lib/i18n";
@@ -35,7 +36,6 @@ export default function AdminUsersPage() {
   const queryClient = useQueryClient();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
-  const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [issuedToken, setIssuedToken] = useState<{ user: string; token: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -43,11 +43,18 @@ export default function AdminUsersPage() {
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
   const isAdmin = (me.data?.roles ?? []).includes("ADMIN") || me.data?.is_superuser === true;
 
-  const users = useQuery({
-    queryKey: ["admin-users", { q, status, page }],
-    queryFn: () => api.listUsers({ q: q.trim() || undefined, account_status: status || undefined, page, size: PAGE_SIZE }),
+  const users = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["admin-users", { q, status }],
+    queryFn: ({ pageParam = 1 }) => api.listUsers({ q: q.trim() || undefined, account_status: status || undefined, page: pageParam, size: PAGE_SIZE }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
     enabled: isAdmin,
   });
+  const userItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<number, NonNullable<typeof users.data>["pages"][number]["items"][number]>();
+    for (const p of users.data?.pages ?? []) for (const it of p.items) if (!seen.has(it.id)) seen.set(it.id, it);
+    return [...seen.values()];
+  }, [users.data]);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["admin-users"] });
   const onErr = (e: unknown) => setError(e instanceof ApiError ? e.message : String(e));
@@ -122,17 +129,17 @@ export default function AdminUsersPage() {
           <input
             className={cn(inputCls, "w-full")}
             value={q}
-            onChange={(e) => { setQ(e.target.value); setPage(1); }}
+            onChange={(e) => { setQ(e.target.value); }}
             placeholder={t("users_search")}
             aria-label={t("users_search")}
           />
-          <select className={inputCls} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label={t("users_status")}>
+          <select className={inputCls} value={status} onChange={(e) => { setStatus(e.target.value); }} aria-label={t("users_status")}>
             <option value="">{t("users_status")}: {t("all")}</option>
             {Object.entries(STATUS_KEYS).map(([v, k]) => (
               <option key={v} value={v}>{t(k)}</option>
             ))}
           </select>
-          <Button variant="outline" onClick={() => { setQ(""); setStatus(""); setPage(1); }}>{t("clearAll")}</Button>
+          <Button variant="outline" onClick={() => { setQ(""); setStatus(""); }}>{t("clearAll")}</Button>
         </div>
       </Card>
 
@@ -140,12 +147,12 @@ export default function AdminUsersPage() {
         <LoadingState />
       ) : users.isError ? (
         <ErrorState onRetry={() => void users.refetch()} />
-      ) : users.data.items.length === 0 ? (
+      ) : userItems.length === 0 ? (
         <EmptyState message={t("noResults")} />
       ) : (
         <>
           <div className="space-y-3">
-            {users.data.items.map((u) => {
+            {userItems.map((u) => {
               const primaryRole = u.roles[0] || "VIEWER";
               const busy = updateMut.isPending || deleteMut.isPending || tokenMut.isPending;
               return (
@@ -210,7 +217,7 @@ export default function AdminUsersPage() {
               );
             })}
           </div>
-          <Pagination page={users.data.page} total={users.data.total} size={PAGE_SIZE} onChange={setPage} />
+          <InfiniteSentinel hasNext={!!users.hasNextPage} loading={users.isFetchingNextPage} shown={userItems.length} total={users.data?.pages[0]?.total ?? 0} onLoadMore={() => void users.fetchNextPage()} />
         </>
       )}
     </div>

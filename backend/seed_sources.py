@@ -29,8 +29,8 @@ from app.db.models import Camera, CameraSource, NewsSource
 
 ALJAZEERA_FEED = (
     "https://www.aljazeera.net/aljazeerarss/"
-    "2b9818b5-1cf9-4a51-88e5-3f6d462aa5a6/2b9818b5-1cf9-4a51-88e5-3f6d462aa5a6.xml"
-)
+    "a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"
+)  # Batch 89: probe-verified current feed id (was rotating stale GUID)
 
 
 def _rss(name: str, url: str, language: str, interval: int = 900, limit: int = 25):
@@ -84,12 +84,10 @@ DEFAULT_SOURCES = [
     _rss("Al Arabiya", "https://alarabiya.net/rss", "ar"),
     _rss("Asharq Al-Awsat", "https://aawsat.com/feed", "ar"),
     _rss("Arab News", "https://arabnews.com/rss", "en"),
-    _rss("Saudi Gazette", "https://saudigazette.com/rss", "en"),
     _rss("Al Riyadh", "https://alriyadh.com/rss", "ar"),
     _rss("Al Jazirah", "https://al-jazirah.com/rss", "ar"),
     _rss("Al Yaum", "https://alyaum.com/rss", "ar"),
     _rss("Al Bilad", "https://albilad.com/rss", "ar"),
-    _rss("Gulf News", "https://gulfnews.com/feed", "en"),
     _rss("Al Khaleej", "https://alkhaleej.ae/rss", "ar"),
     _rss("Times of Oman", "https://timesofoman.com/feed", "en"),
     _rss("Bahrain News Agency", "https://bna.bh/rss", "ar"),
@@ -100,28 +98,26 @@ DEFAULT_SOURCES = [
     _rss("France 24 Arabic", "https://www.france24.com/ar/rss", "ar", interval=900),
     _rss("DW Arabic", "https://rss.dw.com/xml/rss-ar-all", "ar", interval=900),
     _rss("RT Arabic", "https://arabic.rt.com/rss/", "ar"),
-    _rss("Al Watan (Saudi)", "https://www.alwatan.com.sa/rss", "ar"),
+    _rss("Al Watan (Saudi)", "https://www.alwatan.com.sa/rss.xml", "ar"),
     _rss("An Nahar", "https://annahar.com/rss", "ar"),
     _rss("Al Akhbar (Lebanon)", "https://al-akhbar.com/rss", "ar"),
-    _rss("Al Masry Al Youm", "https://almasryalyoum.com/rss", "ar"),
     _rss("El Watan (Egypt)", "https://elwatannews.com/rss", "ar"),
     _rss("Ahram Online", "https://ahram.org.eg/rss", "en"),
-    _rss("Egypt Independent", "https://egyptindependent.com/rss", "en"),
-    _rss("Bikya Masr", "https://bikyamasr.com/rss", "en"),
-    _rss("Middle East Eye", "https://middleeasteye.net/rss", "en"),
+    _rss("Egypt Independent", "https://www.egyptindependent.com/feed/", "en"),
+    _rss("Bikya Masr", "https://bikyamasr.com/feed", "en"),
     _rss("Al Monitor", "https://al-monitor.com/rss", "en"),
     _rss("Jordan Times", "https://jordantimes.com/rss", "en"),
     _rss("Palestine Chronicle", "https://palestinechronicle.com/rss", "en"),
     # ---------------- Iraq ----------------
-    _rss("Iraq News", "https://www.iraqinews.com/rss", "en"),
-    _rss("Al Mada", "https://almadapaper.net/rss", "ar"),
+    _rss("Iraq News", "https://www.iraqinews.com/feed/", "en"),
+    _rss("Al Mada", "https://almadapaper.net/feed/", "ar"),
     # ---------------- Yemen ----------------
     _rss("Yemen Post", "https://yemenpost.net/rss", "en"),
     _rss("Al Masdar", "https://almasdaronline.com/rss", "en"),
     _rss("Aden Al Ghad", "https://www.adngad.net/feed", "ar"),  # Batch 80: canonical domain (adenalghad.com dead)
     # ---------------- Sudan & Horn of Africa ----------------
     _rss("Sudan Tribune", "https://sudantribune.com/rss", "en"),
-    _rss("Radio Tamazuj", "https://radiotamazuj.org/rss", "en"),
+    _rss("Radio Tamazuj", "https://www.radiotamazuj.org/feed", "en"),
     _rss("Addis Standard", "https://addisstandard.com/rss", "en"),
     _rss("The Reporter (Ethiopia)", "https://thereporterethiopia.com/rss", "en"),
     # ---------------- International English ----------------
@@ -134,50 +130,45 @@ DEFAULT_SOURCES = [
     _rss("Euro News", "https://www.euronews.com/rss", "en"),
     _rss("The Guardian", "https://www.theguardian.com/world/rss", "en"),
     _rss("The Telegraph", "https://www.telegraph.co.uk/rss.xml", "en"),
-    _rss("The Independent", "https://www.independent.co.uk/rss", "en"),
-    _rss("Financial Times", "https://www.ft.com/rss/home", "en"),
+    _rss("Financial Times", "https://www.ft.com/rss/home/international", "en"),
     _rss("Wall Street Journal", "https://feeds.a.dj.com/rss/RSSWorldNews.xml", "en"),
     _rss("New York Times", "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "en"),
     _rss("Washington Post", "https://feeds.washingtonpost.com/rss/world", "en"),
     _rss("USA Today", "https://rssfeeds.usatoday.com/usatoday-topstories", "en"),
     _rss("CNBC", "https://www.cnbc.com/id/100003114/device/rss/rss.html", "en"),
-    _rss("Fox News", "https://feeds.foxnews.com/foxnews/latest", "en"),
+    _rss("Fox News", "https://moxie.foxnews.com/google-publisher/latest.xml", "en"),
     _rss("NBC News", "https://feeds.nbcnews.com/nbcnews/public/news", "en"),
     _rss("CBS News", "https://feeds.cbsnews.com/CBSNewsWorld", "en"),
     _rss("NPR", "https://feeds.npr.org/1001/rss.xml", "en"),
-    _rss("VOA", "https://www.voanews.com/rss", "en"),
     _rss("RFI", "https://www.rfi.fr/rss", "en"),
     # ---------------- Asia-Pacific ----------------
     _rss("Xinhua", "https://news.xinhuanet.com/rss/world.xml", "en"),
     _rss("Japan Times", "https://japantimes.co.jp/feed", "en"),
     _rss("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms", "en"),
     _rss("The Hindu", "https://www.thehindu.com/feeder/default.rss", "en"),
-    _rss("New Straits Times", "https://nst.com.my/rss", "en"),
-    _rss("Rappler", "https://rappler.com/rss", "en"),
+    _rss("Rappler", "https://www.rappler.com/feed/", "en"),
     _rss("Straits Times", "https://www.straitstimes.com/rss.xml", "en"),
-    _rss("Hong Kong Free Press", "https://hongkongfp.com/rss", "en"),
+    _rss("Hong Kong Free Press", "https://hongkongfp.com/feed/", "en"),
     _rss("NHK World", "https://www3.nhk.or.jp/nhkworld/en/rss/2.0/eworld.xml", "en"),
     _rss("Asahi Shimbun", "https://www.asahi.com/rss/asahi.rdf", "en"),
     _rss("The Kathmandu Post", "https://kathmandupost.com/rss", "en"),
     _rss("Dhaka Tribune", "https://dhakatribune.com/rss", "en"),
     _rss("The Daily Star (Bangladesh)", "https://thedailystar.net/rss.xml", "en"),
-    _rss("Dawn (Pakistan)", "https://dawn.com/feed", "en"),
     # ---------------- Africa ----------------
-    _rss("News24 (South Africa)", "https://news24.com/rss", "en"),
+    _rss("News24 (South Africa)", "https://www.news24.com:443/arc/outboundfeeds/rss/?outputType=xml", "en"),
     _rss("IOL", "https://iol.co.za/rss", "en"),
     _rss("Mail & Guardian", "https://mg.co.za/rss", "en"),
-    _rss("Punch (Nigeria)", "https://punchng.com/rss", "en"),
+    _rss("Punch (Nigeria)", "https://rss.punchng.com/v1/category/latest_news", "en"),
     _rss("Vanguard (Nigeria)", "https://vanguardngr.com/rss", "en"),
     _rss("Guardian (Nigeria)", "https://guardian.ng/rss", "en"),
-    _rss("This Day (Nigeria)", "https://thisdaylive.com/rss", "en"),
-    _rss("Premium Times", "https://premiumtimesng.com/rss", "en"),
-    _rss("Daily Trust", "https://dailytrust.com/rss", "en"),
-    _rss("Leadership", "https://leadership.ng/rss", "en"),
+    _rss("This Day (Nigeria)", "https://www.thisdaylive.com/feed/", "en"),
+    _rss("Daily Trust", "https://dailytrust.com/feed/", "en"),
+    _rss("Leadership", "https://leadership.ng/feed/", "en"),
     _rss("The Nation (Nigeria)", "https://thenationonlineng.net/rss", "en"),
-    _rss("Business Day (Nigeria)", "https://businessday.ng/rss", "en"),
+    _rss("Business Day (Nigeria)", "https://businessday.ng/feed/", "en"),
     _rss("The Cable", "https://thecable.ng/rss", "en"),
     _rss("Sahara Reporters", "https://saharareporters.com/rss", "en"),
-    _rss("My Joy Online", "https://myjoyonline.com/rss", "en"),
+    _rss("My Joy Online", "https://www.myjoyonline.com/feed/", "en"),
     _rss("The East African", "https://theeastafrican.co.ke/rss", "en"),
     # ---------------- Middle East (additional) ----------------
     # ---------------- Europe ----------------
@@ -186,32 +177,28 @@ DEFAULT_SOURCES = [
     _rss("RFI Monde", "https://www.rfi.fr/fr/rss", "fr"),
     _rss("France Info", "https://www.franceinfo.fr/rss", "fr"),
     _rss("Spiegel", "https://www.spiegel.de/schlagzeilen/index.rss", "de"),
-    _rss("Tagesschau", "https://www.tagesschau.de/xml/rss2", "de"),
+    _rss("Tagesschau", "https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml", "de"),
     _rss("La Repubblica", "https://repubblica.it/rss/homepage/rss2.0.xml", "it"),
     _rss("El Mundo", "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml", "es"),
     _rss("The Scotsman", "https://www.scotsman.com/rss", "en"),
-    _rss("Moscow Times", "https://www.themoscowtimes.com/rss", "en"),
+    _rss("Moscow Times", "https://www.themoscowtimes.com/rss/news", "en"),
     _rss("Kyiv Post", "https://kyivpost.com/feed", "en"),
     _rss("Polskie Radio", "https://www.polskieradio.pl/rss", "pl"),
-    _rss("Prague Daily Monitor", "https://praguemonitor.com/rss", "en"),
+    _rss("Prague Daily Monitor", "https://praguemonitor.com/feed.xml", "en"),
     _rss("Budapest Times", "https://budapesttimes.hu/rss", "en"),
-    _rss("Balkan Insight", "https://balkaninsight.com/rss", "en"),
+    _rss("Balkan Insight", "https://balkaninsight.com/feed/", "en"),
     _rss("Euractiv", "https://www.euractiv.com/feed", "en"),
     # ---------------- Americas ----------------
-    _rss("Toronto Star", "https://www.thestar.com/rss", "en"),
-    _rss("CBC News", "https://www.cbc.ca/cmlink/rss-canada", "en"),
-    _rss("Le Devoir", "https://www.ledevoir.com/rss", "fr"),
-    _rss("O Globo", "https://oglobo.globo.com/rss", "pt"),
+    _rss("CBC News", "https://www.cbc.ca/webfeed/rss/rss-canada", "en"),
     _rss("Folha de S.Paulo", "https://feeds.folha.uol.com.br/emcimadahora/rss091.xml", "pt"),
-    _rss("Clarin", "https://www.clarin.com/rss", "es"),
-    _rss("La Republica (Peru)", "https://larepublica.pe/rss.xml", "es"),
-    _rss("La Tercera (Chile)", "https://www.latercera.com/rss", "es"),
+    _rss("La Republica (Peru)", "https://larepublica.pe/rss/home.xml", "es"),
+    _rss("La Tercera (Chile)", "https://www.latercera.com/arc/outboundfeeds/rss/?outputType=xml", "es"),
     _rss("MercoPress", "https://en.mercopress.com/rss", "en"),
     _rss("RIA Novosti", "https://ria.ru/export/rss2/archive/index.xml", "ru"),
     _rss("Tass", "https://tass.ru/rss/v2.xml", "ru"),
     # ---------------- Additional Asia-Pacific ----------------
     _rss("Philippine Daily Inquirer", "https://newsinfo.inquirer.net/rss", "en"),
-    _rss("Antara", "https://www.antaranews.com/feed", "id"),
+    _rss("Antara", "https://www.antaranews.com/rss/terkini", "id"),
     _rss("Kompas", "https://nasional.kompas.com/rss", "id"),
     # ---------------- Batch 80: Yemen surge + world additions (probed live) ----------------
     _rss("Al Mashhad Yemen", "https://www.almashhad.news/feed", "ar"),  # Batch 80
@@ -220,7 +207,7 @@ DEFAULT_SOURCES = [
     _rss("News Yemen", "https://www.newsyemen.net/feed", "en"),  # Batch 80
     _rss("Khabar Agency Yemen", "https://www.khabaragency.net/rss.xml", "ar"),  # Batch 80
     _rss("Yemenat", "https://yemenat.net/feed", "ar"),  # Batch 80
-    _rss("Belqees News", "https://belqees.tv/rss", "ar"),  # Batch 80
+    _rss("Belqees News", "https://rss.belqees.net/feeds", "ar"),  # Batch 80
     _rss("Yemen Future", "https://yemenfuture.net/rss.xml", "ar"),  # Batch 80
     _rss("Al-Ayyam Yemen", "https://alayyam.info/rss/news.xml", "ar"),  # Batch 80
     _rss("Al Mawqea Post", "https://almawqeapost.com/rss.php", "ar"),  # Batch 80
@@ -243,7 +230,7 @@ DEFAULT_SOURCES = [
     _rss("BBC Ukrainian", "https://feeds.bbci.co.uk/ukrainian/rss.xml", "uk"),  # Batch 80
     _rss("G1 Brazil", "https://g1.globo.com/rss/g1/", "pt"),  # Batch 80
     _rss("Arab News Pakistan", "https://www.arabnews.pk/rss.xml", "en"),  # Batch 80
-    _rss("The Express Tribune", "https://tribune.com.pk/news/feed/", "en"),  # Batch 80
+    _rss("The Express Tribune", "https://tribune.com.pk/feed/news/", "en"),  # Batch 80
     _rss("El País", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/us/portada", "es"),  # Batch 80
     _rss("Der Spiegel International", "https://www.spiegel.de/international/index.rss", "en"),  # Batch 80
     _rss("Clarín", "https://www.clarin.com/rss/lo-ultimo/", "es"),  # Batch 80
@@ -309,13 +296,11 @@ DEFAULT_SOURCES = [
     _telegram_web("Al Arabiya on Telegram", "alarabiya"),
     _telegram_web("Al Hadath on Telegram", "alhadath"),
     _telegram_web("Asharq News on Telegram", "asharqnews"),
-    _telegram_web("Mareb Press on Telegram", "marebpress"),  # Batch 80
     _telegram_web("Al Masdar Online on Telegram", "almasdaronline"),  # Batch 80
     _telegram_web("Yemen Net on Telegram", "ALYMENET"),  # Batch 80
     _telegram_web("Yemen TV Channel on Telegram", "alyemenchannel"),  # Batch 80
     _telegram_web("Al Mawqea Post on Telegram", "almawqeapost"),  # Batch 80
     _telegram_web("Yemen News Network on Telegram", "NWSYEME"),  # Batch 80
-    _telegram_web("Al Mayadeen on Telegram", "AlMayadeenChannel"),  # Batch 80
     _telegram_web("France 24 Arabic on Telegram", "France24_Arabic"),  # Batch 80
     # ---------------- Social: public YouTube channels (no key) ----------------
     # Channel ids verified against each feed's published title 2026-12-26.
@@ -344,30 +329,26 @@ DEFAULT_SOURCES = [
     _rss("NYT Politics", "https://rss.nytimes.com/services/xml/rss/nyt/Politics.xml", "en"),
     _rss("Washington Post Politics", "https://feeds.washingtonpost.com/rss/politics", "en"),
     _rss("Politico", "https://rss.politico.com/politics-news.xml", "en"),
-    _rss("CBC Top Stories", "https://www.cbc.ca/cmlink/rss-topstories", "en"),
+    _rss("CBC Top Stories", "https://www.cbc.ca/webfeed/rss/rss-topstories", "en"),
     _rss("ABC Australia News", "https://www.abc.net.au/news/feed/51120/rss.xml", "en"),
     _rss("South China Morning Post", "https://www.scmp.com/rss/91/feed", "en"),
     _rss("The Straits Times", "https://www.straitstimes.com/news/world/rss.xml", "en"),
-    _rss("Times of India Latest", "https://timesofindia.indiatimes.com/rssfeeds/29658938.cms", "en"),
     _rss("NDTV Top Stories", "https://feeds.feedburner.com/ndtvnews-top-stories", "en"),
     _rss("The Hindu National", "https://www.thehindu.com/news/national/feeder/default.rss", "en"),
-    _rss("Dawn", "https://www.dawn.com/feed", "en"),
-    _rss("Hurriyet Daily News", "https://www.hurriyetdailynews.com/rss/0", "en"),
+    _rss("Dawn", "https://www.dawn.com/feeds/home", "en"),
     _rss("Jerusalem Post", "https://www.jpost.com/rss/rssfeedsheadlines.aspx", "en"),
     _rss("Africanews", "https://www.africanews.com/feed/rss", "en"),
     _rss("Euronews", "https://www.euronews.com/rss?level=theme&name=news", "en"),
     _rss("CBS News Latest", "https://www.cbsnews.com/latest/rss/main", "en"),
-    _rss("NBC News Top Stories", "https://feeds.nbcnews.com/feeds/topstories", "en"),
     _rss("ABC News (US)", "https://abcnews.go.com/abcnews/topstories?id=rss", "en"),
-    _rss("CNBC Top News", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wp_standard&category=cnbc%20top%20news", "en"),
     _rss("RT English", "https://www.rt.com/rss/", "en"),
     _rss("Yonhap News", "https://en.yna.co.kr/RSS/news.xml", "en"),
     _rss("Stuff (NZ)", "https://www.stuff.co.nz/rss", "en"),
     _rss("Asharq News", "https://www.asharq.com/rss.xml", "ar"),  # Batch 75
     _rss("Al Quds Al Arabi", "https://www.alquds.co.uk/feed/", "ar"),  # Batch 75
     _rss("Al Araby Al Jadeed", "https://www.alaraby.co.uk/feed", "ar"),  # Batch 75
-    _rss("Elaph", "https://www.elaph.com/rss.xml", "ar"),  # Batch 75
-    _rss("Al Quds Newspaper", "https://www.alquds.com/feed", "ar"),  # Batch 75
+    _rss("Elaph", "https://elaph.com/feed", "ar"),  # Batch 75
+    _rss("Al Quds Newspaper", "https://alquds.com/ar/feed", "ar"),  # Batch 75
     _rss("Hespress", "https://www.hespress.com/feed", "ar"),  # Batch 75
     _rss("Yemen Monitor", "https://www.yemenmonitor.com/feed/", "ar"),  # Batch 75
     # ---------------- Batch 68: verified world YouTube channels ----------------
@@ -758,7 +739,6 @@ _SOURCE_COUNTRY_CODES = {
     "Al-Ayyam Yemen": "YE",
     "Al Mawqea Post": "YE",
     "Yemen Monitor": "YE",
-    "Mareb Press on Telegram": "YE",
     "Al Masdar Online on Telegram": "YE",
     "Yemen Net on Telegram": "YE",
     "Yemen TV Channel on Telegram": "YE",
@@ -828,7 +808,6 @@ _SOURCE_COUNTRY_CODES = {
     "Al Arabiya": "SA",
     "Asharq Al-Awsat": "SA",
     "Arab News": "SA",
-    "Saudi Gazette": "SA",
     "Al Riyadh": "SA",
     "Al Jazirah": "SA",
     "Al Yaum": "SA",
@@ -848,7 +827,6 @@ _SOURCE_COUNTRY_CODES = {
     "GN Riyadh AR": "SA",
     "GN Gulf Council AR": "SA",
     "GN Saudi EN": "SA",
-    "Gulf News": "AE",
     "Al Khaleej": "AE",
     "Sky News Arabia": "AE",
     "Sky News Arabia on YouTube": "AE",
@@ -881,7 +859,6 @@ _SOURCE_COUNTRY_CODES = {
     "Palestine Chronicle": "PS",
     "GN Gaza": "PS",
     "GN Gaza EN": "PS",
-    "Al Masry Al Youm": "EG",
     "El Watan (Egypt)": "EG",
     "Ahram Online": "EG",
     "Egypt Independent": "EG",
@@ -893,9 +870,69 @@ _SOURCE_COUNTRY_CODES = {
     "MAP Morocco Arabic": "MA",
     "Hespress": "MA",
     "Sudan Tribune": "SD",
-    "Hurriyet Daily News": "TR",
     "Dawn": "PK",
-    "Dawn (Pakistan)": "PK",
+}
+
+
+# Batch 89 (probed live 2027-01-02): sources proven dead (DNS/404/410/
+# non-XML/empty) — removed from DEFAULT_SOURCES above; the boot seeder
+# disables any still-active row so the /sources wall of red FAILED
+# badges stops growing. Re-add an entry + remove the name here only
+# after re-probing it healthy.
+RETIRED_SOURCE_NAMES = {
+    "Al Masry Al Youm",
+    "Al Mayadeen on Telegram",
+    "CNBC Top News",
+    "Gulf News",
+    "Hurriyet Daily News",
+    "Le Devoir",
+    "Mareb Press on Telegram",
+    "Middle East Eye",
+    "New Straits Times",
+    "O Globo",
+    "Premium Times",
+    "Saudi Gazette",
+    "The Independent",
+    "Toronto Star",
+    "VOA",
+    "NBC News Top Stories", "Clarin", "Times of India Latest",  # Batch 89: duplicates converged to same feed
+}
+
+# Batch 89: feeds that moved (probe-verified final URLs). The seeder
+# rewrites url/config.url on existing rows when they differ.
+_SOURCE_URL_REPAIRS = {
+    "Al Jazeera RSS": "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9",
+    "Al Mada": "https://almadapaper.net/feed/",
+    "Al Quds Newspaper": "https://alquds.com/ar/feed",
+    "Al Watan (Saudi)": "https://www.alwatan.com.sa/rss.xml",
+    "Antara": "https://www.antaranews.com/rss/terkini",
+    "Balkan Insight": "https://balkaninsight.com/feed/",
+    "Belqees News": "https://rss.belqees.net/feeds",
+    "Bikya Masr": "https://bikyamasr.com/feed",
+    "Business Day (Nigeria)": "https://businessday.ng/feed/",
+    "CBC News": "https://www.cbc.ca/webfeed/rss/rss-canada",
+    "CBC Top Stories": "https://www.cbc.ca/webfeed/rss/rss-topstories",
+    "Daily Trust": "https://dailytrust.com/feed/",
+    "Dawn": "https://www.dawn.com/feeds/home",
+    "Egypt Independent": "https://www.egyptindependent.com/feed/",
+    "Elaph": "https://elaph.com/feed",
+    "Financial Times": "https://www.ft.com/rss/home/international",
+    "Fox News": "https://moxie.foxnews.com/google-publisher/latest.xml",
+    "Hong Kong Free Press": "https://hongkongfp.com/feed/",
+    "Iraq News": "https://www.iraqinews.com/feed/",
+    "La Republica (Peru)": "https://larepublica.pe/rss/home.xml",
+    "La Tercera (Chile)": "https://www.latercera.com/arc/outboundfeeds/rss/?outputType=xml",
+    "Leadership": "https://leadership.ng/feed/",
+    "Moscow Times": "https://www.themoscowtimes.com/rss/news",
+    "My Joy Online": "https://www.myjoyonline.com/feed/",
+    "News24 (South Africa)": "https://www.news24.com:443/arc/outboundfeeds/rss/?outputType=xml",
+    "Prague Daily Monitor": "https://praguemonitor.com/feed.xml",
+    "Punch (Nigeria)": "https://rss.punchng.com/v1/category/latest_news",
+    "Radio Tamazuj": "https://www.radiotamazuj.org/feed",
+    "Rappler": "https://www.rappler.com/feed/",
+    "Tagesschau": "https://www.tagesschau.de/infoservices/alle-meldungen-100~rss2.xml",
+    "The Express Tribune": "https://tribune.com.pk/feed/news/",
+    "This Day (Nigeria)": "https://www.thisdaylive.com/feed/",
 }
 
 
@@ -935,7 +972,30 @@ async def _seed_managed_sources(session) -> int:
             existing.country_id = cid
             filled += 1
             print(f"seed_sources: country filled name={existing.name} code={code}")
-    print(f"seed_sources: managed reconcile created={created} country_filled={filled}")
+    # Batch 89: retire proven-dead sources + apply verified URL repairs
+    # to rows that already exist (the create-only loop above never
+    # touches them).
+    retired = repaired = 0
+    for _rname in RETIRED_SOURCE_NAMES:
+        _row = (await session.execute(
+            select(NewsSource).where(NewsSource.name == _rname))).scalar_one_or_none()
+        if _row is not None and _row.is_active:
+            _row.is_active = False
+            retired += 1
+            print(f"seed_sources: retired (disabled) name={_rname}")
+    for _rname, _rurl in _SOURCE_URL_REPAIRS.items():
+        if _rname in RETIRED_SOURCE_NAMES:
+            continue
+        _row = (await session.execute(
+            select(NewsSource).where(NewsSource.name == _rname))).scalar_one_or_none()
+        if _row is not None and _row.url != _rurl:
+            _row.url = _rurl
+            _cfg = dict(_row.config or {})
+            _cfg["url"] = _rurl
+            _row.config = _cfg
+            repaired += 1
+            print(f"seed_sources: url repaired name={_rname}")
+    print(f"seed_sources: managed reconcile created={created} country_filled={filled} retired={retired} repaired={repaired}")
     return created
 
 

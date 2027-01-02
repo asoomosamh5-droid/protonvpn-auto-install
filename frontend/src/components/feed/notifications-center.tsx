@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, Bell, CheckCheck, Eye, Mail, Settings2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { LoginGate } from "@/components/feed/login-gate";
 import { ApiError, api, getToken } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -17,16 +18,22 @@ export function NotificationsCenter() {
   const { t, lang } = useI18n();
   const queryClient = useQueryClient();
   const [authed, setAuthed] = useState(() => typeof window !== "undefined" && getToken() !== null);
-  const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
 
-  const list = useQuery({
-    queryKey: ["notifications", page, unreadOnly],
-    queryFn: () => api.getNotifications({ page, size: 20, unread_only: unreadOnly || undefined }),
+  const list = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["notifications", unreadOnly],
+    queryFn: ({ pageParam = 1 }) => api.getNotifications({ page: pageParam, size: 20, unread_only: unreadOnly || undefined }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
     enabled: authed,
     retry: false,
   });
+  const notifItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<number, NonNullable<typeof list.data>["pages"][number]["items"][number]>();
+    for (const p of list.data?.pages ?? []) for (const it of p.items) if (!seen.has(it.id)) seen.set(it.id, it);
+    return [...seen.values()];
+  }, [list.data]);
   const unread = useQuery({
     queryKey: ["notif-unread"],
     queryFn: api.getUnreadCount,
@@ -81,7 +88,7 @@ export function NotificationsCenter() {
         <h1 className="text-2xl font-bold flex items-center gap-2"><Bell className="h-6 w-6" />{t("notif_title")}</h1>
         {(unread.data?.unread ?? 0) > 0 && <Badge className="bg-destructive text-destructive-foreground">{unread.data!.unread} {t("notif_unread")}</Badge>}
         <span className="ms-auto flex flex-wrap gap-1">
-          <Button size="sm" variant={unreadOnly ? "default" : "outline"} onClick={() => { setUnreadOnly((v) => !v); setPage(1); }}>{t("notif_unread")}</Button>
+          <Button size="sm" variant={unreadOnly ? "default" : "outline"} onClick={() => { setUnreadOnly((v) => !v); }}>{t("notif_unread")}</Button>
           <Button size="sm" variant="outline" disabled={readAllMut.isPending || (unread.data?.unread ?? 0) === 0} onClick={() => readAllMut.mutate()}><CheckCheck className="me-1 h-4 w-4" />{t("notif_readAll")}</Button>
           <Button size="sm" variant="outline" onClick={openPrefs}><Settings2 className="me-1 h-4 w-4" />{t("notif_prefs")}</Button>
         </span>
@@ -115,12 +122,12 @@ export function NotificationsCenter() {
         </Card>
       )}
 
-      {list.isLoading ? <LoadingState rows={4} /> : list.isError ? <ErrorState onRetry={() => list.refetch()} /> : (list.data?.items ?? []).length === 0 ? (
+      {list.isLoading ? <LoadingState rows={4} /> : list.isError ? <ErrorState onRetry={() => list.refetch()} /> : notifItems.length === 0 ? (
         <EmptyState message={t("notif_empty")} />
       ) : (
         <>
           <div className="space-y-2">
-            {(list.data?.items ?? []).map((n) => (
+            {notifItems.map((n) => (
               <Card key={n.id} className={`p-3.5 ${n.is_read ? "opacity-75" : "border-primary/40"}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" dir="ltr">{n.type}</Badge>
@@ -139,7 +146,7 @@ export function NotificationsCenter() {
               </Card>
             ))}
           </div>
-          <Pagination page={page} total={list.data?.total ?? 0} size={20} onChange={setPage} />
+          <InfiniteSentinel hasNext={!!list.hasNextPage} loading={list.isFetchingNextPage} shown={notifItems.length} total={list.data?.pages[0]?.total ?? 0} onLoadMore={() => void list.fetchNextPage()} />
         </>
       )}
     </div>

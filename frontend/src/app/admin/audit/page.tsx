@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ScrollText } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingState, Pagination } from "@/components/feed/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
+import { InfiniteSentinel } from "@/components/feed/infinite-scroll";  // Batch 89: continuous scroll
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -26,16 +27,22 @@ const COMMON_ACTIONS = [
 export default function AdminAuditPage() {
   const { t, lang } = useI18n();
   const [action, setAction] = useState("");
-  const [page, setPage] = useState(1);
 
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
   const isAdmin = (me.data?.roles ?? []).includes("ADMIN") || me.data?.is_superuser === true;
 
-  const logs = useQuery({
-    queryKey: ["audit-logs", { action, page }],
-    queryFn: () => api.listAuditLogs({ action: action.trim() || undefined, page, size: PAGE_SIZE }),
+  const logs = useInfiniteQuery({  // Batch 89: continuous scroll
+    queryKey: ["audit-logs", { action }],
+    queryFn: ({ pageParam = 1 }) => api.listAuditLogs({ action: action.trim() || undefined, page: pageParam, size: PAGE_SIZE }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.size < last.total ? last.page + 1 : undefined),  // Batch 89
     enabled: isAdmin,
   });
+  const logItems = useMemo(() => {  // Batch 89: appended pages, deduped
+    const seen = new Map<number, NonNullable<typeof logs.data>["pages"][number]["items"][number]>();
+    for (const p of logs.data?.pages ?? []) for (const it of p.items) if (!seen.has(it.id)) seen.set(it.id, it);
+    return [...seen.values()];
+  }, [logs.data]);
 
   if (me.isPending) return <LoadingState />;
   if (!isAdmin) {
@@ -62,7 +69,7 @@ export default function AdminAuditPage() {
               id="audit-action"
               className={cn(inputCls, "w-full")}
               value={action}
-              onChange={(e) => { setAction(e.target.value); setPage(1); }}
+              onChange={(e) => { setAction(e.target.value); }}
               list="audit-actions"
               dir="ltr"
               placeholder={t("audit_allActions")}
@@ -73,7 +80,7 @@ export default function AdminAuditPage() {
               ))}
             </datalist>
           </div>
-          <Button variant="outline" onClick={() => { setAction(""); setPage(1); }}>{t("clearAll")}</Button>
+          <Button variant="outline" onClick={() => { setAction(""); }}>{t("clearAll")}</Button>
         </div>
       </Card>
 
@@ -81,12 +88,12 @@ export default function AdminAuditPage() {
         <LoadingState />
       ) : logs.isError ? (
         <ErrorState onRetry={() => void logs.refetch()} />
-      ) : logs.data.items.length === 0 ? (
+      ) : logItems.length === 0 ? (
         <EmptyState message={t("noResults")} />
       ) : (
         <>
           <div className="space-y-2">
-            {logs.data.items.map((log) => (
+            {logItems.map((log) => (
               <Card key={log.id} className="p-3">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <Badge variant="secondary" dir="ltr">{log.action}</Badge>
@@ -106,7 +113,7 @@ export default function AdminAuditPage() {
               </Card>
             ))}
           </div>
-          <Pagination page={logs.data.page} total={logs.data.total} size={PAGE_SIZE} onChange={setPage} />
+          <InfiniteSentinel hasNext={!!logs.hasNextPage} loading={logs.isFetchingNextPage} shown={logItems.length} total={logs.data?.pages[0]?.total ?? 0} onLoadMore={() => void logs.fetchNextPage()} />
         </>
       )}
     </div>
