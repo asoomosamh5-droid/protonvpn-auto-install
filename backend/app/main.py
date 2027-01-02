@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os  # Batch 79: keep-alive self-ping
+import time  # Batch 87: auth-gate cache clock
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Set
 
@@ -259,6 +260,7 @@ class AuthGateMiddleware:
         "/auth/refresh",
         "/auth/password-reset/confirm",
     )
+    _user_cache: dict = {}  # Batch 87: user_id -> (monotonic_expiry, status, is_active, must_change)
 
     def __init__(self, app):
         self.app = app
@@ -310,24 +312,51 @@ class AuthGateMiddleware:
         except (TypeError, ValueError):
             await self._reject(send, 401, {"detail": "Could not validate credentials"})
             return
-        try:
-            from sqlalchemy import select
+        # Batch 87: the gate looked the user up in the DB on EVERY request.
+        # Under load/pool pressure that alone surfaced platform-wide as
+        # 503 "Authentication unavailable" (chat included) while the user's
+        # internet was fine. Now: 30s positive-only cache + one retry.
+        # Per-endpoint get_current_user still hits the DB fresh, so real
+        # authorization/roles are unaffected — this only smooths the
+        # gate's status checks against transient pool exhaustion.
+        _now_mono = time.monotonic()
+        _cached = AuthGateMiddleware._user_cache.get(user_id)
+        account_status, is_active, must_change = None, False, False
+        if _cached and _cached[0] > _now_mono:
+            _exp, account_status, is_active, must_change = _cached
+        else:
+            user = None
+            _db_ok = False
+            for _attempt in range(2):
+                try:
+                    from sqlalchemy import select
 
-            from app.core.database import AsyncSessionLocal
-            from app.db.models import User
-            async with AsyncSessionLocal() as session:
-                user = (await session.execute(select(User).where(
-                    User.id == user_id))).scalar_one_or_none()
-        except Exception:
-            logger.exception("auth gate user lookup failed")
-            await self._reject(send, 503, {"detail": "Authentication unavailable"})
-            return
-        if user is None:
-            await self._reject(send, 401, {"detail": "Could not validate credentials"})
-            return
-        account_status = getattr(user, "account_status", None) or (
-            "active" if user.is_active else "suspended")
-        if account_status != "active" or not user.is_active:
+                    from app.core.database import AsyncSessionLocal
+                    from app.db.models import User
+                    async with AsyncSessionLocal() as session:
+                        user = (await session.execute(select(User).where(
+                            User.id == user_id))).scalar_one_or_none()
+                    _db_ok = True
+                    break
+                except Exception:
+                    logger.warning("auth gate user lookup failed (attempt %s)",
+                                   _attempt + 1, exc_info=True)
+                    if _attempt == 0:
+                        await asyncio.sleep(0.25)
+            if not _db_ok:
+                await self._reject(send, 503, {"detail": "Authentication unavailable"})
+                return
+            if user is None:
+                AuthGateMiddleware._user_cache.pop(user_id, None)
+                await self._reject(send, 401, {"detail": "Could not validate credentials"})
+                return
+            is_active = bool(user.is_active)
+            account_status = getattr(user, "account_status", None) or (
+                "active" if is_active else "suspended")
+            must_change = bool(getattr(user, "must_change_password", False))
+            AuthGateMiddleware._user_cache[user_id] = (
+                _now_mono + 30, account_status, is_active, must_change)
+        if account_status != "active" or not is_active:
             detail = {
                 "pending": "Account pending admin approval",
                 "rejected": "Account registration rejected",
@@ -335,7 +364,7 @@ class AuthGateMiddleware:
             }.get(account_status, "Account not active")
             await self._reject(send, 403, {"detail": detail})
             return
-        if getattr(user, "must_change_password", False):
+        if must_change:  # Batch 87
             suffix = path[len(prefix):] if path.startswith(prefix) else path
             if not any(suffix == s or suffix.startswith(s + "/")
                        for s in self._MUST_CHANGE_ALLOWED):
@@ -454,12 +483,31 @@ async def websocket_news(websocket: WebSocket):
         await websocket.close(code=1013)  # try again later (per-user cap)
         return
     logger.info("websocket connected user_id=%s", user_id)
+    # Batch 87: application heartbeat. Before this the handler blocked on
+    # receive_text() forever and the client sent nothing — proxies/NAT
+    # silently drop idle sockets within minutes, the badge strobed
+    # live→disconnected→live, and half-open corpses ate the per-user
+    # connection cap (5) so reconnects were refused with 1013. Now the
+    # server pings every WS_PING_SECONDS; the client answers "pong" and
+    # a dead socket is detected (and unregistered) within one cycle.
+    import app.core.ws as _wsmod
+
+    _recv_task = asyncio.create_task(websocket.receive_text())
     try:
         while True:
-            await websocket.receive_text()
+            _done, _pending = await asyncio.wait(
+                {_recv_task}, timeout=_wsmod.WS_PING_SECONDS)
+            if _recv_task in _done:
+                _recv_task.result()  # raises WebSocketDisconnect when closed
+                _recv_task = asyncio.create_task(websocket.receive_text())
+            else:
+                await websocket.send_json({"type": "ping"})  # raises if dead
     except WebSocketDisconnect:
         logger.info("websocket disconnected")
+    except Exception:
+        logger.info("websocket loop ended", exc_info=True)
     finally:
+        _recv_task.cancel()
         await news_hub.unregister(websocket)
 
 

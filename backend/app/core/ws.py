@@ -14,6 +14,7 @@ from typing import Any, Dict, Set
 from fastapi import WebSocket
 
 MAX_CONNECTIONS_PER_USER = 5
+WS_PING_SECONDS = 20  # Batch 87: server heartbeat (idle sockets dropped by proxies every ~1-5 min without traffic)
 
 
 class NewsHub:

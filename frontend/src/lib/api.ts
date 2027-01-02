@@ -171,9 +171,9 @@ export function isTransientApiError(error: unknown): boolean {
 
 const TRANSIENT_STATUSES = new Set([502, 503, 504]);
 
-async function fetchTransientRetry(url: string, init: RequestInit, idempotent: boolean): Promise<Response> {
+async function fetchTransientRetry(url: string, init: RequestInit, idempotent: boolean, timeoutOverride?: number): Promise<Response> {
   const maxAttempts = idempotent ? 3 : 1;
-  const timeoutMs = idempotent ? 25000 : 45000;
+  const timeoutMs = timeoutOverride ?? (idempotent ? 25000 : 45000);  // Batch 87: chat gets 60s to ride out a cold wake (was 45s)
   let lastError: unknown = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
@@ -200,12 +200,12 @@ async function request<T>(path: string, init: RequestInit = {}, auth = false): P
   const method = (init.method ?? "GET").toUpperCase();
   const idempotent = method === "GET" || method === "HEAD";
   const buildInit = (): RequestInit => ({ ...init, headers: { ...headers, ...(init.headers as object) } });
-  let res = await fetchTransientRetry(`${API_BASE}${path}`, buildInit(), idempotent);  // Batch 78
+  let res = await fetchTransientRetry(`${API_BASE}${path}`, buildInit(), idempotent, path.startsWith("/ai/chat") ? 60000 : undefined)  // Batch 87;  // Batch 78
   if (res.status === 401 && token && !AUTH_ENTRY.some((p) => path.startsWith(p))) {
     const outcome = await refreshAccessTokenDetailed();  // Batch 78: tri-state
     if (outcome === "ok") {
       headers.Authorization = `Bearer ${getToken()}`;
-      res = await fetchTransientRetry(`${API_BASE}${path}`, buildInit(), idempotent);
+      res = await fetchTransientRetry(`${API_BASE}${path}`, buildInit(), idempotent, path.startsWith("/ai/chat") ? 60000 : undefined)  // Batch 87;
     } else if (outcome === "rejected") {
       notifySessionExpired();
     } else {
@@ -952,6 +952,7 @@ export const api = {
   },
   // --- System health (Part 22 Stage F) ---
   getHealth: () => request<{ status: string; version: string; environment: string }>("/health"),
+  getHealthFast: async () => { const res = await fetchWithTimeout(`${API_BASE}/health`, {}, 8000); if (!res.ok) throw new ApiError(res.status, "health check failed"); return (await res.json()) as { status: string; version: string; environment: string }; },  // Batch 87: single-shot poll for the topbar (request() stacks 3 retries × 25s per failure)
   getHealthReady: () => request<{ status: string; checks: { name: string; healthy: boolean; detail: string }[]; version: string }>("/health/ready"),
   // --- Social monitoring ---
   getSocial: (query: SocialQuery = {}) => {

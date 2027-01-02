@@ -23,59 +23,119 @@ function getWsUrl(): string {
   }
 }
 
-/** Connects to the backend /ws/news feed, invalidates
- *  news/stats/sources queries on collection events, auto-reconnects. */
+/** Connects to the backend /ws/news feed, invalidates news/stats/sources
+ *  queries on collection events, auto-reconnects.
+ *
+ *  Batch 87: this used to sit completely idle — the server sent nothing,
+ *  the client sent nothing — so proxies/NAT dropped the socket within
+ *  minutes and the topbar strobed live→disconnected→live ("تفصل ثم
+ *  تتصل") even though the platform and the user's internet were fine.
+ *  Now: the server pings every 20s and we answer "pong"; a 75s-silence
+ *  watchdog recycles a half-open socket proactively; "disconnected" is
+ *  only declared after 60s without a live socket (a Render restart
+ *  shows amber "connecting" instead of a red alarm); reconnects also
+ *  fire immediately on tab-focus/`online` instead of waiting out the
+ *  backoff; and query invalidations are coalesced to at most one batch
+ *  per 2.5s so a burst of collection events can't hammer the backend. */
 export function useLiveFeed(): LiveStatus {
   const [status, setStatus] = useState<LiveStatus>("connecting");
   const queryClient = useQueryClient();
   const retryRef = useRef(1000);
-  const failedRef = useRef(0);  // Batch 78: consecutive failures since last open
+  const failedRef = useRef(0);
 
   useEffect(() => {
     let socket: WebSocket | null = null;
     let closed = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let watchdog: ReturnType<typeof setInterval> | undefined;
+    let invTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastLiveAt = Date.now();
+    let lastSeenAt = Date.now();
+    let lastInvAt = 0;
+
+    const invalidateAll = () => {
+      lastInvAt = Date.now();
+      void queryClient.invalidateQueries({ queryKey: ["news"] });
+      void queryClient.invalidateQueries({ queryKey: ["stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["sources"] });
+      void queryClient.invalidateQueries({ queryKey: ["meta"] });
+      void queryClient.invalidateQueries({ queryKey: ["social"] });
+      void queryClient.invalidateQueries({ queryKey: ["social-jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["media"] });
+      void queryClient.invalidateQueries({ queryKey: ["media-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["rules"] });
+    };
+    const scheduleInvalidate = () => {
+      const wait = 2500 - (Date.now() - lastInvAt);
+      if (wait <= 0) {
+        invalidateAll();
+      } else if (!invTimer) {
+        invTimer = setTimeout(() => { invTimer = undefined; invalidateAll(); }, wait);
+      }
+    };
 
     const connect = () => {
       if (closed) return;
-      // Batch 78: do not flip back to "connecting" at each attempt start —
-      // status is decided on close/open so the badge stops strobing.
       const token = getToken();
       const qs = token ? `?token=${encodeURIComponent(token)}` : "";
       socket = new WebSocket(`${getWsUrl()}${qs}`);
       socket.onopen = () => {
         retryRef.current = 1000;
-        failedRef.current = 0;  // Batch 78
+        failedRef.current = 0;
+        lastLiveAt = Date.now();
+        lastSeenAt = Date.now();
         setStatus("live");
       };
-      socket.onmessage = () => {
-        void queryClient.invalidateQueries({ queryKey: ["news"] });
-        void queryClient.invalidateQueries({ queryKey: ["stats"] });
-        void queryClient.invalidateQueries({ queryKey: ["sources"] });
-        void queryClient.invalidateQueries({ queryKey: ["meta"] });
-        void queryClient.invalidateQueries({ queryKey: ["social"] });
-        void queryClient.invalidateQueries({ queryKey: ["social-jobs"] });
-        void queryClient.invalidateQueries({ queryKey: ["media"] });
-        void queryClient.invalidateQueries({ queryKey: ["media-stats"] });
-        void queryClient.invalidateQueries({ queryKey: ["rules"] });
+      socket.onmessage = (ev) => {
+        lastSeenAt = Date.now();
+        let type = "";
+        try { type = (JSON.parse(String(ev.data)) as { type?: string })?.type ?? ""; } catch { /* plain text */ }
+        if (type === "ping") {
+          try { socket?.send("pong"); } catch { /* socket closing */ }
+          return;  // heartbeat — never a reason to refetch
+        }
+        if (type === "pong") return;
+        scheduleInvalidate();
       };
       socket.onerror = () => socket?.close();
       socket.onclose = () => {
         if (closed) return;
-        failedRef.current += 1;  // Batch 78
-        // Stay "connecting" through the first reconnect attempts (backend
-        // waking/restarting drops the socket every cycle); only declare
-        // "disconnected" after 3 consecutive failures without an open.
-        setStatus(failedRef.current >= 3 ? "disconnected" : "connecting");
-        timer = setTimeout(connect, retryRef.current);
-        retryRef.current = Math.min(retryRef.current * 2, 30000);
+        failedRef.current += 1;
+        const silentMs = Date.now() - lastLiveAt;
+        setStatus(failedRef.current >= 3 && silentMs > 60000 ? "disconnected" : "connecting");
+        const backoff = retryRef.current * (0.8 + Math.random() * 0.4);
+        timer = setTimeout(connect, backoff);
+        retryRef.current = Math.min(retryRef.current * 2, 15000);
       };
     };
+
+    // Half-open detector: server pings every 20s, so 75s of total silence
+    // means a corpse socket — recycle it now instead of waiting forever.
+    watchdog = setInterval(() => {
+      if (!closed && socket && socket.readyState === WebSocket.OPEN && Date.now() - lastSeenAt > 75000) {
+        try { socket.close(); } catch { /* already closing */ }
+      }
+    }, 10000);
+
+    const wake = () => {
+      if (closed) return;
+      if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+        if (timer) { clearTimeout(timer); timer = undefined; }
+        connect();
+      }
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") wake(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", wake);
 
     connect();
     return () => {
       closed = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      if (watchdog) clearInterval(watchdog);
+      if (invTimer) clearTimeout(invTimer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", wake);
       socket?.close();
     };
   }, [queryClient]);

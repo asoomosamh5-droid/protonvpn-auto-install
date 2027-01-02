@@ -9,10 +9,12 @@ module is only the fallback. Every number comes from a live query;
 nothing is invented.
 """
 
+import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Optional  # Batch 87
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select  # Batch 87: +and_/or_ for country scan
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Camera, Country, NewsArticle, NewsSource
@@ -23,6 +25,176 @@ def _is_arabic_text(text: str) -> bool:
 
 def _pick(ar: bool, arabic: str, english: str) -> str:
     return arabic if ar else english
+
+# ---- Batch 87: Arabic normalization + country news digest ----
+# Query-side tokenize() already folds همزة forms (إيران→ايران), but the DB
+# text was never folded, so «اخبار ايران» found ZERO rows on a database full
+# of «إيران» articles (reproduced locally). The assistant now (a) detects the
+# country from normalized aliases, (b) answers from an indexed
+# country_id+published_at query, and (c) falls back to a normalized
+# recent-title scan — instant and helpful even with no LLM configured.
+_AR_FOLD = str.maketrans({"إ": "ا", "أ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي", "ؤ": "و", "ئ": "ي", "ـ": ""})
+
+
+def _norm_ar(text: str) -> str:
+    t = unicodedata.normalize("NFC", text or "")
+    t = "".join(ch for ch in t if not ("\u064b" <= ch <= "\u0652" or ch == "\u0670"))
+    return re.sub(r"\s+", " ", t.translate(_AR_FOLD).lower()).strip()
+
+
+_COUNTRY_ALIASES: dict[str, list[str]] = {
+    "YE": ["اليمن", "yemen"], "IR": ["ايران", "إيران", "iran", "persia"],
+    "US": ["امريكا", "أمريكا", "الولايات المتحدة", "united states", "usa", "america"],
+    "GB": ["بريطانيا", "انجلترا", "britain", "england", "united kingdom"],
+    "RU": ["روسيا", "russia"], "CN": ["الصين", "china"],
+    "IL": ["اسرائيل", "إسرائيل", "israel"], "PS": ["فلسطين", "palestine"],
+    "LB": ["لبنان", "lebanon"], "SY": ["سوريا", "syria"],
+    "IQ": ["العراق", "iraq"], "TR": ["تركيا", "turkey"],
+    "SA": ["السعودية", "المملكة العربية السعودية", "saudi arabia", "saudi"],
+    "AE": ["الامارات", "الإمارات", "uae", "emirates"],
+    "EG": ["مصر", "egypt"], "JO": ["الاردن", "الأردن", "jordan"],
+    "QA": ["قطر", "qatar"], "KW": ["الكويت", "kuwait"], "OM": ["عمان", "oman"],
+    "FR": ["فرنسا", "france"], "DE": ["المانيا", "ألمانيا", "germany"],
+    "IN": ["الهند", "india"], "PK": ["باكستان", "pakistan"],
+    "AF": ["افغانستان", "أفغانستان", "afghanistan"],
+    "UA": ["اوكرانيا", "أوكرانيا", "ukraine"],
+    "KR": ["كوريا الجنوبية", "كوريا", "korea"], "JP": ["اليابان", "japan"],
+    "AU": ["استراليا", "أستراليا", "australia"], "BR": ["البرازيل", "brazil"],
+    "IT": ["ايطاليا", "إيطاليا", "italy"], "ES": ["اسبانيا", "إسبانيا", "spain"],
+    "SD": ["السودان", "sudan"], "LY": ["ليبيا", "libya"],
+    "DZ": ["الجزائر", "algeria"], "MA": ["المغرب", "morocco"],
+    "TN": ["تونس", "tunisia"], "SO": ["الصومال", "somalia"],
+    "ET": ["اثيوبيا", "إثيوبيا", "ethiopia"],
+}
+
+
+def _country_code_in_text(nmsg: str, extra_names=None) -> Optional[str]:
+    """Longest normalized alias contained in the normalized message wins."""
+    best, best_len = None, 0
+    candidates = []
+    for code, names in _COUNTRY_ALIASES.items():
+        for nm in names:
+            candidates.append((code, _norm_ar(nm)))
+    for code, nm in (extra_names or []):
+        if nm:
+            candidates.append((code, _norm_ar(nm)))
+    for code, nn in candidates:
+        if nn and len(nn) > best_len and nn in nmsg:
+            best, best_len = code, len(nn)
+    return best
+
+
+async def _resolve_country(session: AsyncSession, msg: str):
+    """(code, country_id, display_ar, display_en, normalized_aliases)."""
+    nmsg = _norm_ar(msg)
+    rows = []
+    try:
+        rows = (await session.execute(
+            select(Country.id, Country.code, Country.name_ar, Country.name_en))).all()
+    except Exception:
+        rows = []
+    extra = []
+    for r in rows:
+        if r[2]:
+            extra.append((r[1], r[2]))
+        if r[3]:
+            extra.append((r[1], r[3]))
+    code = _country_code_in_text(nmsg, extra)
+    if not code:
+        return None, None, "", "", []
+    cid, dar, den = None, "", ""
+    for r in rows:
+        if r[1] == code:
+            cid, dar, den = r[0], r[2] or "", r[3] or ""
+            break
+    aliases = {_norm_ar(a) for a in _COUNTRY_ALIASES.get(code, [])}
+    if dar:
+        aliases.add(_norm_ar(dar))
+    if den:
+        aliases.add(_norm_ar(den))
+    if not dar:
+        dar = next((a for a in _COUNTRY_ALIASES.get(code, []) if _is_arabic_text(a)), code)
+    if not den:
+        den = next((a for a in _COUNTRY_ALIASES.get(code, []) if not _is_arabic_text(a)), code)
+    return code, cid, dar, den, sorted(aliases)
+
+
+def _rel_time(dt, ar: bool) -> str:
+    if dt is None:
+        return ""
+    try:
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        mins = int((datetime.now(timezone.utc) - dt).total_seconds() // 60)
+    except Exception:
+        return ""
+    if mins < 1:
+        return "الآن" if ar else "now"
+    if mins < 60:
+        return f"قبل {mins} دقيقة" if ar else f"{mins}m ago"
+    hours = mins // 60
+    if hours < 48:
+        if ar:
+            return "قبل ساعة" if hours == 1 else ("قبل ساعتين" if hours == 2 else f"قبل {hours} ساعة")
+        return f"{hours}h ago"
+    days = hours // 24
+    if days < 14:
+        if ar:
+            return "قبل يوم" if days == 1 else ("قبل يومين" if days == 2 else f"قبل {days} أيام")
+        return f"{days}d ago"
+    return dt.strftime("%Y-%m-%d")
+
+
+_ART_COLS = (NewsArticle.id, NewsArticle.title, NewsArticle.summary, NewsArticle.url,
+             NewsArticle.published_at, NewsArticle.created_at)
+
+
+async def _recent_country(session: AsyncSession, *, code: str, country_id,
+                          aliases_norm: list, limit: int = 5) -> list:
+    """Freshest stories for a country: indexed country_id query first, then a
+    normalized scan of the last 7 days (covers articles whose country_id was
+    never filled by the geo pipeline). Columns-only select (no content)."""
+    found: list[dict] = []
+    seen: set = set()
+
+    def _add(rows):
+        for r in rows:
+            if r[0] in seen:
+                continue
+            seen.add(r[0])
+            # r: id,title,summary,url,published_at,created_at,source_name
+            found.append({"id": r[0], "title": r[1] or "", "summary": r[2] or "",
+                          "url": r[3] or "", "published_at": r[4], "created_at": r[5],
+                          "source": r[6] or ""})
+
+    order = [NewsArticle.published_at.desc().nulls_last(),
+             NewsArticle.created_at.desc(), NewsArticle.id.desc()]
+    base = select(*_ART_COLS, NewsSource.name).outerjoin(
+        NewsSource, NewsArticle.source_id == NewsSource.id)
+    try:
+        if country_id:
+            stmt = base.where(NewsArticle.country_id == country_id).order_by(*order).limit(limit)
+            _add((await session.execute(stmt)).all())
+        if len(found) < limit:
+            cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+            stmt = (base.where(or_(NewsArticle.published_at >= cutoff,
+                                    and_(NewsArticle.published_at.is_(None),
+                                         NewsArticle.created_at >= cutoff)))
+                    .order_by(*order).limit(400))
+            cands = (await session.execute(stmt)).all()
+            code_low = (code or "").lower()
+            for r in cands:
+                if len(found) >= limit:
+                    break
+                hay = _norm_ar(f"{r[1] or ''} {(r[2] or '')[:200]}")
+                if any(a and a in hay for a in aliases_norm) or \
+                        (code_low and re.search(rf"\b{re.escape(code_low)}\b", hay)):
+                    _add([r])
+    except Exception:
+        pass
+    return found[:limit]
+
+
 
 
 async def _count(session: AsyncSession, stmt) -> int:
@@ -72,26 +244,26 @@ async def context_text(session: AsyncSession) -> str:
 async def _recent(session: AsyncSession, *, yemen: bool = False,
                   breaking_first: bool = False, limit: int = 5):
     """Return (titles, citations) for the freshest articles."""
-    stmt = select(NewsArticle)
+    stmt = select(NewsArticle.id, NewsArticle.title, NewsArticle.summary, NewsArticle.url, NewsArticle.published_at, NewsArticle.created_at)  # Batch 87: columns only
     if yemen:
         stmt = stmt.join(Country, NewsArticle.country_id == Country.id).where(Country.code == "YE")
     if breaking_first:
-        stmt = stmt.order_by(NewsArticle.is_breaking.desc(), NewsArticle.created_at.desc())
+        stmt = stmt.order_by(NewsArticle.is_breaking.desc(), NewsArticle.published_at.desc().nulls_last(), NewsArticle.created_at.desc())
     else:
-        stmt = stmt.order_by(NewsArticle.created_at.desc())
+        stmt = stmt.order_by(NewsArticle.published_at.desc().nulls_last(), NewsArticle.created_at.desc())  # Batch 87: published_at index (was created_at-only sort)
     main_stmt = stmt.limit(limit)
     try:
-        rows = (await session.execute(main_stmt)).scalars().all()
+        rows = (await session.execute(main_stmt)).all()  # Batch 87: multi-column Row (scalars() returned ids only)
     except Exception:
         return [], []
     if yemen and len(rows) < 3:
         # Fallback recall: keyword match on title/summary.
         try:
-            like_stmt = select(NewsArticle).where(
+            like_stmt = select(NewsArticle.id, NewsArticle.title, NewsArticle.summary, NewsArticle.url, NewsArticle.published_at, NewsArticle.created_at).where(
                 NewsArticle.title.ilike("%يمن%") | NewsArticle.title.ilike("%Yemen%") |
                 NewsArticle.summary.ilike("%يمن%") | NewsArticle.summary.ilike("%Yemen%")
-            ).order_by(NewsArticle.created_at.desc()).limit(limit)
-            extra = (await session.execute(like_stmt)).scalars().all()
+            ).order_by(NewsArticle.published_at.desc().nulls_last(), NewsArticle.created_at.desc()).limit(limit)
+            extra = (await session.execute(like_stmt)).all()  # Batch 87
             seen = {r.id for r in rows}
             rows = list(rows) + [r for r in extra if r.id not in seen][: limit - len(rows)]
         except Exception:
@@ -230,6 +402,54 @@ async def answer(session: AsyncSession, message: str, evidence: list,
                          ("A full AI model is also configured." if llm_configured else "Current chat mode: deterministic platform assistant over live data (no generative model)."))
             return text + _hint(ar, llm_configured), extra, True
 
+        # Batch 87: country news digest (indexed + normalized fallback).
+        _nmsg = _norm_ar(msg)
+        _news_kw = any(k in _nmsg for k in ["خبر", "اخبار", "احدث", "اخر", "عاجل", "جديد", "اليوم", "تطورات"]) or \
+            any(k in low for k in ["news", "breaking", "latest", "today"])
+        if _news_kw or len(msg.split()) <= 3:
+            _code, _cid, _dar, _den, _aliases = await _resolve_country(session, msg)
+            if _code:
+                if _code == "YE":
+                    # Batch 87: Yemen keeps its established _recent path
+                    # (country join + keyword recall fallback).
+                    _titles, _cites = await _recent(session, yemen=True, limit=5)
+                    if _titles:
+                        extra.extend(_cites)
+                        _body = "\n".join(f"{_i}. {_x}" for _i, _x in enumerate(_titles, 1))
+                        _text = _pick(ar, f"أحدث أخبار اليمن في المنصة الآن:\n{_body}",
+                                      f"Latest Yemen news on the platform right now:\n{_body}")
+                        return _text + _hint(ar, llm_configured), extra, True
+                    _items = []
+                else:
+                    _items = await _recent_country(session, code=_code, country_id=_cid,
+                                                   aliases_norm=_aliases, limit=5)
+                _cname = _dar if ar else _den
+                if _items:
+                    for _it in _items:
+                        extra.append({"kind": "article", "title": _it["title"],
+                                      "snippet": (_it["summary"] or "")[:300], "url": _it["url"],
+                                      "published_at": (_it["published_at"] or _it["created_at"]).isoformat() if (_it["published_at"] or _it["created_at"]) else None})
+                    _lines = []
+                    for _i, _it in enumerate(_items, 1):
+                        _meta = _rel_time(_it["published_at"] or _it["created_at"], ar)
+                        _suffix = (f" — {_meta}" if _meta else "") + (f" · {_it['source']}" if _it["source"] else "")
+                        _lines.append(f"{_i}. {_it['title']}{_suffix}")
+                    _body = "\n".join(_lines)
+                    text = _pick(ar, f"أحدث أخبار {_cname} في المنصة الآن:\n{_body}",
+                                 f"Latest {_cname} news on the platform right now:\n{_body}")
+                else:
+                    _t, _cites = await _recent(session, limit=3)
+                    extra.extend(_cites)
+                    if _t:
+                        _bonus_ar = "\nأحدث الأخبار عموماً الآن:\n" + "\n".join(f"{_i}. {_x}" for _i, _x in enumerate(_t, 1))
+                        _bonus_en = "\nFreshest headlines overall:\n" + "\n".join(f"{_i}. {_x}" for _i, _x in enumerate(_t, 1))
+                    else:
+                        _bonus_ar = _bonus_en = ""
+                    text = _pick(ar,
+                                 f"لا توجد أخبار مخزّنة عن {_cname} في الأيام الأخيرة — تغذياتها تعمل وستظهر فور وصولها.{_bonus_ar}",
+                                 f"No stories about {_cname} are stored from the last few days — its feeds are running.{_bonus_en}")
+                return text + _hint(ar, llm_configured), extra, True
+
         # How-to / page help (specific pages first)
         for keys, ar_text, en_text in _PAGE_HELP:
             if any(k in low or k in msg for k in keys):
@@ -258,7 +478,8 @@ async def answer(session: AsyncSession, message: str, evidence: list,
 
         # Breaking / latest
         if any(k in msg for k in ["عاجل", "آخر الأخبار", "اخر الاخبار", "أحدث الأخبار", "احدث الاخبار"]) or \
-           any(k in low for k in ["breaking", "latest news"]):
+           any(k in _norm_ar(msg) for k in ["اخبار العالم", "اخبار اليوم", "اخر اخبار", "احدث اخبار"]) or \
+           any(k in low for k in ["breaking", "latest news", "world news"]):  # Batch 87
             titles, cites = await _recent(session, breaking_first=True, limit=5)
             extra.extend(cites)
             if titles:
@@ -285,6 +506,17 @@ async def answer(session: AsyncSession, message: str, evidence: list,
                            "Ask me also about Yemen news, source counts, platform status, or any page guide."))
         return "\n".join(lines) + _hint(ar, llm_configured), extra, True
 
+    _nmsg_fb = _norm_ar(msg)
+    if any(k in _nmsg_fb for k in ["خبر", "اخبار", "عاجل", "احدث", "اخر", "جديد"]) or \
+            any(k in low for k in ["news", "breaking", "latest"]):
+        _titles, _cites = await _recent(session, limit=5)
+        if _titles:
+            extra.extend(_cites)
+            _body = "\n".join(f"{_i}. {_t}" for _i, _t in enumerate(_titles, 1))
+            _text = _pick(ar,
+                          f"لم أجد نتائج مطابقة مباشرة لموضوعك في قاعدة البيانات، لكن أحدث الأخبار المخزّنة الآن:\n{_body}",
+                          f"No direct match for your topic in the database, but here are the freshest stored headlines:\n{_body}")
+            return _text + _hint(ar, llm_configured), extra, True
     text = _pick(ar,
                  "لم أجد نتائج مطابقة في قاعدة البيانات لهذا السؤال. جرّب:\n"
                  "• «ما آخر أخبار اليمن؟»\n• «كم مصدر أخبار لديك؟»\n• «ما حالة المنصة؟»\n• «كيف أستخدم صفحة المصادر؟»",

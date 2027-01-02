@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.orm import load_only  # Batch 87
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.clustering import tokenize
@@ -85,6 +86,18 @@ _TIME_STOPWORDS_NORM = _TIME_STOPWORDS | {
 
 _THREAT_SUPERLATIVES_AR = ("أعلى", "اعلى", "الأعلى", "أخطر", "اخطر", "الأخطر", "أقوى", "اقوى", "الأقوى")
 
+# Batch 87: generic question/news words carry no retrieval signal; dropping
+# them (plus the 45d-bounded first pass below) is what keeps chat queries
+# off full-table scans of the content column.
+_GENERIC_TOKENS = {normalize_entity_name(w) for w in [
+    "آخر", "اخر", "أخبار", "اخبار", "الأخبار", "أحدث", "احدث", "اليوم", "جديد",
+    "عاجل", "الآن", "الان", "ما", "ماذا", "عن", "في", "من", "إلى", "الي", "على",
+    "هل", "كيف", "لماذا", "أين", "اين", "متى", "كم", "موضوع", "world", "news",
+    "latest", "today", "breaking", "about", "what", "when", "where",
+] if normalize_entity_name(w)}
+
+
+
 
 def _is_arabic(text: str) -> bool:
     return any("؀" <= ch <= "ۿ" for ch in (text or ""))
@@ -123,7 +136,18 @@ def _eff_threat_level(article) -> Optional[str]:
 
 
 async def retrieve_evidence(session: AsyncSession, message: str, limit: int = 8) -> list[dict]:
-    tokens = [t for t in tokenize(message) if len(t) >= 3][:8]  # Batch 85: bounded fan-out (was 12)
+    """Batch 87 rewrite. Was: up to 8 tokens × ILIKE over title+summary+
+    FULL CONTENT, ORDER BY COALESCE(...) (no index), whole-row loads incl.
+    content/JSONB, then 3 more unconditional scans (social/entity/event).
+    On the production table that blew the 12s budget / held payloads.
+    Now: ≤4 meaningful tokens, title+summary only, folded Python-side over
+    bounded index-ordered candidates (see _run_token_search), columns-only loads, a bounded
+    45-day first pass (title-only widening only if empty), and secondary
+    evidence queries only when articles come back thin."""
+    raw_tokens = tokenize(message)
+    meaningful = sorted((t for t in raw_tokens if t not in _GENERIC_TOKENS),
+                        key=len, reverse=True)[:4]
+    tokens = meaningful or sorted(raw_tokens, key=len, reverse=True)[:4]
     evidence: list[dict] = []
     window = parse_temporal_window(message)
     cutoff = None
@@ -139,98 +163,123 @@ async def retrieve_evidence(session: AsyncSession, message: str, limit: int = 8)
         return evidence
 
     eff_threat = func.coalesce(NewsArticle.manual_threat_score, NewsArticle.threat_score)
-    date_expr = func.coalesce(NewsArticle.published_at, NewsArticle.fetched_at,
-                               NewsArticle.first_seen_at)
-    # Deterministic command intents rank by stored scores; free-form and
-    # temporal queries keep keyword/date retrieval from the real DB.
-    if intent == "threat":
-        art_conds: list = []
-        order = [eff_threat.desc().nulls_last(), date_expr.desc()]
-    elif intent == "summary":
-        art_conds = []
-        order = [NewsArticle.importance_score.desc().nulls_last(),
-                 eff_threat.desc().nulls_last(), date_expr.desc()]
-    elif cutoff is not None:
-        # Temporal window + meaningful keywords (time words excluded):
-        # recent records matching the topic inside the window.
-        meaningful = [t for t in tokens if t not in _TIME_STOPWORDS_NORM]
-        art_conds = []
-        if meaningful:
-            text_conds = []
-            for t in meaningful:
-                text_conds.append(or_(
-                    NewsArticle.title.ilike(f"%{t}%"),
-                    NewsArticle.summary.ilike(f"%{t}%"),
-                    NewsArticle.content.ilike(f"%{t}%"),
-                ))
-            art_conds = [or_(*text_conds)]
-        order = [date_expr.desc()]
-    elif tokens:
-        # Match keywords against title OR body (summary/content) so evidence
-        # is found when a term appears in the article text, not only the title.
-        text_conds = []
-        for t in tokens:
-            text_conds.append(or_(
-                NewsArticle.title.ilike(f"%{t}%"),
-                NewsArticle.summary.ilike(f"%{t}%"),
-                NewsArticle.content.ilike(f"%{t}%"),
-            ))
-        art_conds = [or_(*text_conds)]
-        order = [date_expr.desc()]
-    else:
-        art_conds = []
-        order = [date_expr.desc()]
-    if cutoff is not None:
-        art_conds.append(date_expr >= cutoff)
+    yemen_cond = None
     if window["yemen"]:
         ye_ids = (await session.execute(
             select(Country.id).where(Country.code == "YE"))).scalars().all()
-        art_conds.append(or_(NewsArticle.region_class == "yemen",
-                             NewsArticle.country_id.in_(ye_ids) if ye_ids else NewsArticle.country_id == -1))
-    arts = (await session.execute(select(NewsArticle).where(*art_conds)
-            .order_by(*order).limit(limit))).scalars().all()
+        yemen_cond = or_(NewsArticle.region_class == "yemen",
+                         NewsArticle.country_id.in_(ye_ids) if ye_ids else NewsArticle.country_id == -1)
+
+    def _conds(cutoff_dt):
+        conds = []
+        if cutoff_dt is not None:
+            conds.append(NewsArticle.published_at >= cutoff_dt)
+        if yemen_cond is not None:
+            conds.append(yemen_cond)
+        return conds
+
+    _LOAD = load_only(NewsArticle.id, NewsArticle.title, NewsArticle.summary,
+                      NewsArticle.url, NewsArticle.published_at, NewsArticle.language,
+                      NewsArticle.threat_score, NewsArticle.manual_threat_score,
+                      NewsArticle.threat_level, NewsArticle.manual_threat_level,
+                      NewsArticle.importance_score)
+
+    async def _run_article(cutoff_dt, order=None):
+        stmt = (select(NewsArticle).where(*_conds(cutoff_dt))
+                .options(_LOAD)
+                .order_by(*(order or [NewsArticle.published_at.desc().nulls_last(),
+                                       NewsArticle.id.desc()]))
+                .limit(limit))
+        return (await session.execute(stmt)).scalars().all()
+
+    async def _run_token_search(tok_list, cutoff_dt, fetch_limit=600):
+        """Bounded recent candidates (index order) filtered in Python with
+        the same normalization as the query tokens. Batch 87b: SQL-side
+        Arabic folding (translate()/regex character classes) silently
+        matched nothing on a SQL_ASCII/C-locale database (verified
+        locally) — Python-side folding is encoding-proof everywhere and
+        the candidate set stays small and index-ordered."""
+        stmt = (select(NewsArticle).where(*_conds(cutoff_dt))
+                .options(_LOAD)
+                .order_by(NewsArticle.published_at.desc().nulls_last(),
+                          NewsArticle.id.desc())
+                .limit(fetch_limit))
+        cands = (await session.execute(stmt)).scalars().all()
+        hits = []
+        for a in cands:
+            hay = normalize_entity_name(f"{a.title or ''} {a.summary or ''}")
+            if any(tok in hay for tok in tok_list):
+                hits.append(a)
+                if len(hits) >= limit:
+                    break
+        return hits
+
+    if intent == "threat":
+        arts = await _run_article(cutoff, order=[
+            eff_threat.desc().nulls_last(), NewsArticle.published_at.desc().nulls_last(),
+            NewsArticle.id.desc()])
+    elif intent == "summary":
+        arts = await _run_article(cutoff, order=[
+            NewsArticle.importance_score.desc().nulls_last(),
+            eff_threat.desc().nulls_last(), NewsArticle.published_at.desc().nulls_last(),
+            NewsArticle.id.desc()])
+    elif cutoff is not None:
+        arts = await _run_token_search(tokens, cutoff)
+    elif tokens:
+        arts = await _run_token_search(tokens, datetime.now(timezone.utc) - timedelta(days=45))
+        if not arts:
+            arts = await _run_token_search(tokens, None, fetch_limit=2000)
+    else:
+        arts = await _run_article(None)
     for a in arts:
         evidence.append({
             "kind": "article", "id": a.id, "title": a.title, "url": a.url,
             "published_at": a.published_at, "language": a.language,
-            "snippet": (a.summary or a.content or "")[:500],
+            "snippet": (a.summary or "")[:500],
             "threat_score": _eff_threat_score(a),
             "threat_level": _eff_threat_level(a),
             "importance_score": a.importance_score,
         })
 
-    posts = (await session.execute(select(SocialPost).where(
-        SocialPost.post_text.ilike(f"%{tokens[0]}%")
-        ).order_by(SocialPost.published_at.desc()).limit(5))).scalars().all() if tokens else []
-    for p in posts:
-        evidence.append({
-            "kind": "social_post", "id": p.id, "title": f"{p.platform}: {p.account_name}",
-            "url": p.url, "published_at": p.published_at, "language": p.language,
-            "snippet": (p.post_text or "")[:500],
-        })
+    # Secondary sources only when articles are thin — each used to be an
+    # unconditional extra scan on every single chat message. Batch 87b:
+    # bounded recent sets filtered Python-side (encoding-proof folding).
+    if len(arts) < 3 and tokens:
+        t0 = tokens[0]
+        cutoff45 = datetime.now(timezone.utc) - timedelta(days=45)
+        post_rows = (await session.execute(select(SocialPost).where(
+            or_(SocialPost.published_at >= cutoff45, SocialPost.published_at.is_(None)))
+            .options(load_only(SocialPost.id, SocialPost.platform, SocialPost.account_name,
+                               SocialPost.url, SocialPost.published_at, SocialPost.language,
+                               SocialPost.post_text))
+            .order_by(SocialPost.published_at.desc().nulls_last()).limit(200))).scalars().all()
+        posts = [pp for pp in post_rows if t0 in normalize_entity_name(pp.post_text or "")][:3]
+        for p in posts:
+            evidence.append({
+                "kind": "social_post", "id": p.id, "title": f"{p.platform}: {p.account_name}",
+                "url": p.url, "published_at": p.published_at, "language": p.language,
+                "snippet": (p.post_text or "")[:500],
+            })
+        ev_rows = (await session.execute(select(Event)
+            .options(load_only(Event.id, Event.title, Event.start_at, Event.ai_summary, Event.description))
+            .order_by(Event.start_at.desc().nulls_last()).limit(200))).scalars().all()
+        evs = [ev for ev in ev_rows if t0 in normalize_entity_name(ev.title or "")][:3]
+        for ev in evs:
+            evidence.append({
+                "kind": "event", "id": ev.id, "title": ev.title, "url": None,
+                "published_at": ev.start_at, "language": None,
+                "snippet": (ev.ai_summary or ev.description or "")[:500],
+            })
+        ent_stmt = select(Entity).where(
+            Entity.normalized_value.ilike(f"%{t0}%")
+        ).options(load_only(Entity.id, Entity.value, Entity.entity_type, Entity.language)).limit(3)
+        for e in (await session.execute(ent_stmt)).scalars().all():
+            evidence.append({
+                "kind": "entity", "id": e.id, "title": f"{e.value} ({e.entity_type})",
+                "url": None, "published_at": None, "language": e.language,
+                "snippet": f"Entity type {e.entity_type}, language {e.language or 'unknown'}",
+            })
 
-    norm = normalize_entity_name(message)
-    ent_stmt = select(Entity).where(or_(
-        Entity.normalized_value.ilike(f"%{norm}%") if norm else Entity.id == -1,
-        Entity.value.ilike(f"%{message[:60]}%"),
-    )).limit(5)
-    for e in (await session.execute(ent_stmt)).scalars().all():
-        evidence.append({
-            "kind": "entity", "id": e.id, "title": f"{e.value} ({e.entity_type})",
-            "url": None, "published_at": None, "language": e.language,
-            "snippet": f"Entity type {e.entity_type}, language {e.language or 'unknown'}",
-        })
-
-    evs = (await session.execute(select(Event).where(
-        Event.title.ilike(f"%{tokens[0]}%")).order_by(Event.start_at.desc()).limit(5))).scalars().all() if tokens else []
-    for ev in evs:
-        evidence.append({
-            "kind": "event", "id": ev.id, "title": ev.title, "url": None,
-            "published_at": ev.start_at, "language": None,
-            "snippet": (ev.ai_summary or ev.description or "")[:500],
-        })
-
-    # Rank: articles first (primary sources), then the rest, capped.
     order = {"article": 0, "social_post": 1, "event": 2, "entity": 3}
     evidence.sort(key=lambda x: order.get(x["kind"], 9))
     return evidence[:12]

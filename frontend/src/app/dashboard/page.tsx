@@ -116,6 +116,7 @@ export default function DashboardPage() {
   const [chatMsgs, setChatMsgs] = useState<ChatMsg[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatSending, setChatSending] = useState(false);
+  const [chatRetry, setChatRetry] = useState(false);  // Batch 87: auto-retry in progress
   const chatScrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const sc = chatScrollRef.current?.closest(".hud-scroll");
@@ -129,31 +130,49 @@ export default function DashboardPage() {
     setChatMsgs((ms) => [...ms, { role: "user", content: q }]);
     setChatSending(true);
     try {
-      let r;
-      try {
-        r = await api.aiChat(q, history);
-      } catch (e1) {
-        // Batch 83: one retry on transient failures (cold backend);
-        // auth/permission errors surface at once with their reason.
-        if (e1 instanceof ApiError && (e1.status === 401 || e1.status === 403 || e1.status === 429)) throw e1;  // Batch 86: never retry a 429
-        await new Promise((res) => setTimeout(res, 1800));
-        r = await api.aiChat(q, history);
+      // Batch 87: ride out backend wakes/restarts properly. The old flow
+      // retried once after 1.8s — far shorter than a cold wake (30-90s) —
+      // so a sleeping/restarting backend always ended in «تعذّر الاتصال».
+      // Now: up to 4 attempts (network/timeout/502/503/504 only) with
+      // 1.5s/4s/9s waits and a visible retrying note. Auth (401/403) and
+      // rate-limit (429) still surface immediately and precisely.
+      let r: Awaited<ReturnType<typeof api.aiChat>> | null = null;  // Batch 87
+      const _delays = [1500, 4000, 9000];
+      for (let _attempt = 0; _attempt < 4; _attempt++) {
+        try {
+          r = await api.aiChat(q, history);
+          break;
+        } catch (e1) {
+          const _st = e1 instanceof ApiError ? e1.status : -1;
+          const _transient = !(e1 instanceof ApiError) || [0, 408, 502, 503, 504].includes(_st);
+          if (!_transient || _attempt === 3) throw e1;
+          setChatRetry(true);
+          await new Promise((res) => setTimeout(res, _delays[_attempt]));
+        }
       }
-      const answer = r.answer || "لم أجد إجابة موثقة من قاعدة بيانات المنصة لهذا السؤال — جرّب صياغة أخرى، أو اسأل عن أخبار اليمن أو حالة المنصة أو شرح أي صفحة.";
-      setChatMsgs((ms) => [...ms, { role: "assistant", content: answer, cites: (r.citations ?? []) as ChatMsg["cites"] }]);
+      setChatRetry(false);
+      const result = r as Awaited<ReturnType<typeof api.aiChat>>;
+      const answer = result.answer || "لم أجد إجابة موثقة من قاعدة بيانات المنصة لهذا السؤال — جرّب صياغة أخرى، أو اسأل عن أخبار اليمن أو حالة المنصة أو شرح أي صفحة.";
+      setChatMsgs((ms) => [...ms, { role: "assistant", content: answer, cites: (result.citations ?? []) as ChatMsg["cites"] }]);
     } catch (e) {
-      const detail = e instanceof ApiError
-        ? (e.status === 403
-            ? "صلاحية الذكاء الاصطناعي (ai:use) غير مفعّلة لهذا الحساب. الحل: من «إدارة المستخدمين» امنح حسابك دور «محلل» أو «محرر» أو «أدمن» ثم أعد المحاولة."
-            : e.status === 401
-              ? "انتهت الجلسة — سجّل الدخول مجدداً ثم اسأل."
-              : e.status === 429
-                ? `تجاوزتَ حدّ الطلبات مؤقتاً — انتظر ${e.retryAfter ?? 60} ثانية ثم أعد الإرسال.`  // Batch 86
-              : `خطأ من الخادم (${e.status}): ${e.message || "غير معروف"}`)
-        : "تعذّر الاتصال بمساعد المنصة الآن — تحقق من الاتصال ثم حاول مجدداً.";
+      setChatRetry(false);
+      setChatInput(q);  // Batch 87: keep the question in the box for one-tap resend
+      const _network = !(e instanceof ApiError) || e.status === 0;
+      const detail = _network
+        ? "تعذّر الوصول إلى مساعد المنصة الآن — الخادم قد يكون في وضع الاستيقاظ أو إعادة التشغيل. سؤالك حُفظ في خانة الإدخال؛ أعد الإرسال بعد ثوانٍ."
+        : e instanceof ApiError
+          ? (e.status === 403
+              ? "صلاحية الذكاء الاصطناعي (ai:use) غير مفعّلة لهذا الحساب. الحل: من «إدارة المستخدمين» امنح حسابك دور «محلل» أو «محرر» أو «أدمن» ثم أعد المحاولة."
+              : e.status === 401
+                ? "انتهت الجلسة — سجّل الدخول مجدداً ثم اسأل."
+                : e.status === 429
+                  ? `تجاوزتَ حدّ الطلبات مؤقتاً — انتظر ${e.retryAfter ?? 60} ثانية ثم أعد الإرسال.`  // Batch 86
+                : `خطأ من الخادم (${e.status}): ${e.message || "غير معروف"}`)
+          : "تعذّر الاتصال بمساعد المنصة الآن — تحقق من الاتصال ثم حاول مجدداً.";
       setChatMsgs((ms) => [...ms, { role: "assistant", content: detail }]);
     } finally {
       setChatSending(false);
+      setChatRetry(false);
     }
   };
   const opsRef = useRef<HTMLDivElement>(null);  // Batch 59: fullscreen target
@@ -517,7 +536,7 @@ export default function DashboardPage() {
                 </div>
               ))
             )}
-            {chatSending ? <div className="hud-state">المساعد يفكّر ويتحقق من قاعدة البيانات…</div> : null}
+            {chatSending ? <div className="hud-state">{chatRetry ? "الاتصال بالخادم متعثر — إعادة محاولة تلقائية…" : "المساعد يفكّر ويتحقق من قاعدة البيانات…"}</div> : null}  {/* Batch 87 */}
           </div>
         </PanelShell>
       ) : null}
