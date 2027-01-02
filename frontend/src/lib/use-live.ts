@@ -57,6 +57,7 @@ export function useLiveFeed(): LiveStatus {
     const invalidateAll = () => {
       lastInvAt = Date.now();
       void queryClient.invalidateQueries({ queryKey: ["news"] });
+      window.dispatchEvent(new CustomEvent("abbad:news-refresh"));  // Batch 91: ["news"] never matched the feed ["news-inf"] key
       void queryClient.invalidateQueries({ queryKey: ["stats"] });
       void queryClient.invalidateQueries({ queryKey: ["sources"] });
       void queryClient.invalidateQueries({ queryKey: ["meta"] });

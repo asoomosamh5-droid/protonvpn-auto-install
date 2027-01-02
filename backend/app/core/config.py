@@ -110,9 +110,14 @@ class Settings(BaseSettings):
     # sleep(900) — a 25-45 min effective refresh. Now: sources collect
     # concurrently every tick (60s), healthy sources are due at most
     # every collect_max_interval_seconds, failing sources back off.
-    scheduler_tick_seconds: int = 60
+    scheduler_tick_seconds: int = 30  # Batch 91: 30s live cycle (was 60s)
     collector_concurrency: int = 4
     collect_max_interval_seconds: int = 300
+    # Batch 91: regional sources (Yemen/Gulf/Iran/Levant/Egypt — see
+    # PRIORITY_COUNTRY_CODES in collector) refresh at most every 60s so
+    # breaking regional news lands within a minute, while world feeds
+    # keep the 300s cap above.
+    collect_priority_interval_seconds: int = 60
     # Batch 89: a source failing this many times in a row is auto-disabled
     # (it stays visible in /sources, re-enable manually). Stops dead feeds
     # from burning collector slots and error counters forever.

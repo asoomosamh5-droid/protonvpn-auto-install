@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, Rows3, SlidersHorizontal, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NewsCard, type NewsCardLayout } from "@/components/feed/news-card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feed/states";
-import { api, type NewsQuery } from "@/lib/api";
+import { api, type NewsListResponse, type NewsQuery } from "@/lib/api";
 import { useI18n, type DictKey } from "@/lib/i18n";
 import { formatNumber, useDebounced } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -183,6 +183,30 @@ export function NewsFeed({
     return all;
   }, [news.data, countryCode]);  // Batch 82
   const totalResults = news.data?.pages[0]?.total ?? 0;
+
+  // Batch 91: 30s live cycle. Refreshes ONLY page 1 (newest headlines)
+  // and merges it into the infinite cache — deep scrolls never
+  // re-download history. Driven by a 30s timer AND the WS "collection
+  // completed" event (use-live dispatches abbad:news-refresh; its
+  // ["news"] invalidation never matched this ["news-inf"] key).
+  const queryClient = useQueryClient();
+  const refreshFirstPage = useCallback(async () => {
+    if (bookmarksOnly) return;  // bookmarks change only via user action
+    const fresh = await api.getNews({ ...baseQuery, page: 1 }).catch(() => null);
+    if (!fresh) return;
+    queryClient.setQueryData<{ pages: NewsListResponse[]; pageParams: number[] }>(
+      ["news-inf", baseQuery, bookmarksOnly],
+      (old) => (old && old.pages.length ? { ...old, pages: old.pages.map((pg, i) => (i === 0 ? fresh : pg)) } : old),
+    );
+  }, [baseQuery, bookmarksOnly, queryClient]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refreshFirstPage();
+    }, 30_000);  // Batch 91: every 30s
+    const onWs = () => void refreshFirstPage();
+    window.addEventListener("abbad:news-refresh", onWs);
+    return () => { clearInterval(timer); window.removeEventListener("abbad:news-refresh", onWs); };
+  }, [refreshFirstPage]);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {

@@ -5,12 +5,14 @@ CollectionJob row. Shared by source-based collection, monitoring rules and
 one-off social collection.
 """
 
+import asyncio  # Batch 91: was missing (B88 gather/Semaphore) — same silent crash as settings
 from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import select
 
 from app.connectors import ConnectorConfig, ConnectorRegistry
+from app.core.config import settings  # Batch 91: was missing — NameError killed scheduled collection since B88 (caught by tests now)
 from app.core.database import AsyncSessionLocal
 from app.core.logging import get_logger
 from app.core.ws import news_hub
@@ -599,12 +601,19 @@ def _auto_disable_reached(consecutive_failures, threshold) -> bool:
         return False
 
 
-def _effective_interval(base_interval, consecutive_failures, *, cap, default) -> int:
+# Batch 91: countries whose news must arrive within ~a minute.
+PRIORITY_COUNTRY_CODES = {"YE", "SA", "IR", "AE", "QA", "KW", "BH", "OM",
+                          "IQ", "SY", "LB", "PS", "EG", "JO"}
+
+
+def _effective_interval(base_interval, consecutive_failures, *, cap, default, priority_cap=None) -> int:
     """Batch 88: healthy sources refresh at most every `cap` seconds
     regardless of a stored 900s/1800s seed interval; repeatedly failing
     sources back off ×2/×4/×8 (to 1800s) so dead feeds stop burning the
-    cycle. Pure function — unit-tested in test_batch88."""
-    eff = min(int(base_interval) if base_interval else int(default), int(cap))
+    cycle. Batch 91: priority (regional) sources use `priority_cap`
+    instead of `cap`. Pure function — unit-tested in test_batch88/91."""
+    eff_cap = int(priority_cap) if priority_cap else int(cap)
+    eff = min(int(base_interval) if base_interval else int(default), eff_cap)
     fails = int(consecutive_failures or 0)
     if fails >= 3:
         eff = min(eff * (2 ** min(fails - 2, 3)), 1800)
@@ -625,14 +634,19 @@ async def collect_all_active() -> list[dict]:
     async with AsyncSessionLocal() as session:
         rows = (await session.execute(select(
             NewsSource.id, NewsSource.last_success_at, NewsSource.last_sync_at,
-            NewsSource.collect_interval_seconds, NewsSource.consecutive_failures).where(
+            NewsSource.collect_interval_seconds, NewsSource.consecutive_failures,
+            NewsSource.country_id).where(  # Batch 91: country_id for priority cadence
             NewsSource.is_active.is_(True)))).all()
+        _codes = {cid: code for cid, code in (await session.execute(
+            select(Country.id, Country.code))).all()}  # Batch 91
     ids = []
-    for sid, last_success, last_sync, interval, failures in rows:
+    for sid, last_success, last_sync, interval, failures, country_id in rows:
         eff = _effective_interval(
             interval, failures,
             cap=settings.collect_max_interval_seconds,
-            default=settings.collect_interval_seconds)
+            default=settings.collect_interval_seconds,
+            priority_cap=(settings.collect_priority_interval_seconds
+                          if _codes.get(country_id) in PRIORITY_COUNTRY_CODES else None))  # Batch 91
         last = last_success or last_sync
         if last and (now - last).total_seconds() < eff:
             continue
