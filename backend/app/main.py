@@ -501,7 +501,11 @@ async def websocket_news(websocket: WebSocket):
                 _recv_task.result()  # raises WebSocketDisconnect when closed
                 _recv_task = asyncio.create_task(websocket.receive_text())
             else:
-                await websocket.send_json({"type": "ping"})  # raises if dead
+                try:  # Batch 90: a stuck send must not stall the heartbeat loop
+                    await asyncio.wait_for(
+                        websocket.send_json({"type": "ping"}), timeout=15)
+                except Exception:
+                    break
     except WebSocketDisconnect:
         logger.info("websocket disconnected")
     except Exception:

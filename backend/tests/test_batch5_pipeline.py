@@ -74,5 +74,5 @@ def test_seed_sources_integrity():
     # Verified-live additions present; decommissioned feeds absent.
     assert "RT Arabic" in names and "Al Watan (Saudi)" in names
     assert "Saba News" not in names
-    assert not any("feeds.reuters.com" in u or "sabanews.net" in u for u in urls)
+    assert not any("feeds.reuters.com" in u or ("sabanews.net" in u and "site%3A" not in u) for u in urls)  # Batch 90: GN site: query allowed, direct feed stays retired
     assert "https://aawsat.com/feed" in urls  # verified successor path

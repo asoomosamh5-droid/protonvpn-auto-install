@@ -44,8 +44,11 @@ for _ar, _en, _code, _lat, _lng in CITY_GAZETTEER:
 def _city_name_hit(normalized: str, norm_name: str) -> bool:
     if not norm_name:
         return False
-    if len(norm_name) >= 4:
-        return norm_name in normalized
+    if len(norm_name) >= 4 and not norm_name.isascii():
+        return norm_name in normalized  # Arabic names: substring (و/ب/ال prefixes attach)
+    # Batch 90: short names and ALL latin-script names require clean
+    # boundaries — raw substring matched city names hiding inside
+    # unrelated foreign words, plotting overseas stories inside Yemen.
     # Short names (<=3 normalized chars) require clean boundaries so e.g.
     # "اب" (Ibb) cannot match inside unrelated words.
     start = 0

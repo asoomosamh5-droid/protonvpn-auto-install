@@ -17,7 +17,8 @@ from sqlalchemy.orm import defer  # Batch 72
 
 from app.api.deps import require_permission
 from app.core.database import AsyncSessionLocal
-from app.db.models import Country, Event, Location, NewsArticle, NewsSource, SocialPost
+from app.db.models import (ArticleTranslation, Country, Event, EventSource, Location,  # Batch 90
+                           NewsArticle, NewsSource, SocialPost)
 from app.services.geo import match_city_in_text, match_country_in_text, resolve_display_coordinates  # Batch 65
 
 router = APIRouter(prefix="/map", tags=["map"],
@@ -267,6 +268,16 @@ async def map_news(
             source_names = {i: n for i, n in (await session.execute(
                 select(NewsSource.id, NewsSource.name).where(NewsSource.id.in_(sids)))).all()}
         points = []
+        # Batch 90: real Arabic translations (title_ar was getattr(None)
+        # — no such column — so popups stayed in the source language).
+        translations = {}
+        _aids = [a.id for a in articles]
+        if _aids:
+            for _r in (await session.execute(select(ArticleTranslation).where(
+                    ArticleTranslation.news_article_id.in_(_aids),
+                    ArticleTranslation.target_language == "ar"))).scalars().all():
+                translations[_r.news_article_id] = _r
+        all_countries = (await session.execute(select(Country))).scalars().all()  # Batch 90: match against ALL countries
 
     # Batch 66: TWO passes — stored coordinates first (cheap dict
     # lookups), gazetteer text-matching only for the remainder and
@@ -288,7 +299,7 @@ async def map_news(
             "event_id": None,
             "country_id": a.country_id, "category_id": a.category_id,
             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
-            "language": a.language, "is_breaking": a.is_breaking, "title_ar": getattr(a, "title_ar", None),  # Batch 72: no such column, was AttributeError 500
+            "language": a.language, "is_breaking": a.is_breaking, "title_ar": (translations.get(a.id).translated_title if translations.get(a.id) else None), "summary_ar": (translations.get(a.id).translated_summary if translations.get(a.id) else None),  # Batch 90: real translations
             "threat_score": eff_score, "threat_level": eff_level,
             "verification_status_record": a.verification_status,
             "city": loc.city if loc else (text_city["name_ar"] if text_city else None),
@@ -309,9 +320,9 @@ async def map_news(
         else:
             deferred.append((a, coords))
     if len(points) < limit:
-        country_list = list(countries.values())
+        country_list = all_countries  # Batch 90: was referenced-only (true country often absent)
         for a, base_coords in deferred:
-            text = " ".join(t for t in (a.title, getattr(a, "title_ar", None), a.summary) if t)[:600]  # Batch 72
+            text = " ".join(t for t in (a.title, (translations.get(a.id).translated_title if translations.get(a.id) else None), a.summary) if t)[:600]  # Batch 72; Batch 90: real title_ar
             tc, text_city = _text_city_coords(a.title)  # Batch 75: headline geography first (summaries often name other places)
             coords = tc or _text_country_coords(a.title, country_list) or base_coords  # Batch 76: stored classifier country beats summary name-drops
             if not coords:
@@ -350,6 +361,23 @@ async def map_events(
         countries, locations = await _geo_maps(
             session, {e.country_id for e in events if e.country_id},
             {e.location_id for e in events if e.location_id})
+        # Batch 90: first linked article per event + its Arabic title so
+        # event popups translate like news popups do.
+        first_article: dict = {}
+        ev_translations = {}
+        _ev_ids = [e.id for e in events]
+        if _ev_ids:
+            for _eid, _aid in (await session.execute(
+                    select(EventSource.event_id, EventSource.news_article_id)
+                    .where(EventSource.event_id.in_(_ev_ids))
+                    .order_by(EventSource.event_id, EventSource.id))).all():
+                first_article.setdefault(_eid, _aid)
+            if first_article:
+                for _r in (await session.execute(select(ArticleTranslation).where(
+                        ArticleTranslation.news_article_id.in_(list(first_article.values())),
+                        ArticleTranslation.target_language == "ar"))).scalars().all():
+                    ev_translations[_r.news_article_id] = _r
+        ev_all_countries = (await session.execute(select(Country))).scalars().all()  # Batch 90
         points = []
     scanned = 0  # Batch 65
     for e in events:
@@ -361,7 +389,7 @@ async def map_events(
             if tc:
                 coords = tc
         if not coords:
-            coords = _text_country_coords(" ".join(t for t in (e.title, e.description) if t)[:600], list(countries.values()))  # Batch 65
+            coords = _text_country_coords(" ".join(t for t in (e.title, e.description) if t)[:600], ev_all_countries)  # Batch 65; Batch 90: all countries
         if not coords:
             continue
         if verified_only and coords.get("approx"):
@@ -377,7 +405,7 @@ async def map_events(
             "ai_summary": e.ai_summary, "city": loc.city if loc else None,
             "place_name": loc.place_name if loc else None,
             "time_type": "earliest_linked_source_publication_time",
-            "article_id": None,  # articles linked to this event (for review queue) — populated later
+            "article_id": first_article.get(e.id), "title_ar": (ev_translations.get(first_article.get(e.id)).translated_title if ev_translations.get(first_article.get(e.id)) else None),  # Batch 90
             "event_metadata_geolocation": meta_geo,
         }))
         if len(points) >= limit:
@@ -433,9 +461,15 @@ async def map_unlocated(
             countries, locations = await _geo_maps(
                 session, {a.country_id for a in arts if a.country_id},
                 {a.location_id for a in arts if a.location_id})
+            translations = {}  # Batch 90: real Arabic titles for the unlocated list too
+            if arts:
+                for _r in (await session.execute(select(ArticleTranslation).where(
+                        ArticleTranslation.news_article_id.in_([a.id for a in arts]),
+                        ArticleTranslation.target_language == "ar"))).scalars().all():
+                    translations[_r.news_article_id] = _r
             for a in arts:
                 if not resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id)):
-                    items.append({"kind": "news", "id": a.id, "title": a.title, "title_ar": getattr(a, "title_ar", None), "url": a.url,  # Batch 72 (was Batch 62)
+                    items.append({"kind": "news", "id": a.id, "title": a.title, "title_ar": (translations.get(a.id).translated_title if translations.get(a.id) else None), "url": a.url,  # Batch 90
                                   "time": a.published_at,
                                   "reason": "no verified city coordinate and no matched country centroid"})
         if kind in ("all", "events"):
@@ -479,6 +513,13 @@ async def map_live_news(
             source_names = {i: n for i, n in (await session.execute(
                 select(NewsSource.id, NewsSource.name).where(NewsSource.id.in_(sids)))).all()}
         points = []
+        translations = {}
+        _aids = [a.id for a in articles]
+        if _aids:
+            for _r in (await session.execute(select(ArticleTranslation).where(
+                    ArticleTranslation.news_article_id.in_(_aids),
+                    ArticleTranslation.target_language == "ar"))).scalars().all():
+                translations[_r.news_article_id] = _r  # Batch 90
     for a in articles:
         coords = resolve_display_coordinates(locations.get(a.location_id), countries.get(a.country_id))
         if not coords:
@@ -495,7 +536,7 @@ async def map_live_news(
             "event_id": None,
             "country_id": a.country_id, "category_id": a.category_id,
             "source_id": a.source_id, "source_name": source_names.get(a.source_id),
-            "language": a.language, "is_breaking": a.is_breaking, "title_ar": getattr(a, "title_ar", None),  # Batch 72: no such column, was AttributeError 500  # Batch 62
+            "language": a.language, "is_breaking": a.is_breaking, "title_ar": (translations.get(a.id).translated_title if translations.get(a.id) else None), "summary_ar": (translations.get(a.id).translated_summary if translations.get(a.id) else None),  # Batch 90: real translations
             "threat_score": eff_score, "threat_level": eff_level,
             "verification_status_record": a.verification_status,
             "city": loc.city if loc else None, "place_name": loc.place_name if loc else None,

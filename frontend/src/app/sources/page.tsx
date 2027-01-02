@@ -37,6 +37,7 @@ export default function SourcesPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [visibleCount, setVisibleCount] = useState(40);  // Batch 89: infinite reveal (was page flipping)
   const [stateFilter, setStateFilter] = useState("all");  // Batch 89: operational-state filter
+  const [bulkDisabling, setBulkDisabling] = useState(false);  // Batch 90
 
   const sources = useQuery({ queryKey: ["sources"], queryFn: api.getSources });
   const connectors = useQuery({ queryKey: ["connectors"], queryFn: api.getConnectors });
@@ -52,6 +53,19 @@ export default function SourcesPage() {
     : (s.sync_status === "error" || (s.consecutive_failures ?? 0) >= 3) ? "failed"
     : s.sync_status === "ok" ? ((s.consecutive_failures ?? 0) > 0 || s.error_count > 0 ? "degraded" : "active")
     : "unknown";
+  const failedSources = allSources.filter((s) => srcState(s) === "failed");  // Batch 90
+  const bulkDisableFailed = async () => {
+    if (!failedSources.length || bulkDisabling) return;
+    if (!window.confirm(lang === "ar" ? `تعطيل ${failedSources.length} مصدر فاشل؟` : `Disable ${failedSources.length} failed sources?`)) return;
+    setBulkDisabling(true);
+    let ok = 0;
+    for (const s of failedSources) {
+      try { await api.updateSource(s.id, { is_active: false }); ok += 1; } catch { /* keep going */ }
+    }
+    setBulkDisabling(false);
+    setNotice({ ok: true, text: `${lang === "ar" ? "تم تعطيل" : "Disabled"} ${ok}/${failedSources.length}` });
+    invalidate();
+  };
   useEffect(() => { setVisibleCount(40); }, [query, typeFilter, stateFilter]);
   const filtered = allSources.filter((s) =>
     (typeFilter === "all" || s.type === typeFilter) &&
@@ -331,6 +345,11 @@ export default function SourcesPage() {
               <option value="unknown">{t("src_statusUnknown")}</option>
             </select>
             <span className="text-xs text-muted-foreground">{lang === "ar" ? `عرض ${filtered.length} من ${allSources.length}` : `Showing ${filtered.length} of ${allSources.length}`}</span>
+            {failedSources.length > 0 && (  // Batch 90: one-click cleanup of the red wall
+              <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" disabled={bulkDisabling} onClick={() => void bulkDisableFailed()}>
+                {lang === "ar" ? `تعطيل الفاشلة (${failedSources.length})` : `Disable failed (${failedSources.length})`}
+              </Button>
+            )}
           </div>
         </Card>
           {visible.map((s) => (
@@ -366,6 +385,9 @@ export default function SourcesPage() {
                 {t("lastSync")}: {s.last_sync_at ? `${formatDate(s.last_sync_at, lang)} (${timeAgo(s.last_sync_at, lang)})` : t("never")}
                 {s.error_count > 0 && <> · {t("errors")}: {s.error_count}</>}
               </p>
+              {s.last_error && srcState(s) === "failed" && (  // Batch 90: why it fails (403/timeout/DNS…)
+                <p className="mt-0.5 truncate text-[11px] text-destructive/70" dir="auto" title={s.last_error}>{s.last_error}</p>
+              )}
             </Card>
           ))}
           {filtered.length === 0 && <EmptyState message={lang === "ar" ? "لا توجد مصادر مطابقة للفلتر" : "No sources match the filter"} />}

@@ -431,6 +431,25 @@ DEFAULT_SOURCES = [
     _rss("GN Riyadh AR", "https://news.google.com/rss/search?q=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6&hl=ar&gl=SA&ceid=SA%3Aar", "ar", interval=900),  # Batch 88
     _rss("GN Gulf Council AR", "https://news.google.com/rss/search?q=%D9%85%D8%AC%D9%84%D8%B3+%D8%A7%D9%84%D8%AA%D8%B9%D8%A7%D9%88%D9%86&hl=ar&gl=SA&ceid=SA%3Aar", "ar", interval=900),  # Batch 88
     _rss("GN Saudi EN", "https://news.google.com/rss/search?q=Saudi+Arabia+Riyadh&hl=en-US&gl=US&ceid=US%3Aen", "en", interval=900),  # Batch 88
+    # Batch 90: Google-News site feeds for outlets whose direct RSS 403s
+    # from datacenter IPs (probe-verified live, domain hits 100%).
+    _rss("GN Arab News", "https://news.google.com/rss/search?q=site%3Aarabnews.com&hl=ar&gl=SA&ceid=SA%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Riyadh", "https://news.google.com/rss/search?q=site%3Aalriyadh.com&hl=ar&gl=SA&ceid=SA%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Jazirah", "https://news.google.com/rss/search?q=site%3Aal-jazirah.com&hl=ar&gl=SA&ceid=SA%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Hadath", "https://news.google.com/rss/search?q=site%3Aalhadath.net&hl=ar&gl=SA&ceid=SA%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Khaleej", "https://news.google.com/rss/search?q=site%3Aalkhaleej.ae&hl=ar&gl=AE&ceid=AE%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Ahram Online", "https://news.google.com/rss/search?q=site%3Aahram.org.eg&hl=ar&gl=EG&ceid=EG%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Arabiya", "https://news.google.com/rss/search?q=site%3Aalarabiya.net&hl=ar&gl=SA&ceid=SA%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN El Watan EG", "https://news.google.com/rss/search?q=site%3Aelwatannews.com&hl=ar&gl=EG&ceid=EG%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Yaum", "https://news.google.com/rss/search?q=site%3Aalyaum.com&hl=ar&gl=SA&ceid=SA%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Akhbar LB", "https://news.google.com/rss/search?q=site%3Aal-akhbar.com&hl=ar&gl=LB&ceid=LB%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Saba News", "https://news.google.com/rss/search?q=site%3Asabanews.net&hl=ar&gl=YE&ceid=YE%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Sudan Tribune", "https://news.google.com/rss/search?q=site%3Asudantribune.com&hl=ar&gl=SD&ceid=SD%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Masdar", "https://news.google.com/rss/search?q=site%3Aalmasdaronline.com&hl=ar&gl=YE&ceid=YE%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Masry Youm", "https://news.google.com/rss/search?q=site%3Aalmasryalyoum.com&hl=ar&gl=EG&ceid=EG%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Saudi Gazette", "https://news.google.com/rss/search?q=site%3Asaudigazette.com.sa&hl=ar&gl=SA&ceid=SA%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Al Araby", "https://news.google.com/rss/search?q=site%3Aalaraby.co.uk&hl=ar&gl=QA&ceid=QA%3Aar", "ar"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
+    _rss("GN Middle East Eye", "https://news.google.com/rss/search?q=site%3Amiddleeasteye.net&hl=en&gl=UK&ceid=GB%3Aen", "en"),  # Batch 90: GN site replacement (direct feed 403s from cloud IPs)
 ]
 
 SOCIAL_SOURCES = [
@@ -871,6 +890,15 @@ _SOURCE_COUNTRY_CODES = {
     "Hespress": "MA",
     "Sudan Tribune": "SD",
     "Dawn": "PK",
+    # Batch 90: GN site replacements
+    "GN Al Arabiya": "SA", "GN Al Hadath": "SA", "GN Arab News": "SA",
+    "GN Al Yaum": "SA", "GN Al Riyadh": "SA", "GN Al Jazirah": "SA", "GN Saudi Gazette": "SA",
+    "GN Al Khaleej": "AE",
+    "GN Ahram Online": "EG", "GN El Watan EG": "EG", "GN Al Masry Youm": "EG",
+    "GN Al Akhbar LB": "LB",
+    "GN Saba News": "YE", "GN Al Masdar": "YE",
+    "GN Sudan Tribune": "SD",
+    "GN Al Araby": "QA",
 }
 
 

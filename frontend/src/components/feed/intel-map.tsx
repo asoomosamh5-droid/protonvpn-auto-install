@@ -514,7 +514,7 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
     origLine.textContent = p.title;
     wrap.appendChild(origLine);
     if (tAr && tAr !== p.title) origLine.style.display = "";
-    if (lang === "ar" && p.kind === "news" && !tAr) {
+    if (lang === "ar" && !tAr && (p.kind === "news" || (p as { article_id?: number | null }).article_id)) {  // Batch 90: events translate via linked article too
       const trState = document.createElement("span");
       trState.className = "animate-pulse";
       trState.style.cssText = "display:inline-block;font-family:ui-monospace,Menlo,monospace;font-size:9.5px;font-weight:700;letter-spacing:.08em;color:#5eead4";
@@ -523,13 +523,14 @@ export function IntelMap({ compact = false, overlayClassName = "" }: { compact?:
       void (async () => {
         try {
           let tr: string | null = null;
-          const ex = await api.getTranslation(p.id, "ar");
+          const aid = (p as { article_id?: number | null }).article_id ?? p.id;  // Batch 90
+          const ex = await api.getTranslation(aid, "ar");
           if (ex.available && ex.translated_title) tr = ex.translated_title;
           if (!tr) {
-            await api.translateArticle(p.id, "ar").catch(() => undefined);
+            await api.translateArticle(aid, "ar").catch(() => undefined);
             for (let i = 0; i < 15 && !tr; i++) {
               await new Promise((r) => setTimeout(r, 2000));
-              const g = await api.getTranslation(p.id, "ar");
+              const g = await api.getTranslation(aid, "ar");
               if (g.available && g.translated_title) tr = g.translated_title;
             }
           }

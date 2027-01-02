@@ -49,6 +49,7 @@ export function useLiveFeed(): LiveStatus {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setInterval> | undefined;
     let invTimer: ReturnType<typeof setTimeout> | undefined;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;  // Batch 90
     let lastLiveAt = Date.now();
     let lastSeenAt = Date.now();
     let lastInvAt = 0;
@@ -84,6 +85,7 @@ export function useLiveFeed(): LiveStatus {
         failedRef.current = 0;
         lastLiveAt = Date.now();
         lastSeenAt = Date.now();
+        if (graceTimer) { clearTimeout(graceTimer); graceTimer = undefined; }  // Batch 90
         setStatus("live");
       };
       socket.onmessage = (ev) => {
@@ -101,8 +103,12 @@ export function useLiveFeed(): LiveStatus {
       socket.onclose = () => {
         if (closed) return;
         failedRef.current += 1;
-        const silentMs = Date.now() - lastLiveAt;
-        setStatus(failedRef.current >= 3 && silentMs > 60000 ? "disconnected" : "connecting");
+        // Batch 90: 12s grace before amber — deploy restarts / LB churn
+        // previously strobed live->connecting->live ("انقطاع لحظي").
+        if (graceTimer) clearTimeout(graceTimer);
+        graceTimer = setTimeout(() => {
+          if (!closed) setStatus(failedRef.current >= 3 && Date.now() - lastLiveAt > 60000 ? "disconnected" : "connecting");
+        }, 12000);
         const backoff = retryRef.current * (0.8 + Math.random() * 0.4);
         timer = setTimeout(connect, backoff);
         retryRef.current = Math.min(retryRef.current * 2, 15000);
@@ -112,7 +118,7 @@ export function useLiveFeed(): LiveStatus {
     // Half-open detector: server pings every 20s, so 75s of total silence
     // means a corpse socket — recycle it now instead of waiting forever.
     watchdog = setInterval(() => {
-      if (!closed && socket && socket.readyState === WebSocket.OPEN && Date.now() - lastSeenAt > 75000) {
+      if (!closed && socket && socket.readyState === WebSocket.OPEN && Date.now() - lastSeenAt > 120000) {  // Batch 90: was 75s — free-tier loop stalls recycled healthy sockets
         try { socket.close(); } catch { /* already closing */ }
       }
     }, 10000);
@@ -133,6 +139,7 @@ export function useLiveFeed(): LiveStatus {
       closed = true;
       if (timer) clearTimeout(timer);
       if (watchdog) clearInterval(watchdog);
+      if (graceTimer) clearTimeout(graceTimer);  // Batch 90
       if (invTimer) clearTimeout(invTimer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", wake);

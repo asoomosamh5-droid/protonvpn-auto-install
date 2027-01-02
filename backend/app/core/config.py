@@ -116,7 +116,7 @@ class Settings(BaseSettings):
     # Batch 89: a source failing this many times in a row is auto-disabled
     # (it stays visible in /sources, re-enable manually). Stops dead feeds
     # from burning collector slots and error counters forever.
-    auto_disable_after_failures: int = 100
+    auto_disable_after_failures: int = 25  # Batch 90: was 100 — red wall cleared in hours, not days
 
     # DB connection pool (long-lived container: reuse connections instead
     # of NullPool's connect-per-session churn; pre-ping guards against

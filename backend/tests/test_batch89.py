@@ -29,7 +29,7 @@ def test_auto_disable_threshold():
 
 def test_config_default_threshold():
     from app.core.config import settings
-    assert settings.auto_disable_after_failures == 100
+    assert settings.auto_disable_after_failures == 25  # Batch 90: lowered from 100
 
 
 def test_retired_sources_removed_from_seeds():
